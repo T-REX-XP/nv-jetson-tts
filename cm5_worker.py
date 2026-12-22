@@ -20,6 +20,8 @@ import psutil
 
 from rk_piper import StreamingPiper
 from book_production import direct_book, mix_book, MAX_ARCHIVE
+from supertonic_backend import Supertonic, VOICES as SUPERTONIC_VOICES
+from grainspeech_backend import GrainSpeech, VOICES as GRAIN_VOICES
 
 
 ENGINES = {"piper-rknn-lada": ("lada", {"lada": 0}),
@@ -64,6 +66,7 @@ class Runtime:
     def __init__(self, models, reference, demo):
         self.lock = threading.Lock()
         self.models = {}
+        self.voices = {}
         self.started = time.time()
         self.demo = demo if (demo / "segments.json").is_file() and (reference / "audiobooker").is_dir() else None
         self.assets = Path("book-assets").resolve()
@@ -80,6 +83,16 @@ class Runtime:
             if not samples or not np.isfinite(np.concatenate(samples)).all():
                 raise RuntimeError(f"Unable to warm {name}")
             self.models[name] = engine
+            self.voices[name] = voices
+        supertonic = models / "supertonic3"
+        for name, npu in (("supertonic-rknn-v3", True), ("supertonic-cm5-v3", False)):
+            if Supertonic.available(supertonic, npu):
+                self.models[name] = Supertonic(supertonic, npu)
+                self.voices[name] = {voice: voice for voice in SUPERTONIC_VOICES}
+        grain = models / "grainspeech"
+        if GrainSpeech.available(grain):
+            self.models["grainspeech-cm5-native"] = GrainSpeech(grain)
+            self.voices["grainspeech-cm5-native"] = {voice: voice for voice in GRAIN_VOICES}
 
     def health(self):
         return {"ready": True, "busy": self.lock.locked(), "node": "orange-pi-cm5",
@@ -133,11 +146,13 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(text, str) or not text.strip() or len(text) > 200000:
                 raise ValueError("Invalid text")
             engine = self.server.runtime.models[req["engine"]]
-            voice = ENGINES[req["engine"]][1][req["voice"]]
+            voice = self.server.runtime.voices[req["engine"]][req["voice"]]
             speed = float(req["speed"])
             if speed not in (0.8, 1.0, 1.2, 1.5) or req.get("style") != "neutral":
                 raise ValueError("Unsupported speed or style")
-            sections = list(parts(text))
+            if isinstance(engine, GrainSpeech) and speed != 1.0:
+                raise ValueError("GrainSpeech supports its native speech speed")
+            sections = list(parts(text, getattr(engine, "max_chars", 240)))
             if not sections:
                 raise ValueError("Empty text")
         except (ValueError, KeyError, TypeError):
@@ -166,9 +181,10 @@ class Handler(BaseHTTPRequestHandler):
                 for audio in engine.stream(part, speaker=voice, speed=speed):
                     if not audio.size or not np.isfinite(audio).all():
                         raise RuntimeError("Invalid audio chunk")
-                    pcm = (np.clip(audio, -1, 1) * 32767).astype("<i2").tobytes()
-                    self.event({"type": "audio", "pcm": base64.b64encode(pcm).decode()})
-                    samples += len(audio)
+                    for offset in range(0, len(audio), 16384):
+                        pcm = (np.clip(audio[offset:offset+16384], -1, 1) * 32767).astype("<i2").tobytes()
+                        self.event({"type": "audio", "pcm": base64.b64encode(pcm).decode()})
+                        samples += len(pcm) // 2
                 work += len(part)
                 self.event({"type": "progress", "completed": index + 1, "total": len(sections),
                             "work_completed": work, "work_total": total, "rendered_seconds": samples / engine.rate})

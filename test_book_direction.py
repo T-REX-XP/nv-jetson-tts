@@ -30,6 +30,16 @@ class BookDirectionTest(unittest.TestCase):
         self.assertNotEqual(dialogue[0]["prefs"]["voice"], dialogue[1]["prefs"]["voice"])
         self.assertEqual(plan["model_groups"], 3)
 
+    def test_quality_narration_prefers_supertonic(self):
+        source = {"chapters": [{"id": "chapter", "clips": [
+            {"id": "1", "text": "Олена прийшла додому."},
+            {"id": "2", "text": "— Привіт! — сказала Олена."}]}], "supertonic": True}
+        clips = plan_book(source)["chapters"][0]["clips"]
+        narrator = next(clip for clip in clips if clip["speaker"] == "Narrator")
+        self.assertEqual(narrator["prefs"]["engine"], "supertonic-rknn-v3")
+        self.assertEqual(narrator["prefs"]["voice"], "M1")
+        self.assertFalse(any(clip["prefs"]["engine"].startswith("piper") for clip in clips))
+
 
 if __name__ == "__main__":
     unittest.main()

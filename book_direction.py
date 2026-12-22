@@ -277,12 +277,12 @@ def plan_book(data, infer=None):
         for piece in group["pieces"]:
             piece.update(speaker=name, emotion=group["emotion"], method=group["method"])
     counts = collections.Counter(piece["speaker"] for scene in scenes for piece in scene["clips"])
-    remote = data.get("npu", False)
+    remote = data.get("supertonic", False)
     # Keep one timbre per character. Expressive roles receive the CUDA voices;
-    # the narrator and secondary roles use Piper's separate NPU profiles.
+    # the narrator and secondary roles use Supertonic's separate NPU profiles.
     voices = [("liltts-gpu", "Boyd"), ("liltts-gpu", "Siren")]
-    voices += [("piper-rknn-medium","lada"),("piper-rknn-medium","tetiana"),("piper-rknn-medium","mykyta")] if remote else []
-    assignments = {"Narrator": ("piper-rknn-medium","mykyta") if remote else ("liltts-gpu","Siren")}
+    voices += [("supertonic-rknn-v3",voice) for voice in ("F1","M2","F2","M3","F3","M4","F4","M5","F5")] if remote else []
+    assignments = {"Narrator": ("supertonic-rknn-v3","M1") if remote else ("liltts-gpu","Siren")}
     characters = [name for name,_ in counts.most_common() if name != "Narrator"]
     for i, name in enumerate(characters):
         assignments[name] = voices[i % len(voices)]

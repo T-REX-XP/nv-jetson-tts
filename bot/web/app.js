@@ -120,6 +120,11 @@ function engineSettings(){
   const engine=state?.engines.find((entry)=>entry.id===$("engine").value); if(!engine)return;
   fillOptions($("voice"), engine.voices, $("voice").value);
   fillOptions($("style"), engine.styles, $("style").value);
+  const previous = $("speed").value;
+  $("speed").replaceChildren(...(engine.speeds||state.speeds).map(speed=>{
+    const option=node("option",speed.toFixed(1)+"×");option.value=String(speed);return option;
+  }));
+  $("speed").value=[...$("speed").options].some(o=>o.value===previous)?previous:"1";
 }
 function renderEngines() {
   const select=$("engine");if(select.dataset.ready!=="1"){
@@ -144,7 +149,7 @@ function render() {
   $("node-strip").hidden=!state.cm5_configured;
   if(state.cm5_configured){
     const cm5=state.cm5||{}, hw=cm5.hardware||{};
-    const remoteJobs=state.jobs.filter(j=>j.prefs.engine.startsWith("piper-rknn-")&&["queued","running"].includes(j.state));
+    const remoteJobs=state.jobs.filter(j=>/-(rknn|cm5)-/.test(j.prefs.engine)&&["queued","running"].includes(j.state));
     $("jetson-node").textContent=state.worker_ready?"Ready":"Warming up";
     $("cm5-node").textContent=state.cm5_online?(cm5.busy?"Rendering":"Ready"):"Offline";
     $("cm5-queue").textContent=`${remoteJobs.length} assigned · RK3588 NPU`;

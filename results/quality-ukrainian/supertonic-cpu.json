@@ -1,0 +1,13 @@
+[
+  {
+    "voice": "M1",
+    "device": "cpu",
+    "file": "supertonic-cpu-m1.wav",
+    "audio_seconds": 16.193151927437643,
+    "wall_seconds": 10.829007308000655,
+    "cpu_seconds": 25.179726926999997,
+    "npu_peak_percent": 0,
+    "temperature_peak_c": 53.615,
+    "rss_mib": 697.4296875
+  }
+]

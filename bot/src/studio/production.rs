@@ -145,6 +145,7 @@ struct SourceChapter {
 struct SourceBook {
     chapters: Vec<SourceChapter>,
     npu: bool,
+    supertonic: bool,
 }
 #[derive(Deserialize)]
 struct DirectedClip {
@@ -231,6 +232,11 @@ pub(super) async fn direct(
         SourceBook {
             chapters,
             npu: true,
+            supertonic: app.cm5_status.lock().ok().is_some_and(|status| {
+                status["engines"]
+                    .as_array()
+                    .is_some_and(|engines| engines.iter().any(|e| e == "supertonic-rknn-v3"))
+            }),
         }
     };
     tokio::spawn(async move {

@@ -138,7 +138,7 @@ function drawBook() {
       element('span', status, 'clip-state ' + clip.state));
     const excerpt = element('p', clip.text.length > 420 ? clip.text.slice(0, 420) + '…' : clip.text);
     const bottom = element('div', undefined, 'clip-bottom');
-    bottom.append(element('span', clip.prefs.voice + ' · ' + (clip.emotion || clip.prefs.style) + (clip.effect && clip.effect !== 'none' ? ' · ♪ ' + clip.effect : '')), element('span', clip.duration ? duration(clip.duration) : clip.text.length + ' chars'));
+    bottom.append(element('span', clip.prefs.voice + ' · ' + clip.prefs.style + (clip.effect && clip.effect !== 'none' ? ' · ♪ ' + clip.effect : '')), element('span', clip.duration ? duration(clip.duration) : clip.text.length + ' chars'));
     button.append(top, excerpt, bottom);
     button.onclick = () => {
       if (clipId === clip.id) return;
@@ -164,9 +164,12 @@ function drawProduction() {
       const eng = element('select'), voice = element('select'), speed = element('select');
       eng.setAttribute('aria-label', role.name + ' engine'); voice.setAttribute('aria-label', role.name + ' voice'); speed.setAttribute('aria-label', role.name + ' speed');
       options(eng, engines.map(e => ({id:e.id,label:e.name+' · '+e.backend})), role.engine);
-      const update = desired => options(voice, engines.find(e=>e.id===eng.value)?.voices || [], desired);
-      update(role.voice); eng.onchange = () => update();
-      options(speed, speeds.map(s=>({id:s,label:s.toFixed(1)+'×'})), role.speed);
+      const update = (desired, desiredSpeed) => {
+        const selectedEngine = engines.find(e=>e.id===eng.value);
+        options(voice, selectedEngine?.voices || [], desired);
+        options(speed,(selectedEngine?.speeds || speeds).map(s=>({id:s,label:s.toFixed(1)+'×'})),desiredSpeed ?? 1);
+      };
+      update(role.voice,role.speed); eng.onchange = () => update();
       const apply = element('button','Apply','outline'); apply.type='button';
       apply.onclick = () => action(async () => {
         await api('/projects/'+book.id+'/cast',{speaker:role.name,engine:eng.value,voice:voice.value,speed:Number(speed.value)});
@@ -191,7 +194,8 @@ function voiceOptions(prefs = {}) {
   if (!engine) return;
   options($('voice'), engine.voices, prefs.voice);
   options($('style'), engine.styles, prefs.style);
-  $('engine-hint').textContent = engine.backend === 'CUDA' ? 'Hardware-accelerated · Jetson CUDA' : engine.backend.includes('NPU') ? 'Hardware-accelerated · Orange Pi RK3588 NPU' : 'CPU processing · higher thermal load';
+  options($('speed'),(engine.speeds||speeds).map(speed=>({id:speed,label:speed.toFixed(1)+'×'})),prefs.speed ?? Number($('speed').value||1));
+  $('engine-hint').textContent = engine.backend === 'CUDA' ? 'Jetson CUDA · streaming' : engine.backend.includes('NPU') ? 'Orange Pi RK3588 NPU · streaming' : /-cm5-/.test(engine.id) ? 'Orange Pi CPU · streaming' : 'Jetson CPU · streaming';
 }
 function drawInspector(force = false) {
   const clip = selected();
@@ -204,7 +208,6 @@ function drawInspector(force = false) {
     $('clip-text').value = clip.text;
     options($('engine'), engines.map(e => ({id: e.id, label: e.name + ' · ' + e.backend})), clip.prefs.engine);
     voiceOptions(clip.prefs);
-    options($('speed'), speeds.map(speed => ({id: speed, label: speed.toFixed(1) + '×'})), clip.prefs.speed);
     dirty = false;
     $('detected-emotion').textContent = 'Detected emotion · ' + (clip.emotion || 'neutral') + ' · ' + (clip.direction_method || 'manual');
     $('ambient').value = clip.ambient; $('effect').value = clip.effect; $('offset').value = clip.offset_ms;

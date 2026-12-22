@@ -1,0 +1,26 @@
+[
+  {
+    "engine": "liltts-gpu",
+    "voice": "Boyd",
+    "file": "liltts-gpu-boyd.wav",
+    "audio_seconds": 13.733333333333333,
+    "wall_seconds": 2.89000000001397,
+    "synthesis_seconds": 2.294120769998699
+  },
+  {
+    "engine": "liltts-gpu",
+    "voice": "Siren",
+    "file": "liltts-gpu-siren.wav",
+    "audio_seconds": 14.298666666666668,
+    "wall_seconds": 2.2820000000065193,
+    "synthesis_seconds": 1.9055253229998923
+  },
+  {
+    "engine": "holos-int8",
+    "voice": "male-baritone-mature-warm",
+    "file": "holos-int8-male-baritone-mature-warm.wav",
+    "audio_seconds": 17.445,
+    "wall_seconds": 26.45299999997951,
+    "synthesis_seconds": 26.09389238899894
+  }
+]

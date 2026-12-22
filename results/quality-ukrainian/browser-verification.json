@@ -1,0 +1,10 @@
+{
+  "engines": 11,
+  "grainSpeedOptions": 1,
+  "npuFirst": "1.85 s",
+  "grainFirst": "0.12 s",
+  "desktopOverflow": false,
+  "mobileOverflow": false,
+  "errors": [],
+  "playback": true
+}

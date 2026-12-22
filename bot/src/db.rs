@@ -345,7 +345,7 @@ impl Db {
         }
         let next: Option<String> = tx
             .query_row(
-                "SELECT id FROM jobs WHERE state='queued' AND (engine LIKE 'piper-rknn-%')=?1 ORDER BY seq LIMIT 1",
+                "SELECT id FROM jobs WHERE state='queued' AND (engine LIKE '%-rknn-%' OR engine LIKE '%-cm5-%')=?1 ORDER BY seq LIMIT 1",
                 [remote],
                 |r| r.get(0),
             )
@@ -403,7 +403,7 @@ impl Db {
         Ok(chats)
     }
     pub fn position(&self, id: &str) -> Result<i64> {
-        Ok(self.lock()?.query_row("SELECT COUNT(*) FROM jobs WHERE state='queued' AND seq<=(SELECT seq FROM jobs WHERE id=?1) AND (engine LIKE 'piper-rknn-%')=(SELECT engine LIKE 'piper-rknn-%' FROM jobs WHERE id=?1)", [id], |r| r.get(0))?)
+        Ok(self.lock()?.query_row("SELECT COUNT(*) FROM jobs WHERE state='queued' AND seq<=(SELECT seq FROM jobs WHERE id=?1) AND (engine LIKE '%-rknn-%' OR engine LIKE '%-cm5-%')=(SELECT engine LIKE '%-rknn-%' OR engine LIKE '%-cm5-%' FROM jobs WHERE id=?1)", [id], |r| r.get(0))?)
     }
     pub fn progress_snapshot(&self) -> Result<ProgressSnapshot> {
         let conn = self.lock()?;

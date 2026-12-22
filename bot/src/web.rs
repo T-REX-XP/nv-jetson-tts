@@ -234,7 +234,7 @@ async fn speech_stream(
     let rate = stream_rate(&request.prefs.engine).ok_or_else(|| {
         ApiError(
             StatusCode::BAD_REQUEST,
-            "Live PCM streaming requires a CUDA or RK3588 NPU engine".into(),
+            "Live PCM streaming is unavailable for this engine".into(),
         )
     })?;
     if remote_engine(&request.prefs.engine) && !app.cm5_online.load(Ordering::Relaxed) {

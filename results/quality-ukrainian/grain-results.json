@@ -1,0 +1,38 @@
+[
+  {
+    "voice": "uk-serhiy",
+    "file": "grain-uk-serhiy.wav",
+    "audio_seconds": 13.786303854875284,
+    "wall_seconds": 1.0115845860000263,
+    "first_audio_seconds": 0.08322083600069163,
+    "blocks": 27,
+    "cpu_seconds": 2.64
+  },
+  {
+    "voice": "uk-tetiana",
+    "file": "grain-uk-tetiana.wav",
+    "audio_seconds": 14.970521541950113,
+    "wall_seconds": 1.0385576129992842,
+    "first_audio_seconds": 0.06555469299928518,
+    "blocks": 29,
+    "cpu_seconds": 2.78
+  },
+  {
+    "voice": "uk-mykyta",
+    "file": "grain-uk-mykyta.wav",
+    "audio_seconds": 17.315736961451247,
+    "wall_seconds": 1.1947515289994044,
+    "first_audio_seconds": 0.06121916600022814,
+    "blocks": 34,
+    "cpu_seconds": 3.2300000000000004
+  },
+  {
+    "voice": "uk-oleksa",
+    "file": "grain-uk-oleksa.wav",
+    "audio_seconds": 16.247619047619047,
+    "wall_seconds": 1.1273398459998134,
+    "first_audio_seconds": 0.0584623949998786,
+    "blocks": 32,
+    "cpu_seconds": 3.059999999999999
+  }
+]

@@ -1,7 +1,7 @@
 use crate::{
     article,
     db::{Job, User},
-    model::{engine, extension, now, ENGINES, FORMATS, SPEEDS},
+    model::{engine, extension, now, ENGINES, FORMATS},
     progress, App,
 };
 use anyhow::{bail, Context, Result};
@@ -285,7 +285,8 @@ fn option_menu(app: &App, user: &User, field: &str) -> Result<Vec<Vec<Value>>> {
                 )
             })
             .collect(),
-        "speed" => SPEEDS
+        "speed" => e
+            .speeds
             .iter()
             .map(|v| (format!("{v}×"), v.to_string(), *v == p.speed))
             .collect(),

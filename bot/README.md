@@ -15,13 +15,13 @@ A Rust service for public Telegram access to the local Jetson Nano TTS engines. 
 - Each Telegram user has independent preferences and job history. Public access is bounded by the queue and character limits, with explicit account blocking in the admin console.
 - The admin console can inspect jobs, pause/resume the queue, cancel/retry and resend jobs, submit local test synthesis, download audio and manage user access.
 
-Available engines are liltts CUDA and CPU (Siren and Boyd, 12 emotional styles plus neutral), Piper Lada, Piper Ukrainian Medium (Lada, Mykyta and Tetiana), Piper English (Lessac), and HolosTTS INT8 (three Ukrainian voice profiles, CPU). Engine changes preserve compatible preferences. liltts uses the previous Jetson-specific opset-16 and overlap-add graph when running on CUDA.
+Available engines include liltts CUDA and CPU (Siren and Boyd, 12 emotional styles plus neutral), HolosTTS INT8, and the Piper voice families. The CM5 adds Supertonic 3 on NPU and CPU and native GrainSpeech on CPU. Engine changes preserve compatible preferences. liltts uses the Jetson-specific opset-16 and overlap-add graph when running on CUDA.
 
 ## Audiobook Studio
 
 Open [Audiobook Studio](http://192.168.1.153:8098/studio) using the existing administrator credentials. Import a UTF-8 EPUB, FB2, TXT or Markdown book (16 MiB upload, 2 million characters of extracted text), or paste text into a new project. Chapters and individually editable voice clips are stored in SQLite. The CUDA liltts engine is selected by default.
 
-Use **Direct book** on a draft to analyze Ukrainian dialogue, detect speakers and emotions, assign a consistent engine and voice to each character, and propose scene ambience and effects. The Orange Pi runs Qwen2.5 1.5B Instruct through RKLLM when installed, with deterministic Ukrainian dialogue rules as a fallback. The coordinator verifies the exact original text and clip order before saving the direction. Review the cast and detected emotions, and use **Apply** to update all clips for a character. The two liltts CUDA voices support expressive delivery. Piper Medium on the RK3588 has three neutral voices, so the detected emotion stays visible even when the selected engine cannot synthesize it.
+Use **Direct book** on a draft to analyze Ukrainian dialogue, detect speakers and emotions, assign a consistent engine and voice to each character, and propose scene ambience and effects. The Orange Pi runs Qwen2.5 1.5B Instruct through RKLLM when installed, with deterministic Ukrainian dialogue rules as a fallback. The coordinator verifies the exact original text and clip order before saving the direction. Review the cast and detected emotions, and use **Apply** to update all clips for a character. The two liltts CUDA voices support expressive delivery, while Supertonic 3 supplies ten additional voice profiles. The detected emotion remains visible in scene direction when the selected engine has neutral delivery.
 
 The soundtrack panel controls music, ambience and one-shot effect gains. Each clip has an editable ambient scene, effect and effect offset. After rendering, **Export M4B** sends bounded batches of normalized speech to Audiobooker's mixer on the CM5, including contextual pauses, looping ambience, fades and peak limiting. Saving new sound settings invalidates the export so the book can be remixed from the existing speech. Play the finished audiobook in the Studio or download its chaptered M4B.
 
@@ -39,7 +39,7 @@ curl --no-buffer --user admin \
   ffplay -f s16le -ar 24000 -ac 1 -
 ```
 
-The CUDA engine emits audio at sentence or short-text-chunk boundaries. The Orange Pi streams the fixed-window decoder's PCM as it becomes available. The standard job remains recorded so callers may query its completion state and download the finished WAV. The Studio UI and original Nano test results are included in [the hardware report](../results/studio-nano/README.md); both-node streaming results are in [the CM5 report](../results/cm5/README.md).
+Every registered engine supports the live PCM endpoint. liltts CUDA/CPU, HolosTTS and the local Piper engines emit audio as short text sections complete. Supertonic 3 on RK3588 NPU or CPU emits speech at sentence boundaries, using fixed NPU shape buckets of 64, 128 and 256 tokens/latents. GrainSpeech emits actual vocoder PCM blocks through a resident native ARM64 NEON process. The standard job remains recorded so callers can query its completion state and download the finished WAV after streaming. The Studio and Sandbox expose engine-specific voice and speed controls. All eleven engines were checked for stream-to-WAV byte parity in the [Ukrainian voice comparison](../results/quality-ukrainian/README.md).
 
 ## Service architecture
 
@@ -49,7 +49,7 @@ The Rust process handles Telegram Bot API long polling, authenticated Axum HTTP 
 
 The CM5 worker is installed at /opt/jetson-tts-worker and listens on the private LAN port 8099. Its HTTP service only accepts the configured Jetson coordinator IP and a dedicated bearer credential. The coordinator owns all jobs, receipts, output files, and Telegram delivery. The worker streams bounded PCM chunks and progress events and holds a single NPU execution slot. Jobs retain their assigned engine, so an unavailable Orange Pi leaves its queued work pending while the Jetson can continue local work.
 
-The two NPU engines are **Piper Lada · RK3588 NPU** and **Piper Medium · RK3588 NPU**. Select them in Telegram, the synthesis console, or the Studio's voice inspector. The Studio dispatches one compatible clip to each available device, preserving the original chapter and clip order at assembly. The dashboard shows worker state and CM5 temperature/load.
+The CM5 engines include Piper Lada and Medium, **Supertonic 3 · RK3588 NPU**, **Supertonic 3 · RK3588 CPU**, and **GrainSpeech · native ARM64 CPU**. The two newer model families provide ten and four Ukrainian voice profiles respectively. GrainSpeech supports its native speech speed. Supertonic uses eight denoising steps and optional inline expression tags in the text, while liltts provides engine-controlled emotional styles. Select engines in Telegram, the Sandbox, or the Studio's voice inspector. The Studio dispatches one compatible clip to each available device, preserving chapter order. Automatic book direction uses Supertonic NPU for narration when the worker reports availability, and expressive liltts voices for principal characters.
 
 ## Speech sandbox and node controls
 
@@ -70,9 +70,11 @@ The CM5 uses Python 3.12, RKNN Toolkit Lite2 2.5.0, ONNX Runtime 1.22.1 and Pipe
 
 Install the worker code with [install-cm5-service.sh](../install-cm5-service.sh), setting TTS_CM5_BIND, TTS_CM5_COORDINATOR and the same TTS_CM5_TOKEN through the protected environment. Keep the environment file out of Git. The script creates and enables the systemd worker.
 
+Install the extra voice bundles with [prepare-cm5-voices.sh](../prepare-cm5-voices.sh) on the CM5 after installing the Debian build prerequisites `g++ libutf8proc-dev nlohmann-json3-dev curl git`. The script downloads pinned original Supertonic ONNX assets, three precompiled RK3588 buckets, and the TalkToMe GrainSpeech voices and source, then builds the headless PCM bridge. Restart the CM5 service when its queue is idle. Both newer families remain offline during synthesis. Supertonic 3's model license is OpenRAIL-M and GrainSpeech/TalkToMe's voice provenance is described upstream.
+
 For full-book production, the worker's working directory contains the Audiobooker checkout and its Python dependencies, including soundfile, NumPy and pedalboard. Prepare the soundtrack library using `.venv/bin/python source/prepare_book_assets.py --out book-assets`. This creates local WAV assets and a source/license manifest. The optional cast model is installed under `cast-llm/` with the [RKLLM 1.2.3 SDK server module and ARM64 runtime](https://github.com/airockchip/rknn-llm), and the [RK3588 Qwen2.5 1.5B W8A8 model](https://huggingface.co/HanzoHuang/Qwen2.5-1.5B-Instruct-RKLLM/tree/main/RK3588) saved as `qwen2.5-1.5b.rkllm`. The current deployment uses the Audiobooker revision recorded in the CM5 report. Restart the CM5 service after installing the assets.
 
-The live speech endpoint accepts both NPU engines. It returns PCM at the engine's native sample rate (16 kHz for Lada, 22.05 kHz for Medium and 24 kHz for liltts), specified by the response headers. For measurements, reference project integrations and real audio samples, see [the CM5 report](../results/cm5/README.md).
+The live speech endpoint returns PCM at each engine's native sample rate, specified in the response headers (16 kHz, 22.05 kHz, 24 kHz or 44.1 kHz). For the original measurements and reference projects, see [the CM5 report](../results/cm5/README.md), and for all eleven streaming engines see [the voice comparison](../results/quality-ukrainian/README.md).
 
 The native binary uses the existing ONNX Runtime 1.11 GPU library. The Python bridge uses the ONNX Runtime 1.20 CPU environment tested in the [research report](../README.md). GPU processing stays warm across interleaved Piper jobs.
 

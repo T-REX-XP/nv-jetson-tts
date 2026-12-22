@@ -13,8 +13,7 @@ const samples = {
 };
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const seconds = value => Number.isFinite(value) ? value.toFixed(2) + ' s' : '—';
-const remote = engine => engine.startsWith('piper-rknn-');
-const streamEngine = engine => engine === 'liltts-gpu' || remote(engine);
+const remote = engine => /-(rknn|cm5)-/.test(engine);
 function notice(message) { $('notice').textContent = message; $('notice').hidden = !message; }
 async function request(path, body) {
   const options = body === undefined ? {} : {method:'POST',headers:{'Content-Type':'application/json','X-TTS-Admin':'1'},body:JSON.stringify(body)};
@@ -39,17 +38,17 @@ function options(select, values, desired) {
 }
 function configure(card, initial = false) {
   options(card.field('engine'),state.engines.map(e=>({id:e.id,label:e.name+' · '+e.backend})),
-    initial ? (card.name==='A'?'liltts-gpu':state.cm5_configured?'piper-rknn-medium':'liltts-cpu') : undefined);
+    initial ? (card.name==='A'?'liltts-gpu':state.engines.some(e=>e.id==='supertonic-rknn-v3')?'supertonic-rknn-v3':state.cm5_configured?'piper-rknn-medium':'liltts-cpu') : undefined);
   selectEngine(card);
-  options(card.field('speed'),state.speeds.map(speed=>({id:String(speed),label:speed.toFixed(1)+'×'})),'1');
 }
 function selectEngine(card) {
   const engine=state.engines.find(e=>e.id===card.field('engine').value);
   if(!engine) return;
   options(card.field('voice'),engine.voices);
   options(card.field('style'),engine.styles);
+  options(card.field('speed'),(engine.speeds||state.speeds).map(speed=>({id:String(speed),label:speed.toFixed(1)+'×'})),card.field('speed').value||'1');
   if(card.name==='B' && engine.id==='piper-rknn-medium' && engine.voices.includes('mykyta')) card.field('voice').value='mykyta';
-  card.field('backend').textContent=engine.backend.includes('NPU')?'Orange Pi · '+engine.language:'Jetson Nano · '+engine.backend+' · '+engine.language;
+  card.field('backend').textContent=(remote(engine.id)?'Orange Pi':'Jetson Nano')+' · '+engine.backend+' · '+engine.language;
 }
 function setStatus(card, label, message, warn=false) {
   card.field('state').textContent=label;
@@ -166,7 +165,6 @@ async function run(card,playLive=false) {
   const text=$('text').value.trim(), format=$('format').value;
   const engine=card.field('engine').value;
   if(!text){notice('Enter text to synthesize.');return;}
-  if(format==='stream'&&!streamEngine(engine)){notice('Select WAV or another file format to audition a CPU engine.');return;}
   const prefs={engine,voice:card.field('voice').value,style:card.field('style').value,speed:Number(card.field('speed').value),format:format==='stream'?'wav':format};
   card.busy=true;card.job=null;resetResult(card);controls();notice('');
   setStatus(card,'Submitting','Sending text to the synthesis queue.');

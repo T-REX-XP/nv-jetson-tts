@@ -1,0 +1,21 @@
+W Query dynamic range failed. Ret code: RKNN_ERR_MODEL_INVALID. (If it is a static shape RKNN model, please ignore the above warning message.)
+W Query dynamic range failed. Ret code: RKNN_ERR_MODEL_INVALID. (If it is a static shape RKNN model, please ignore the above warning message.)
+W Query dynamic range failed. Ret code: RKNN_ERR_MODEL_INVALID. (If it is a static shape RKNN model, please ignore the above warning message.)
+W Query dynamic range failed. Ret code: RKNN_ERR_MODEL_INVALID. (If it is a static shape RKNN model, please ignore the above warning message.)
+Component Benchmark
+core_mask=NPU_CORE_0_1_2, repeat=2, warmup=1
+duration_predictor mean=61.77 ms, median=61.77 ms, min=51.21 ms, max=72.33 ms outputs=[(1,)]
+text_encoder       mean=152.76 ms, median=152.76 ms, min=136.16 ms, max=169.36 ms outputs=[(1, 256, 256)]
+vector_estimator   mean=944.66 ms, median=944.66 ms, min=893.91 ms, max=995.40 ms outputs=[(1, 144, 256)]
+vocoder            mean=180.65 ms, median=180.65 ms, min=177.11 ms, max=184.18 ms outputs=[(1, 786432)]
+
+Pipeline
+duration_source=rknn
+duration_predictor mean=167.97 ms, median=167.97 ms, min=155.76 ms, max=180.19 ms
+text_encoder       mean=204.75 ms, median=204.75 ms, min=180.84 ms, max=228.66 ms
+vector_estimator   mean=7572.11 ms, median=7572.11 ms, min=7330.23 ms, max=7813.98 ms
+vocoder            mean=176.20 ms, median=176.20 ms, min=167.50 ms, max=184.89 ms
+total              mean=8124.86 ms, median=8124.86 ms, min=7855.56 ms, max=8394.16 ms
+rknn_duration=16.05s
+audio_duration=16.05s, trimmed_samples=707667, rtf=0.506
+Audio saved to samples/m1/benchmark_rknn_output.wav

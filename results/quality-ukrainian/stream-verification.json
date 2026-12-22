@@ -1,0 +1,112 @@
+[
+  {
+    "engine": "liltts-gpu",
+    "voice": "Siren",
+    "rate": 24000,
+    "bytes": 156800,
+    "first_pcm_seconds": 0.75,
+    "wall_seconds": 1.0469999999622814,
+    "duration": 3.2666666666666666,
+    "parity": true
+  },
+  {
+    "engine": "liltts-cpu",
+    "voice": "Siren",
+    "rate": 24000,
+    "bytes": 156800,
+    "first_pcm_seconds": 5.73399999999674,
+    "wall_seconds": 6.5310000000172295,
+    "duration": 3.2666666666666666,
+    "parity": true
+  },
+  {
+    "engine": "piper-lada",
+    "voice": "lada",
+    "rate": 16000,
+    "bytes": 90880,
+    "first_pcm_seconds": 5.172000000020489,
+    "wall_seconds": 5.563000000023749,
+    "duration": 2.84,
+    "parity": true
+  },
+  {
+    "engine": "piper-medium",
+    "voice": "lada",
+    "rate": 22050,
+    "bytes": 119980,
+    "first_pcm_seconds": 5.389999999955762,
+    "wall_seconds": 5.98399999999674,
+    "duration": 2.7206349206349207,
+    "parity": true
+  },
+  {
+    "engine": "piper-english",
+    "voice": "lessac",
+    "rate": 22050,
+    "bytes": 103596,
+    "first_pcm_seconds": 5.23499999998603,
+    "wall_seconds": 5.780999999959022,
+    "duration": 2.3491156462585034,
+    "parity": true
+  },
+  {
+    "engine": "holos-int8",
+    "voice": "male-baritone-mature-warm",
+    "rate": 24000,
+    "bytes": 206160,
+    "first_pcm_seconds": 8.40700000000652,
+    "wall_seconds": 11.26600000000326,
+    "duration": 4.295,
+    "parity": true
+  },
+  {
+    "engine": "piper-rknn-lada",
+    "voice": "lada",
+    "rate": 16000,
+    "bytes": 85248,
+    "first_pcm_seconds": 0.18799999996554106,
+    "wall_seconds": 0.4059999999590218,
+    "duration": 2.664,
+    "parity": true
+  },
+  {
+    "engine": "piper-rknn-medium",
+    "voice": "lada",
+    "rate": 22050,
+    "bytes": 117932,
+    "first_pcm_seconds": 0.18800000002374873,
+    "wall_seconds": 0.5940000000409782,
+    "duration": 2.6741950113378685,
+    "parity": true
+  },
+  {
+    "engine": "supertonic-rknn-v3",
+    "voice": "M1",
+    "rate": 44100,
+    "bytes": 334440,
+    "first_pcm_seconds": 2.25,
+    "wall_seconds": 4.125,
+    "duration": 3.7918367346938777,
+    "parity": true
+  },
+  {
+    "engine": "supertonic-cm5-v3",
+    "voice": "M1",
+    "rate": 44100,
+    "bytes": 334400,
+    "first_pcm_seconds": 2.60999999998603,
+    "wall_seconds": 4.26600000000326,
+    "duration": 3.7913832199546484,
+    "parity": true
+  },
+  {
+    "engine": "grainspeech-cm5-native",
+    "voice": "uk-serhiy",
+    "rate": 22050,
+    "bytes": 108204,
+    "first_pcm_seconds": 0.1559999999590218,
+    "wall_seconds": 0.375,
+    "duration": 2.4536054421768707,
+    "parity": true
+  }
+]

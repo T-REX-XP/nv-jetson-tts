@@ -62,6 +62,9 @@ pub(crate) fn estimate_synthesis(
         "piper-lada" => (0.014, 4.0),
         "piper-rknn-lada" => (0.005, 0.6),
         "piper-rknn-medium" => (0.009, 1.2),
+        "supertonic-rknn-v3" => (0.045, 2.0),
+        "supertonic-cm5-v3" => (0.060, 2.0),
+        "grainspeech-cm5-native" => (0.012, 0.6),
         "holos-int8" => (0.08, 7.0),
         _ => (0.023, 4.0),
     };

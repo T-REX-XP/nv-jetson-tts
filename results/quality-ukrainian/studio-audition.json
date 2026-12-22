@@ -1,0 +1,248 @@
+{
+  "author": "Іван Франко",
+  "chapters": [
+    {
+      "id": "68bf3d7c0cb44d91a707be45b9a5e781",
+      "ordinal": 0,
+      "title": "Supertonic 3 · M1 · NPU"
+    },
+    {
+      "id": "ed6e7e12dcaa4dbeb5444f2606d38f20",
+      "ordinal": 1,
+      "title": "Supertonic 3 · F1 · NPU"
+    },
+    {
+      "id": "389efa89c58949c89d7e0475f0986730",
+      "ordinal": 2,
+      "title": "GrainSpeech · Сергій · CPU"
+    },
+    {
+      "id": "5a688965ab294b7c8e3a834f06f62b6a",
+      "ordinal": 3,
+      "title": "GrainSpeech · Тетяна · CPU"
+    },
+    {
+      "id": "93506b8cc2fe4372bf8ce721b7ff889f",
+      "ordinal": 4,
+      "title": "liltts · Boyd · CUDA"
+    },
+    {
+      "id": "01a3c91bbb064fd6823c9bb0e58c29c7",
+      "ordinal": 5,
+      "title": "HolosTTS · baritone · CPU"
+    }
+  ],
+  "cm5_waiting": false,
+  "eta_seconds": null,
+  "export_duration": null,
+  "export_error": null,
+  "export_state": "draft",
+  "id": "33e27c1ffa81419cbe4156e1a12ed283",
+  "paused": false,
+  "production": {
+    "analysis_state": "draft",
+    "cast": [
+      {
+        "clips": 1,
+        "engine": "grainspeech-cm5-native",
+        "mixed": false,
+        "name": "GrainSpeech · Сергій · CPU",
+        "speed": 1.0,
+        "voice": "uk-serhiy"
+      },
+      {
+        "clips": 1,
+        "engine": "grainspeech-cm5-native",
+        "mixed": false,
+        "name": "GrainSpeech · Тетяна · CPU",
+        "speed": 1.0,
+        "voice": "uk-tetiana"
+      },
+      {
+        "clips": 1,
+        "engine": "holos-int8",
+        "mixed": false,
+        "name": "HolosTTS · baritone · CPU",
+        "speed": 1.0,
+        "voice": "male-baritone-mature-warm"
+      },
+      {
+        "clips": 1,
+        "engine": "supertonic-rknn-v3",
+        "mixed": false,
+        "name": "Supertonic 3 · F1 · NPU",
+        "speed": 1.0,
+        "voice": "F1"
+      },
+      {
+        "clips": 1,
+        "engine": "supertonic-rknn-v3",
+        "mixed": false,
+        "name": "Supertonic 3 · M1 · NPU",
+        "speed": 1.0,
+        "voice": "M1"
+      },
+      {
+        "clips": 1,
+        "engine": "liltts-gpu",
+        "mixed": false,
+        "name": "liltts · Boyd · CUDA",
+        "speed": 1.0,
+        "voice": "Boyd"
+      }
+    ],
+    "sound": {
+      "ambience": 0.24,
+      "effect": 0.35,
+      "enabled": false,
+      "music": 0.18
+    }
+  },
+  "segments": [
+    {
+      "ambient": "none",
+      "chapter_id": "68bf3d7c0cb44d91a707be45b9a5e781",
+      "direction_method": "manual review",
+      "duration": 16.51061224489796,
+      "effect": "none",
+      "emotion": "neutral",
+      "error": null,
+      "id": "80b096ac82c74d43a36d75e296bbeccb",
+      "job_id": "4f240803aaea4a069ef8dbdcb2fdda7c",
+      "offset_ms": 180,
+      "ordinal": 0,
+      "prefs": {
+        "engine": "supertonic-rknn-v3",
+        "format": "wav",
+        "speed": 1.0,
+        "style": "neutral",
+        "voice": "M1"
+      },
+      "seconds": 11.74966503700125,
+      "speaker": "Supertonic 3 · M1 · NPU",
+      "state": "completed",
+      "text": "Жив собі в однім лісі Лис Микита, хитрий-прехитрий. Скільки разів гонили його стрільці, тровили його Псами, заставляли на нього заліза або підкидали йому затроєного м'яса, нічим не могли йому доїхати кінця."
+    },
+    {
+      "ambient": "none",
+      "chapter_id": "ed6e7e12dcaa4dbeb5444f2606d38f20",
+      "direction_method": "manual review",
+      "duration": 16.50278911564626,
+      "effect": "none",
+      "emotion": "neutral",
+      "error": null,
+      "id": "903fb3516d5c42c7a248e122e9acaf0b",
+      "job_id": "c42b4477cc9441ac96f4e4eba700aa4a",
+      "offset_ms": 180,
+      "ordinal": 0,
+      "prefs": {
+        "engine": "supertonic-rknn-v3",
+        "format": "wav",
+        "speed": 1.0,
+        "style": "neutral",
+        "voice": "F1"
+      },
+      "seconds": 11.19116354200014,
+      "speaker": "Supertonic 3 · F1 · NPU",
+      "state": "completed",
+      "text": "Жив собі в однім лісі Лис Микита, хитрий-прехитрий. Скільки разів гонили його стрільці, тровили його Псами, заставляли на нього заліза або підкидали йому затроєного м'яса, нічим не могли йому доїхати кінця."
+    },
+    {
+      "ambient": "none",
+      "chapter_id": "389efa89c58949c89d7e0475f0986730",
+      "direction_method": "manual review",
+      "duration": 13.506303854875284,
+      "effect": "none",
+      "emotion": "neutral",
+      "error": null,
+      "id": "4e48d601e2bc492e8ed02164655139b5",
+      "job_id": "287cc02080c7491cbd164037d14f6a50",
+      "offset_ms": 180,
+      "ordinal": 0,
+      "prefs": {
+        "engine": "grainspeech-cm5-native",
+        "format": "wav",
+        "speed": 1.0,
+        "style": "neutral",
+        "voice": "uk-serhiy"
+      },
+      "seconds": 1.035397211999225,
+      "speaker": "GrainSpeech · Сергій · CPU",
+      "state": "completed",
+      "text": "Жив собі в однім лісі Лис Микита, хитрий-прехитрий. Скільки разів гонили його стрільці, тровили його Псами, заставляли на нього заліза або підкидали йому затроєного м'яса, нічим не могли йому доїхати кінця."
+    },
+    {
+      "ambient": "none",
+      "chapter_id": "5a688965ab294b7c8e3a834f06f62b6a",
+      "direction_method": "manual review",
+      "duration": 14.690521541950114,
+      "effect": "none",
+      "emotion": "neutral",
+      "error": null,
+      "id": "716f914afa764338aecf2343f3da746f",
+      "job_id": "5f538a8be11a42a5af9b67247b233f83",
+      "offset_ms": 180,
+      "ordinal": 0,
+      "prefs": {
+        "engine": "grainspeech-cm5-native",
+        "format": "wav",
+        "speed": 1.0,
+        "style": "neutral",
+        "voice": "uk-tetiana"
+      },
+      "seconds": 1.0977649209999072,
+      "speaker": "GrainSpeech · Тетяна · CPU",
+      "state": "completed",
+      "text": "Жив собі в однім лісі Лис Микита, хитрий-прехитрий. Скільки разів гонили його стрільці, тровили його Псами, заставляли на нього заліза або підкидали йому затроєного м'яса, нічим не могли йому доїхати кінця."
+    },
+    {
+      "ambient": "none",
+      "chapter_id": "93506b8cc2fe4372bf8ce721b7ff889f",
+      "direction_method": "manual review",
+      "duration": 13.733333333333333,
+      "effect": "none",
+      "emotion": "neutral",
+      "error": null,
+      "id": "a8cf77c09a154b5ea2f6f6c29bf2647e",
+      "job_id": "d2215733b4984858aa4da9e89129ce1d",
+      "offset_ms": 180,
+      "ordinal": 0,
+      "prefs": {
+        "engine": "liltts-gpu",
+        "format": "wav",
+        "speed": 1.0,
+        "style": "neutral",
+        "voice": "Boyd"
+      },
+      "seconds": 2.347690162001527,
+      "speaker": "liltts · Boyd · CUDA",
+      "state": "completed",
+      "text": "Жив собі в однім лісі Лис Микита, хитрий-прехитрий. Скільки разів гонили його стрільці, тровили його Псами, заставляли на нього заліза або підкидали йому затроєного м'яса, нічим не могли йому доїхати кінця."
+    },
+    {
+      "ambient": "none",
+      "chapter_id": "01a3c91bbb064fd6823c9bb0e58c29c7",
+      "direction_method": "manual review",
+      "duration": 17.445,
+      "effect": "none",
+      "emotion": "neutral",
+      "error": null,
+      "id": "87079d4f98aa499ca0e669072ea568c7",
+      "job_id": "1e63ad5a53774e3398e455d3e409da86",
+      "offset_ms": 180,
+      "ordinal": 0,
+      "prefs": {
+        "engine": "holos-int8",
+        "format": "wav",
+        "speed": 1.0,
+        "style": "neutral",
+        "voice": "male-baritone-mature-warm"
+      },
+      "seconds": 19.15439839699684,
+      "speaker": "HolosTTS · baritone · CPU",
+      "state": "completed",
+      "text": "Жив собі в однім лісі Лис Микита, хитрий-прехитрий. Скільки разів гонили його стрільці, тровили його Псами, заставляли на нього заліза або підкидали йому затроєного м'яса, нічим не могли йому доїхати кінця."
+    }
+  ],
+  "title": "Фарбований Лис · порівняння голосів"
+}

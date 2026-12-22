@@ -774,12 +774,12 @@ fn dispatch(app: &App, remote: bool) -> Result<bool> {
     }
     let mut conn = app.db.lock()?;
     let tx = conn.transaction()?;
-    let busy: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM jobs WHERE state IN ('queued','running') AND (engine LIKE 'piper-rknn-%')=?1) OR EXISTS(SELECT 1 FROM studio_segments WHERE state='rendering' AND (engine LIKE 'piper-rknn-%')=?1) OR EXISTS(SELECT 1 FROM settings WHERE key IN ('paused',?2) AND value='1')",params![remote,node_pause_key(remote)], |r|r.get(0))?;
+    let busy: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM jobs WHERE state IN ('queued','running') AND (engine LIKE '%-rknn-%' OR engine LIKE '%-cm5-%')=?1) OR EXISTS(SELECT 1 FROM studio_segments WHERE state='rendering' AND (engine LIKE '%-rknn-%' OR engine LIKE '%-cm5-%')=?1) OR EXISTS(SELECT 1 FROM settings WHERE key IN ('paused',?2) AND value='1')",params![remote,node_pause_key(remote)], |r|r.get(0))?;
     if busy {
         return Ok(false);
     }
     let next = tx.query_row(&format!("SELECT {SEGMENT_COLS} FROM studio_segments s JOIN studio_chapters c ON c.id=s.chapter_id
-        JOIN studio_projects p ON p.id=c.project_id WHERE s.state='queued' AND (s.engine LIKE 'piper-rknn-%')=?1 ORDER BY p.created,c.ordinal,s.ordinal LIMIT 1"),[remote],segment).optional()?;
+        JOIN studio_projects p ON p.id=c.project_id WHERE s.state='queued' AND (s.engine LIKE '%-rknn-%' OR s.engine LIKE '%-cm5-%')=?1 ORDER BY p.created,c.ordinal,s.ordinal LIMIT 1"),[remote],segment).optional()?;
     let Some(clip) = next else { return Ok(false) };
     let id = uid();
     tx.execute("INSERT INTO jobs(id,user_id,source_key,text,chars,engine,voice,style,format,speed,created) VALUES(?1,0,?2,?3,?4,?5,?6,?7,'wav',?8,?9)",

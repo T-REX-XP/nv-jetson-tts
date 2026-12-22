@@ -33,7 +33,9 @@ pub struct Engine {
     pub voices: &'static [&'static str],
     pub styles: &'static [&'static str],
     pub backend: &'static str,
+    pub speeds: &'static [f64],
 }
+const SUPERTONIC_VOICES: &[&str] = &["M1", "M2", "M3", "M4", "M5", "F1", "F2", "F3", "F4", "F5"];
 
 pub const ENGINES: &[Engine] = &[
     Engine {
@@ -43,6 +45,7 @@ pub const ENGINES: &[Engine] = &[
         voices: &["Siren", "Boyd"],
         styles: STYLES,
         backend: "CUDA",
+        speeds: SPEEDS,
     },
     Engine {
         id: "liltts-cpu",
@@ -51,6 +54,7 @@ pub const ENGINES: &[Engine] = &[
         voices: &["Siren", "Boyd"],
         styles: STYLES,
         backend: "CPU",
+        speeds: SPEEDS,
     },
     Engine {
         id: "piper-lada",
@@ -59,6 +63,7 @@ pub const ENGINES: &[Engine] = &[
         voices: &["lada"],
         styles: &["neutral"],
         backend: "CPU",
+        speeds: SPEEDS,
     },
     Engine {
         id: "piper-medium",
@@ -67,6 +72,7 @@ pub const ENGINES: &[Engine] = &[
         voices: &["lada", "mykyta", "tetiana"],
         styles: &["neutral"],
         backend: "CPU",
+        speeds: SPEEDS,
     },
     Engine {
         id: "piper-rknn-lada",
@@ -75,6 +81,7 @@ pub const ENGINES: &[Engine] = &[
         voices: &["lada"],
         styles: &["neutral"],
         backend: "RK3588 NPU",
+        speeds: SPEEDS,
     },
     Engine {
         id: "piper-rknn-medium",
@@ -83,6 +90,7 @@ pub const ENGINES: &[Engine] = &[
         voices: &["lada", "mykyta", "tetiana"],
         styles: &["neutral"],
         backend: "RK3588 NPU",
+        speeds: SPEEDS,
     },
     Engine {
         id: "piper-english",
@@ -91,6 +99,7 @@ pub const ENGINES: &[Engine] = &[
         voices: &["lessac"],
         styles: &["neutral"],
         backend: "CPU",
+        speeds: SPEEDS,
     },
     Engine {
         id: "holos-int8",
@@ -103,6 +112,34 @@ pub const ENGINES: &[Engine] = &[
         ],
         styles: &["neutral"],
         backend: "CPU",
+        speeds: SPEEDS,
+    },
+    Engine {
+        id: "supertonic-rknn-v3",
+        name: "Supertonic 3",
+        language: "Ukrainian",
+        voices: SUPERTONIC_VOICES,
+        styles: &["neutral"],
+        backend: "RK3588 NPU",
+        speeds: SPEEDS,
+    },
+    Engine {
+        id: "supertonic-cm5-v3",
+        name: "Supertonic 3",
+        language: "Ukrainian",
+        voices: SUPERTONIC_VOICES,
+        styles: &["neutral"],
+        backend: "RK3588 CPU",
+        speeds: SPEEDS,
+    },
+    Engine {
+        id: "grainspeech-cm5-native",
+        name: "GrainSpeech",
+        language: "Ukrainian",
+        voices: &["uk-serhiy", "uk-tetiana", "uk-mykyta", "uk-oleksa"],
+        styles: &["neutral"],
+        backend: "RK3588 CPU (NEON)",
+        speeds: &[1.0],
     },
 ];
 
@@ -110,7 +147,7 @@ pub fn engine(id: &str) -> Option<&'static Engine> {
     ENGINES.iter().find(|e| e.id == id)
 }
 pub fn remote_engine(id: &str) -> bool {
-    id.starts_with("piper-rknn-")
+    id.contains("-rknn-") || id.contains("-cm5-")
 }
 pub fn node_pause_key(remote: bool) -> &'static str {
     if remote {
@@ -121,9 +158,12 @@ pub fn node_pause_key(remote: bool) -> &'static str {
 }
 pub fn stream_rate(id: &str) -> Option<u32> {
     match id {
-        "liltts-gpu" => Some(24000),
-        "piper-rknn-lada" => Some(16000),
-        "piper-rknn-medium" => Some(22050),
+        "liltts-gpu" | "liltts-cpu" | "holos-int8" => Some(24000),
+        "piper-rknn-lada" | "piper-lada" => Some(16000),
+        "piper-rknn-medium" | "piper-medium" | "piper-english" | "grainspeech-cm5-native" => {
+            Some(22050)
+        }
+        "supertonic-rknn-v3" | "supertonic-cm5-v3" => Some(44100),
         _ => None,
     }
 }
@@ -174,7 +214,7 @@ impl Prefs {
         if !FORMATS.contains(&self.format.as_str()) {
             bail!("Unknown audio format");
         }
-        if !SPEEDS.contains(&self.speed) {
+        if !e.speeds.contains(&self.speed) {
             bail!("Unsupported speech speed");
         }
         Ok(())
@@ -189,6 +229,9 @@ impl Prefs {
                 }
                 if !e.styles.contains(&self.style.as_str()) {
                     self.style = "neutral".into();
+                }
+                if !e.speeds.contains(&self.speed) {
+                    self.speed = 1.0;
                 }
             }
             "voice" => self.voice = value.into(),
