@@ -1,0 +1,25 @@
+[project]
+name = "nv-jetson-tts"
+version = "0.1.0"
+description = "Offline Ukrainian TTS research, on-device benchmarking and audiobook studio for Jetson Nano and RK3588 boards"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+# The research scripts declare their own pinned dependencies per task; see requirements/.
+dependencies = []
+
+[tool.ruff]
+# Keep linting to pyflakes + hard pycodestyle errors so the existing
+# research code stays untouched; opt into more rules file by file.
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E9", "F"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.coverage.run]
+source = ["src", "bot"]

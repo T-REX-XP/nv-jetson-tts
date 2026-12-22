@@ -1,12 +1,33 @@
-.cache/
-.venv/
+# Python
 __pycache__/
-*.pyc
+*.py[cod]
+*.egg-info/
+.venv/
+.cache/
+.pytest_cache/
+.ruff_cache/
+
+# Local benchmark output (results/ evidence is committed deliberately)
+/results/local/
+
+# Rust bot
 /bot/target/
 /bot/data/
-/bot/.env
-/state/
+
+# Secrets and environment files — never commit
+*.env
+.env.*
 /node.env
 /master.env
-*.env
+/bot/.env
 
+# Service/runtime state
+/state/
+/data/
+book-assets/
+cast-llm/
+identity/
+
+# OS noise
+.DS_Store
+Thumbs.db

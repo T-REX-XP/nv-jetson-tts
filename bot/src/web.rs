@@ -388,14 +388,14 @@ async fn speech_stream(
     app.wake.notify_waiters();
     let (reader, writer) = tokio::io::duplex(64 * 1024);
     tokio::spawn(stream_pcm(app, id.clone(), writer));
-    Ok(Response::builder()
+    Response::builder()
         .header(header::CONTENT_TYPE, "application/octet-stream")
         .header("x-audio-format", "pcm_s16le")
         .header("x-audio-sample-rate", rate.to_string())
         .header("x-audio-channels", "1")
         .header("x-tts-job-id", id)
         .body(Body::from_stream(ReaderStream::new(reader)))
-        .map_err(|error| ApiError(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?)
+        .map_err(|error| ApiError(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))
 }
 
 async fn stream_pcm(app: Arc<App>, id: String, mut output: tokio::io::DuplexStream) {
@@ -533,11 +533,11 @@ async fn sandbox_demo(
         .await
         .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
         .len();
-    Ok(Response::builder()
+    Response::builder()
         .header(header::CONTENT_TYPE, "audio/wav")
         .header(header::CONTENT_LENGTH, len.to_string())
         .body(Body::from_stream(ReaderStream::new(file)))
-        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?)
+        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))
 }
 #[derive(Deserialize, serde::Serialize)]
 struct MixSettings {
@@ -601,7 +601,7 @@ async fn audio(State(app): State<Arc<App>>, Path(id): Path<String>) -> ApiResult
         .extension()
         .and_then(|x| x.to_str())
         .unwrap_or("wav");
-    Ok(Response::builder()
+    Response::builder()
         .header(header::CONTENT_TYPE, mime)
         .header(header::CONTENT_LENGTH, len.to_string())
         .header(
@@ -609,5 +609,5 @@ async fn audio(State(app): State<Arc<App>>, Path(id): Path<String>) -> ApiResult
             format!("attachment; filename=jetson-{}.{}", &item.id[..8], ext),
         )
         .body(Body::from_stream(ReaderStream::new(file)))
-        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?)
+        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))
 }

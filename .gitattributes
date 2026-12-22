@@ -1,0 +1,29 @@
+# Normalize text files to LF in the index; Windows checkouts use core.autocrlf.
+* text=auto
+
+# Shell scripts are executed on the Linux devices: always keep LF.
+*.sh text eol=lf
+
+# Binary model artifacts, audio evidence and fonts must never be normalized.
+*.wav -text
+*.mp3 -text
+*.m4b -text
+*.ogg -text
+*.png -text
+*.jpg -text
+*.jpeg -text
+*.gif -text
+*.ico -text
+*.woff -text
+*.woff2 -text
+*.ttf -text
+*.sqlite3 -text
+*.db -text
+*.onnx -text
+*.rknn -text
+*.bin -text
+*.gz -text
+*.zip -text
+*.pdf -text
+*.epub -text
+*.npz -text

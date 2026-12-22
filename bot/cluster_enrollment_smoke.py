@@ -228,7 +228,7 @@ def main():
                     agent_env=dict(os.environ,TTS_JOIN_TOKEN=ticket(["transcode","storage"]),
                         TTS_COORDINATOR_URL=origin,TTS_NODE_NAME="FFmpeg storage QA",TTS_NODE_ROLES="transcode,storage",
                         TTS_NODE_PORT=str(free_port()),TTS_NODE_STATE=str(root/"agent"),TTS_SHARED_STORAGE=str(root/"shared"))
-                    agent=subprocess.Popen([sys.executable,str(args.research/"cluster_agent.py"),"--bind","127.0.0.1"],
+                    agent=subprocess.Popen([sys.executable,str(args.research/"src"/"cluster"/"cluster_agent.py"),"--bind","127.0.0.1"],
                         env=agent_env,stdout=agent_log,stderr=agent_log)
                     encoded_node=until(lambda: next((n for n in state()["nodes"] if n["name"]=="FFmpeg storage QA" and
                                                         n["online"] and "mp3" in (n["formats"] or [])),None))

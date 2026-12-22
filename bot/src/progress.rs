@@ -112,7 +112,7 @@ pub(crate) fn processing_remaining(job: &Job, rates: &HashMap<String, f64>, now:
     let part = fraction(job);
     // Blend observed characters/second with the historical estimate once enough text is rendered.
     let historical = planned * (1.0 - part);
-    let remaining = if part >= 0.1 && part < 1.0 {
+    let remaining = if (0.1..1.0).contains(&part) {
         let observed = elapsed * (1.0 - part) / part;
         observed * 0.75 + historical * 0.25
     } else if part >= 1.0 {

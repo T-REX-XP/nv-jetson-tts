@@ -1,0 +1,21 @@
+# Install once: pip install pre-commit && pre-commit install
+# Run manually: pre-commit run --all-files
+#
+# Note: ruff-format is intentionally NOT hooked. The legacy research scripts
+# keep their compact style; run `ruff format <file>` explicitly for new files.
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: ["--maxkb=20480"] # generated audio evidence can be large
+      - id: debug-statements
+      - id: trailing-whitespace
+        exclude: '^results/'
+      - id: end-of-file-fixer
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.14.9
+    hooks:
+      - id: ruff
+        args: ["--fix"]

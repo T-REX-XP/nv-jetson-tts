@@ -89,7 +89,7 @@ Open [Speech sandbox](http://192.168.1.153:8098/sandbox) to audition any configu
 
 Pause or resume the Jetson and CM5 queues independently. Pausing one device leaves its pending work in the durable queue, lets its active job finish, and allows the other device to accept jobs. The global pause remains available in the synthesis console. The sandbox shows hardware readiness, utilization, temperature, memory and queued work.
 
-The sound-design audition includes both dry narration and a mixed three-speaker Ukrainian scene. The gain sliders and cue offset call the real Audiobooker mixer on the CM5, returning an adjustable WAV preview. The installed reference checkout and the demonstration scene from benchmark_audiobooker.py supply the six speech fragments and three test cue assets.
+The sound-design audition includes both dry narration and a mixed three-speaker Ukrainian scene. The gain sliders and cue offset call the real Audiobooker mixer on the CM5, returning an adjustable WAV preview. The installed reference checkout and the demonstration scene from [benchmark_audiobooker.py](../src/benchmarks/benchmark_audiobooker.py) supply the six speech fragments and three test cue assets.
 
 On the coordinator configure the following in the existing protected service environment:
 
@@ -98,13 +98,13 @@ TTS_CM5_URL=http://192.168.1.151:8099
 TTS_CM5_TOKEN=<dedicated-shared-secret>
 ```
 
-The CM5 uses Python 3.12, RKNN Toolkit Lite2 2.5.0, ONNX Runtime 1.22.1 and Piper 1.9.2. Prepare the model files with [prepare_piper_npu.py](../prepare_piper_npu.py) and [compile_piper_rknn.py](../compile_piper_rknn.py); copy each encoder.onnx, decoder.onnx, decoder-30.rknn and original voice configuration into models/lada and models/medium on the CM5. Install the matching Rockchip librknnrt.so from the [official SDK](https://github.com/airockchip/rknn-toolkit2) in the system runtime library path.
+The CM5 uses Python 3.12, RKNN Toolkit Lite2 2.5.0, ONNX Runtime 1.22.1 and Piper 1.9.2. Prepare the model files with [prepare_piper_npu.py](../src/prepare/prepare_piper_npu.py) and [compile_piper_rknn.py](../src/prepare/compile_piper_rknn.py); copy each encoder.onnx, decoder.onnx, decoder-30.rknn and original voice configuration into models/lada and models/medium on the CM5. Install the matching Rockchip librknnrt.so from the [official SDK](https://github.com/airockchip/rknn-toolkit2) in the system runtime library path.
 
-Install the worker code with [install-cm5-service.sh](../install-cm5-service.sh), setting TTS_CM5_BIND, TTS_CM5_COORDINATOR and the same TTS_CM5_TOKEN through the protected environment. Keep the environment file out of Git. The script creates and enables the systemd worker.
+Install the worker code with [install-cm5-service.sh](../scripts/install-cm5-service.sh), setting TTS_CM5_BIND, TTS_CM5_COORDINATOR and the same TTS_CM5_TOKEN through the protected environment. Keep the environment file out of Git. The script creates and enables the systemd worker.
 
-Install the extra voice bundles with [prepare-cm5-voices.sh](../prepare-cm5-voices.sh) on the CM5 after installing the Debian build prerequisites `g++ libutf8proc-dev nlohmann-json3-dev curl git`. The script downloads pinned original Supertonic ONNX assets, three precompiled RK3588 buckets, the Ukrainian stress dictionary and the TalkToMe GrainSpeech voices and source, then builds the headless PCM bridge. Restart the CM5 service when its queue is idle. Both families remain offline during synthesis. Supertonic 3's model license is OpenRAIL-M and GrainSpeech/TalkToMe's voice provenance is described upstream. Holos accelerator preparation and hardware verification are described in [the Holos report](../results/quality-ukrainian/holos-accelerator/README.md).
+Install the extra voice bundles with [prepare-cm5-voices.sh](../scripts/prepare-cm5-voices.sh) on the CM5 after installing the Debian build prerequisites `g++ libutf8proc-dev nlohmann-json3-dev curl git`. The script downloads pinned original Supertonic ONNX assets, three precompiled RK3588 buckets, the Ukrainian stress dictionary and the TalkToMe GrainSpeech voices and source, then builds the headless PCM bridge. Restart the CM5 service when its queue is idle. Both families remain offline during synthesis. Supertonic 3's model license is OpenRAIL-M and GrainSpeech/TalkToMe's voice provenance is described upstream. Holos accelerator preparation and hardware verification are described in [the Holos report](../results/quality-ukrainian/holos-accelerator/README.md).
 
-For full-book production, the worker's working directory contains the Audiobooker checkout and its Python dependencies, including soundfile, NumPy and pedalboard. Prepare the soundtrack library using `.venv/bin/python source/prepare_book_assets.py --out book-assets`. This creates local WAV assets and a source/license manifest. The optional cast model is installed under `cast-llm/` with the [RKLLM 1.2.3 SDK server module and ARM64 runtime](https://github.com/airockchip/rknn-llm), and the [RK3588 Qwen2.5 1.5B W8A8 model](https://huggingface.co/HanzoHuang/Qwen2.5-1.5B-Instruct-RKLLM/tree/main/RK3588) saved as `qwen2.5-1.5b.rkllm`. The current deployment uses the Audiobooker revision recorded in the CM5 report. Restart the CM5 service after installing the assets.
+For full-book production, the worker's working directory contains the Audiobooker checkout and its Python dependencies, including soundfile, NumPy and pedalboard. Prepare the soundtrack library using `.venv/bin/python source/src/prepare/prepare_book_assets.py --out book-assets`. This creates local WAV assets and a source/license manifest. The optional cast model is installed under `cast-llm/` with the [RKLLM 1.2.3 SDK server module and ARM64 runtime](https://github.com/airockchip/rknn-llm), and the [RK3588 Qwen2.5 1.5B W8A8 model](https://huggingface.co/HanzoHuang/Qwen2.5-1.5B-Instruct-RKLLM/tree/main/RK3588) saved as `qwen2.5-1.5b.rkllm`. The current deployment uses the Audiobooker revision recorded in the CM5 report. Restart the CM5 service after installing the assets.
 
 The live speech endpoint returns PCM at each engine's native sample rate, specified in the response headers (16 kHz, 22.05 kHz, 24 kHz or 44.1 kHz). For the original measurements and reference projects, see [the CM5 report](../results/cm5/README.md) and [the voice comparison](../results/quality-ukrainian/README.md).
 
@@ -118,9 +118,9 @@ The repository root is the research workspace prepared earlier. The model caches
 
 ```bash
 cd ~/nv-jetson-tts-research
-.venv/bin/python prepare.py liltts piper holos-int8
+.venv/bin/python src/prepare/prepare.py liltts piper holos-int8
 ORT=.cache/ort111gpu/onnxruntime-linux-aarch64-gpu-1.11.0
-g++ -std=c++14 -O2 -I"$ORT/include" native_probe.cpp -L"$ORT/lib" -lonnxruntime -o .cache/native_probe
+g++ -std=c++14 -O2 -I"$ORT/include" src/native/native_probe.cpp -L"$ORT/lib" -lonnxruntime -o .cache/native_probe
 cd bot
 cargo build --release --locked -j2
 bash install-service.sh

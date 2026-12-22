@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or discussion
+    url: https://github.com/T-REX-XP/nv-jetson-tts/discussions/new?category=general
+    about: Ask questions and share ideas in Discussions
+  - name: Security vulnerability (private)
+    url: https://github.com/T-REX-XP/nv-jetson-tts/security/advisories/new
+    about: Report a security issue privately — never in a public issue
+  - name: Documentation
+    url: https://github.com/T-REX-XP/nv-jetson-tts/tree/main/docs
+    about: Read the documentation before filing an issue

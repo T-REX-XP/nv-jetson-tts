@@ -1,0 +1,8 @@
+# Pinned dependencies for the CPU benchmark harness (benchmarks/benchmark.py).
+# Install into a fresh virtualenv; see docs/quickstart.md.
+numpy==1.26.4
+onnxruntime==1.20.1
+num2words==0.5.14
+psutil==7.2.2
+piper-tts==1.9.2
+ipa-uk @ git+https://github.com/patriotyk/ipa-uk.git@3faf05ec50fd4880965b6c76f8e479a4f82117f5

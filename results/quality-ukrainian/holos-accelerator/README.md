@@ -30,13 +30,13 @@ The split generated 7.1 seconds of speech with 0.99958 waveform correlation agai
 
 ## Reproduce the Jetson build
 
-Prepare the INT8 frontend using `prepare.py holos-int8` as in the main project. Fetch the pinned streaming decoder and convert it in a Python environment with ONNX and NumPy:
+Prepare the INT8 frontend using `src/prepare/prepare.py holos-int8` as in the main project. Fetch the pinned streaming decoder and convert it in a Python environment with ONNX and NumPy:
 
 ```bash
 mkdir -p .cache/holos-accelerator
 curl -fL 'https://huggingface.co/patriotyk/HolosTTS/resolve/5d40fbaa99e55ebd3359a161bc86728ffdbd5c5f/onnx/decoder_window.onnx' \
   -o .cache/holos-accelerator/decoder_window.onnx
-python prepare_holos_accelerator.py .cache/holos-accelerator/decoder_window.onnx \
+python src/prepare/prepare_holos_accelerator.py .cache/holos-accelerator/decoder_window.onnx \
   .cache/holos-accelerator/decoder_cuda.onnx
 ```
 
@@ -44,15 +44,15 @@ Copy the converted model into `.cache/holos-accelerator/` on the Jetson. Build t
 
 ```bash
 ORT=.cache/ort111gpu/onnxruntime-linux-aarch64-gpu-1.11.0
-g++ -std=c++14 -O2 -I"$ORT/include" holos_cuda.cpp -L"$ORT/lib" \
+g++ -std=c++14 -O2 -I"$ORT/include" src/native/holos_cuda.cpp -L"$ORT/lib" \
   -lonnxruntime -o .cache/holos-accelerator/holos_cuda
-.venv/bin/python benchmark_holos_accelerator.py --output .cache/holos-accelerator/benchmark
+.venv/bin/python src/benchmarks/benchmark_holos_accelerator.py --output .cache/holos-accelerator/benchmark
 ```
 
 Rebuild and restart the Rust service when idle. **HolosTTS · Jetson CUDA decoder + CPU frontend** will appear in the Sandbox and Studio when its model files are present.
 
 ## Reproduce the Orange Pi build
 
-Use the existing CM5 Python 3.12 worker environment and RKNN Runtime 2.5.0. Run `bash prepare-cm5-holos.sh` from the worker’s source checkout. This installs the original frontend, prepares the fixed 80-frame ONNX window, extracts the acoustic and vocoder graphs at the feature boundary, builds the acoustic model with RKNN Toolkit2 and places both validated components under `models/holos-rknn`. The conversion environment is separate from the production worker.
+Use the existing CM5 Python 3.12 worker environment and RKNN Runtime 2.5.0. Run `bash scripts/prepare-cm5-holos.sh` from the worker’s source checkout. This installs the original frontend, prepares the fixed 80-frame ONNX window, extracts the acoustic and vocoder graphs at the feature boundary, builds the acoustic model with RKNN Toolkit2 and places both validated components under `models/holos-rknn`. The conversion environment is separate from the production worker.
 
-The coordinator must contain the new `holos-rknn-acoustic` engine registry entry. Restart the CM5 worker when idle and select **HolosTTS · RK3588 NPU acoustic + CPU vocoder**. The report's hardware test used [benchmark_holos_rknn.py](../../../benchmark_holos_rknn.py) with captured Ukrainian speech windows and the original ONNX reference.
+The coordinator must contain the new `holos-rknn-acoustic` engine registry entry. Restart the CM5 worker when idle and select **HolosTTS · RK3588 NPU acoustic + CPU vocoder**. The report's hardware test used [benchmark_holos_rknn.py](../../../src/benchmarks/benchmark_holos_rknn.py) with captured Ukrainian speech windows and the original ONNX reference.

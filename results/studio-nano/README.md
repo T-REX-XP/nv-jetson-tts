@@ -35,7 +35,7 @@ The initial 128-frame decoder compiled, and its simulator passed, but the compil
 - [ONNX sliding-window validation](piper-split-30.json)
 - [RKNN compile and simulator report](piper-rknn-final.json) and [full log](piper-rknn-final.log)
 - [Piper CPU split streaming preview](piper-split-preview.wav)
-- [Graph preparation](../../prepare_piper_npu.py), [RKNN compiler script](../../compile_piper_rknn.py), [streaming runtime](../../rk_piper.py)
+- [Graph preparation](../../src/prepare/prepare_piper_npu.py), [RKNN compiler script](../../src/prepare/compile_piper_rknn.py), [streaming runtime](../../src/engines/rk_piper.py)
 
 Prepared weights are stored under the local cache in .cache/models/piper-split/uk_UA-lada-x_low/ and .cache/models/piper-split/uk_UA-ukrainian_tts-medium/. The decoder-30.rknn files target RK3588. The encoder.onnx files run through ONNX Runtime and decoder.onnx provides a dynamic decoder for sub-window utterances.
 
@@ -55,4 +55,4 @@ These project tests establish useful book and dialogue processing behavior. Thei
 
 The deployed [Studio](http://192.168.1.153:8098/studio) contains the Зимовий вечір · Studio demo project. The EPUB spine order, author, two suggested characters, Holos and CUDA clips, preview WAV and M4B chapter timestamps were verified on the device. [Restart, queue ETA, cancellation/retry and export invalidation](studio-final-check.json) passed afterward. Both [desktop](studio-desktop.png) and [mobile](studio-mobile.png) passed the browser checks with no JavaScript errors or horizontal overflow. Telegram polling and the synthesis worker were online after deployment.
 
-When the Orange Pi is connected, first validate the prepared NPU models on the board through rk_piper.py. Measure the text encoder and NPU decoder individually, especially the first chunk, CPU and NPU temperature and the entire narration. Then register the board with the Rust coordinator as a separate worker for independent clips. Keep the Jetson serving low-latency CUDA liltts and Telegram. Device-aware leases and routing, contextual character inference, scene ambience/music and sound-effect tracks are remaining implementation stages.
+When the Orange Pi is connected, first validate the prepared NPU models on the board through `src/engines/rk_piper.py`. Measure the text encoder and NPU decoder individually, especially the first chunk, CPU and NPU temperature and the entire narration. Then register the board with the Rust coordinator as a separate worker for independent clips. Keep the Jetson serving low-latency CUDA liltts and Telegram. Device-aware leases and routing, contextual character inference, scene ambience/music and sound-effect tracks are remaining implementation stages.

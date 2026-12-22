@@ -27,5 +27,5 @@ for size in 64 128 256; do
         download "$converted/models/$shape/$file" "$root/rknn/$file"
     done
 done
-python "$here/../prepare_supertonic_stress.py" "$root"
+python "$here/../src/prepare/prepare_supertonic_stress.py" "$root"
 printf 'Supertonic models and Ukrainian stress dictionary ready.\n'

@@ -260,6 +260,7 @@ impl Db {
         Ok(())
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn enqueue(
         &self,
         id: i64,

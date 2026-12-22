@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Python lint + tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install numpy psutil ruff
+      - name: Byte-compile all Python
+        run: python -m compileall -q src tests bot scripts
+      - name: Ruff (pyflakes + syntax errors)
+        run: ruff check .
+      - name: Unit tests
+        run: PYTHONPATH=. python -m unittest discover -s tests -v
+      - name: Shell syntax
+        run: bash -n scripts/*.sh deploy/*.sh bot/install-service.sh
+      - name: Markdown link check
+        run: python scripts/check_doc_links.py
+
+  rust:
+    name: Rust bot fmt + tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - name: Format check
+        run: cargo fmt --check --manifest-path bot/Cargo.toml
+      - name: Clippy
+        run: cargo clippy --manifest-path bot/Cargo.toml --all-targets --locked -- -D warnings
+      - name: Tests
+        run: cargo test --manifest-path bot/Cargo.toml --locked
+
+  compose:
+    name: Compose files parse
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate compose configuration
+        run: docker compose -f compose.yaml -f compose.rk3588.yaml config --quiet

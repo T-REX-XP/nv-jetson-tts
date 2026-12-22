@@ -1,0 +1,29 @@
+# Model licenses and voice consent
+
+The code in this repository is [MIT](../LICENSE), but models, voices,
+dictionaries and datasets downloaded by `src/prepare/` and `scripts/` keep
+their **own upstream licenses**. Check them before redistributing synthesized
+audio.
+
+| Asset | Upstream | License / note |
+| --- | --- | --- |
+| liltts checkpoints + code | [skypro1111/liltts](https://github.com/skypro1111/liltts) | See upstream repository |
+| Piper voices (Lada, Ukrainian medium, Lessac) | [rhasspy/piper-voices](https://huggingface.co/rhasspy/piper-voices) | Voice-specific licenses on each model card |
+| HolosTTS | [patriotyk/HolosTTS](https://github.com/patriotyk/HolosTTS) | Upstream states **some preset voices were used without their owners' consent** — do not distribute those voices' output |
+| Supertonic 3 | [Supertone/supertonic-3](https://huggingface.co/Supertone/supertonic-3) | **OpenRAIL-M** |
+| Supertonic RKNN conversion | [Sail2Dream/supertonic-rknn-rk3588](https://huggingface.co/Sail2Dream/supertonic-rknn-rk3588) | See upstream model card |
+| GrainSpeech / TalkToMe voices | [d4rkmen/talktome](https://github.com/d4rkmen/talktome) | Voice provenance described upstream |
+| Ukrainian word-stress dictionary | [lang-uk/ukrainian-word-stress](https://github.com/lang-uk/ukrainian-word-stress) | See upstream repository |
+| ipa-uk | [patriotyk/ipa-uk](https://github.com/patriotyk/ipa-uk) | See upstream repository |
+| Audiobooker / AI Storyteller checkouts | linked from their upstream repos | Their own licenses apply to the demo scenes |
+| Soundtrack assets built by `src/prepare/prepare_book_assets.py` | original/licensed sources | Manifest written to `book-assets/sources.json` |
+| IBM Plex Sans (bundled woff2 in `bot/web/fonts/`) | IBM | SIL Open Font License 1.1 — see `bot/web/fonts/OFL.txt` |
+
+## Practical rules
+
+- Review the model and voice licenses **before distributing synthesized
+  audiobooks** (also a rule in [SECURITY.md](../SECURITY.md)).
+- When you add a new model in `src/prepare/`, record its license and revision
+  here and in the relevant `results/` README.
+- Personal data: the bot stores Telegram user IDs and job text only in the
+  local SQLite database under `bot/data/` (git-ignored, retention-limited).
