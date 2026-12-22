@@ -190,6 +190,13 @@ pub(super) async fn direct(
     State(app): State<Arc<App>>,
     Path(id): Path<String>,
 ) -> ApiResult<Json<Value>> {
+    crate::cluster::book_target(&app, "direction")
+        .context("Connect a book-direction worker to analyze a book")?;
+    let available_engines = crate::cluster::engines(&app);
+    let supertonic = available_engines
+        .iter()
+        .any(|e| e.id == "supertonic-rknn-v3");
+    let npu = available_engines.iter().any(|e| e.id.contains("-rknn-"));
     let input = {
         let mut conn = app.db.lock()?;
         let tx = conn.transaction().context("Preparing book analysis")?;
@@ -200,10 +207,6 @@ pub(super) async fn direct(
                 "This book is directed. Edit its cast and scene cues.",
             ));
         }
-        app.cfg
-            .cm5_url
-            .as_ref()
-            .context("Connect the Orange Pi to analyze a book")?;
         let mut chapters = Vec::new();
         {
             let mut query = tx.prepare("SELECT c.id,s.id,s.text,s.state FROM studio_chapters c JOIN studio_segments s ON s.chapter_id=c.id WHERE c.project_id=?1 ORDER BY c.ordinal,s.ordinal").context("Reading original text")?;
@@ -245,12 +248,8 @@ pub(super) async fn direct(
         tx.commit().context("Starting analysis")?;
         SourceBook {
             chapters,
-            npu: true,
-            supertonic: app.cm5_status.lock().ok().is_some_and(|status| {
-                status["engines"]
-                    .as_array()
-                    .is_some_and(|engines| engines.iter().any(|e| e == "supertonic-rknn-v3"))
-            }),
+            npu,
+            supertonic,
         }
     };
     tokio::spawn(async move {
@@ -276,9 +275,26 @@ fn compact(text: &str) -> String {
 fn valid_cue(ambient: &str, effect: &str, offset_ms: i64) -> bool {
     AMBIENCE.contains(&ambient) && EFFECTS.contains(&effect) && (0..=5000).contains(&offset_ms)
 }
-fn save_plan(app: &App, id: &str, input: &SourceBook, plan: Plan) -> Result<()> {
+fn save_plan(app: &App, id: &str, input: &SourceBook, mut plan: Plan) -> Result<()> {
     if input.chapters.len() != plan.chapters.len() {
         bail!("Direction changed chapter count");
+    }
+    let available = crate::cluster::engines(app);
+    let default = crate::cluster::default_prefs(app);
+    let fallback = crate::model::engine(&default.engine).context("No fallback voice")?;
+    let mut assigned = HashMap::<String, Prefs>::new();
+    for chapter in &mut plan.chapters {
+        for clip in &mut chapter.clips {
+            if !available.iter().any(|e| e.id == clip.prefs.engine) {
+                let voice = assigned.len() % fallback.voices.len();
+                let prefs = assigned.entry(clip.speaker.clone()).or_insert_with(|| {
+                    let mut prefs = default.clone();
+                    prefs.voice = fallback.voices[voice].into();
+                    prefs
+                });
+                clip.prefs = prefs.clone();
+            }
+        }
     }
     let mut roles = HashMap::new();
     for (original, chapter) in input.chapters.iter().zip(&plan.chapters) {

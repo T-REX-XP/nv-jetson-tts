@@ -1,6 +1,6 @@
 use crate::{
     db::{Job, ProgressSnapshot},
-    model::{engine, remote_engine},
+    model::engine,
 };
 use std::collections::HashMap;
 
@@ -134,23 +134,43 @@ pub fn terminal(job: &Job) -> bool {
 
 pub fn estimates(snapshot: &ProgressSnapshot, now: i64) -> HashMap<String, Estimate> {
     let mut result = HashMap::new();
-    let mut position = [0; 2];
-    let mut ahead_seconds = [0.0; 2];
+    let mut loads = vec![0.0_f64; snapshot.slots.len()];
+    let mut ahead: Vec<&Job> = Vec::new();
     for job in &snapshot.jobs {
         let estimate = if matches!(job.state.as_str(), "queued" | "running") {
-            let lane = usize::from(remote_engine(&job.prefs.engine));
-            position[lane] += 1;
             let processing = processing_remaining(job, &snapshot.engine_rates, now);
-            let paused = (snapshot.paused || snapshot.node_paused[lane]) && job.state == "queued";
-            let remaining = if paused || job.cancel_requested {
-                None
+            let running = job.state == "running";
+            let finish = if running {
+                if let Some(i) = snapshot
+                    .slots
+                    .iter()
+                    .position(|slot| job.node_id.as_deref() == Some(&slot.id))
+                {
+                    loads[i] = loads[i].max(processing);
+                }
+                Some(processing)
             } else {
-                Some(ahead_seconds[lane] + processing + upload_seconds(job))
+                reserve(snapshot, &mut loads, &job.prefs.engine, processing)
             };
-            ahead_seconds[lane] += processing;
+            let paused = snapshot.paused && !running;
+            let position = 1 + ahead
+                .iter()
+                .filter(|previous| {
+                    previous.prefs.engine == job.prefs.engine
+                        || snapshot.slots.iter().any(|slot| {
+                            slot.engines.contains(&previous.prefs.engine)
+                                && slot.engines.contains(&job.prefs.engine)
+                        })
+                })
+                .count();
+            ahead.push(job);
             Estimate {
-                position: Some(position[lane]),
-                remaining,
+                position: Some(position),
+                remaining: if paused || job.cancel_requested {
+                    None
+                } else {
+                    finish.map(|t| t + upload_seconds(job))
+                },
                 paused,
             }
         } else {
@@ -159,6 +179,41 @@ pub fn estimates(snapshot: &ProgressSnapshot, now: i64) -> HashMap<String, Estim
         result.insert(job.id.clone(), estimate);
     }
     result
+}
+
+pub fn reserve(
+    snapshot: &ProgressSnapshot,
+    loads: &mut [f64],
+    engine: &str,
+    duration: f64,
+) -> Option<f64> {
+    let (index, _) = snapshot
+        .slots
+        .iter()
+        .enumerate()
+        .filter(|(_, slot)| slot.engines.iter().any(|id| id == engine))
+        .min_by(|(a, _), (b, _)| loads[*a].total_cmp(&loads[*b]))?;
+    loads[index] += duration;
+    Some(loads[index])
+}
+
+pub fn queue_loads(snapshot: &ProgressSnapshot, now: i64) -> Vec<f64> {
+    let mut loads = vec![0.0_f64; snapshot.slots.len()];
+    for job in &snapshot.jobs {
+        let duration = processing_remaining(job, &snapshot.engine_rates, now);
+        if job.state == "running" {
+            if let Some(i) = snapshot
+                .slots
+                .iter()
+                .position(|slot| job.node_id.as_deref() == Some(&slot.id))
+            {
+                loads[i] = loads[i].max(duration);
+            }
+        } else if job.state == "queued" {
+            reserve(snapshot, &mut loads, &job.prefs.engine, duration);
+        }
+    }
+    loads
 }
 
 pub fn nonqueued_estimate(job: &Job, now: i64) -> Estimate {

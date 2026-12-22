@@ -178,10 +178,8 @@
   async function refreshHealth() {
     try {
       const state = await json("/api/status");
-      const total = state.cm5_configured ? 2 : 1,
-        online =
-          Number(state.worker_ready) +
-          Number(state.cm5_configured && state.cm5_online);
+      const total = state.nodes_total,
+        online = state.nodes_online;
       const label = online + " of " + total + " nodes online";
       $("shell-health").textContent =
         online === total ? "Cluster online" : label;

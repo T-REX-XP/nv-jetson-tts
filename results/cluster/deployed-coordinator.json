@@ -1,0 +1,32 @@
+{
+  "existing_nodes_online": true,
+  "simultaneous_physical_jobs_observed_in_initial_stream_test": true,
+  "streams": [
+    {
+      "engine": "liltts-gpu",
+      "node_id": "jetson",
+      "sample_rate": 24000,
+      "audio_seconds": 35.973333333333336,
+      "synthesis_seconds": 5.943932161000703,
+      "pcm_matched_during_initial_stream_test": true,
+      "audio_download_after_fix": true
+    },
+    {
+      "engine": "supertonic-rknn-v3",
+      "node_id": "cm5",
+      "sample_rate": 44100,
+      "audio_seconds": 23.02403628117914,
+      "synthesis_seconds": 16.350867060000382,
+      "pcm_matched_during_initial_stream_test": true,
+      "audio_download_after_fix": true
+    }
+  ],
+  "studio_library_lock_fix_verified": true,
+  "books_retained": 2,
+  "studio_projects_retained": 6,
+  "browser_regression": {
+    "pages_checked": 22,
+    "horizontal_overflow": 0,
+    "errors": 0
+  }
+}

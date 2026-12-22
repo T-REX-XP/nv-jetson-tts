@@ -354,7 +354,7 @@ function drawBook() {
   $("book-status").textContent = book.archived
     ? "Archived project"
     : analyzing()
-      ? "Analyzing dialogue and emotions on Orange Pi…"
+      ? "Analyzing dialogue and emotions on a worker…"
       : exportActive()
         ? "Assembling audiobook…"
         : book.export_state === "ready"
@@ -367,7 +367,7 @@ function drawBook() {
                 (book.paused
                   ? "Paused"
                   : book.cm5_waiting
-                    ? "Waiting for Orange Pi"
+                    ? "Waiting for a compatible worker"
                     : "≈ " + duration(book.eta_seconds) + " remaining")
               : failed
                 ? failed + " clips failed · retry to continue"
@@ -645,9 +645,9 @@ function voiceOptions(prefs = {}) {
     engine.backend === "CUDA"
       ? "Jetson CUDA · streaming"
       : engine.backend.includes("NPU")
-        ? "Orange Pi " + engine.backend + " · streaming"
+        ? engine.backend + " · streaming"
         : /-cm5-/.test(engine.id)
-          ? "Orange Pi CPU · streaming"
+          ? "RK3588 CPU · streaming"
           : "Jetson CPU · streaming";
 }
 function drawInspector(force = false) {

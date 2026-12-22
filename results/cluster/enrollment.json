@@ -1,0 +1,17 @@
+{
+  "authenticated_discovery": true,
+  "single_use_enrollment_and_reconnect": true,
+  "same_engine_parallel_workers": 2,
+  "unstarted_job_failover": true,
+  "pause_and_capability_routing": true,
+  "remote_ffmpeg_encoding_and_separate_storage": true,
+  "remote_encoded_formats": [
+    "mp3",
+    "opus",
+    "m4b"
+  ],
+  "prometheus_metrics": true,
+  "registry_persists_after_restart": true,
+  "studio_parallel_clip_collection": true,
+  "revocation": true
+}

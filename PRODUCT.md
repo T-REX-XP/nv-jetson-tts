@@ -16,7 +16,7 @@ Turn books and everyday text into speech, using the available CPU, CUDA and RK35
 
 ## Operating Context
 
-The service runs on a Jetson Nano coordinator with an Orange Pi CM5 worker. The administrator uses a laptop and phone to browse the book library, prepare and edit Studio projects, compare voices, monitor jobs and manage users and node availability.
+The service runs on a Jetson Nano coordinator with an Orange Pi CM5 worker and supports additional enrolled Linux devices. The administrator uses a laptop and phone to browse the book library, prepare and edit Studio projects, compare voices, monitor jobs, enroll devices and manage users and node availability.
 
 ## Capabilities and Constraints
 
@@ -24,7 +24,7 @@ The service runs on a Jetson Nano coordinator with an Orange Pi CM5 worker. The 
 - Audiobook Studio supports chaptered projects, character and emotion direction, voice assignment, sound cues, rendering and M4B export.
 - The book library crawls supported UABooks books with resumable pagination, local reading and Studio import.
 - The voice sandbox compares installed synthesis engines and their measured outputs.
-- Node management controls local and remote synthesis queues and exposes available device telemetry.
+- Node management enrolls workers with one-time invitations, routes jobs according to engine capabilities, controls each queue and exposes synthesis, transcoding and storage telemetry for the cluster.
 
 ## Product Principles
 

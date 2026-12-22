@@ -5,4 +5,8 @@ __pycache__/
 /bot/target/
 /bot/data/
 /bot/.env
+/state/
+/node.env
+/master.env
+*.env
 

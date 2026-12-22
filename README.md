@@ -2,6 +2,8 @@
 
 The [Rust Telegram bot and administration console](bot/README.md) extend this research into a persistent multi-user TTS service.
 
+[Distributed Docker Compose deployment](deploy/README.md) adds independently enrolled RK3588 synthesis workers, audio encoders, storage devices and Prometheus monitoring. Use the existing coordinator's Compute nodes page to create a device invitation.
+
 This project evaluates offline speech synthesis for Home Assistant announcements and Ukrainian audiobook narration on the original Jetson Nano. The working language was inferred from the Ukrainian liltts model in the request.
 
 **Result.** The adapted Ukrainian liltts model ran successfully on the board's Maxwell GPU at about 9.4× real time for narration, 3.6× faster than the equivalent four-thread CPU graph. The original FP32 export also runs on CPU. Piper Lada remains a good existing plug-in option for fast Home Assistant announcements.

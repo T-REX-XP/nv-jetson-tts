@@ -1,5 +1,5 @@
 use crate::{
-    model::{node_pause_key, now, remote_engine, Prefs, SPEEDS},
+    model::{now, Prefs, SPEEDS},
     web::{ApiError, ApiResult},
     App,
 };
@@ -186,7 +186,7 @@ fn uid() -> String {
     Uuid::new_v4().simple().to_string()
 }
 fn folder(app: &App, id: &str) -> PathBuf {
-    app.cfg.data.join("studio").join(id)
+    app.cfg.artifacts.join("studio").join(id)
 }
 fn missing() -> ApiError {
     ApiError(StatusCode::NOT_FOUND, "Studio item not found".into())
@@ -369,9 +369,10 @@ async fn suggest(State(app): State<Arc<App>>, Path(id): Path<String>) -> ApiResu
 }
 
 fn add_book(app: &App, book: Book) -> Result<String> {
+    let prefs = crate::cluster::default_prefs(app);
     let mut conn = app.db.lock()?;
     let tx = conn.transaction()?;
-    let id = add_book_in_tx(&tx, book, app.cfg.max_chars)?;
+    let id = add_book_in_tx(&tx, book, app.cfg.max_chars, &prefs)?;
     tx.commit()?;
     Ok(id)
 }
@@ -380,6 +381,7 @@ pub(crate) fn add_book_in_tx(
     tx: &rusqlite::Transaction<'_>,
     book: Book,
     max_chars: usize,
+    prefs: &Prefs,
 ) -> Result<String> {
     if book.title.trim().is_empty()
         || book.title.chars().count() > 300
@@ -400,7 +402,6 @@ pub(crate) fn add_book_in_tx(
         "INSERT INTO studio_projects(id,title,author,created,updated) VALUES(?1,?2,?3,?4,?4)",
         params![id, book.title.trim(), book.author.trim(), now()],
     )?;
-    let prefs = Prefs::default();
     let mut count = 0;
     for (ordinal, chapter) in book.chapters.into_iter().enumerate() {
         let segments = split(&chapter.text, max_chars.min(600));
@@ -444,7 +445,7 @@ async fn import(
     let bytes = to_bytes(request.into_body(), MAX_UPLOAD)
         .await
         .map_err(|_| ApiError(StatusCode::PAYLOAD_TOO_LARGE, "File exceeds 16 MiB".into()))?;
-    let dir = app.cfg.data.join("studio");
+    let dir = app.cfg.artifacts.join("studio");
     fs::create_dir_all(&dir)
         .await
         .context("Creating Studio storage")?;
@@ -487,6 +488,8 @@ async fn import(
 }
 
 async fn library(State(app): State<Arc<App>>) -> ApiResult<Json<Value>> {
+    let engines = crate::cluster::engines(&app);
+    let direction_online = crate::cluster::book_target(&app, "direction").is_some();
     let conn = app.db.lock()?;
     let mut query = conn.prepare("SELECT p.id,p.title,p.author,p.export_state,COUNT(s.id),SUM(s.state='completed'),CASE WHEN p.export_state='ready' AND p.export_duration IS NOT NULL THEN p.export_duration ELSE COALESCE(SUM(s.duration),0) END,SUM(s.state IN ('queued','rendering')),p.archived
         FROM studio_projects p JOIN studio_chapters c ON c.project_id=p.id JOIN studio_segments s ON s.chapter_id=c.id GROUP BY p.id ORDER BY p.updated DESC").context("Library query")?;
@@ -494,8 +497,8 @@ async fn library(State(app): State<Arc<App>>) -> ApiResult<Json<Value>> {
         "author":r.get::<_,String>(2)?,"export_state":r.get::<_,String>(3)?,"total":r.get::<_,i64>(4)?,"completed":r.get::<_,i64>(5)?,"duration":r.get::<_,f64>(6)?,"queued":r.get::<_,i64>(7)?,"archived":r.get::<_,bool>(8)?})))
         .context("Reading library")?.collect::<rusqlite::Result<Vec<_>>>().context("Reading projects")?;
     Ok(Json(
-        json!({"projects":projects,"engines":app.cfg.engines(),"speeds":SPEEDS,
-            "cm5_online":app.cm5_online.load(std::sync::atomic::Ordering::Relaxed)}),
+        json!({"projects":projects,"engines":engines,"speeds":SPEEDS,
+            "cm5_online":direction_online}),
     ))
 }
 
@@ -585,24 +588,32 @@ async fn project(State(app): State<Arc<App>>, Path(id): Path<String>) -> ApiResu
         value["production"] = production::details(&conn, &id)?;
         (value, segments)
     };
-    let snapshot = app.db.progress_snapshot()?;
-    let mut remaining = [0.0_f64; 2];
-    let mut queued = [0; 2];
-    let mut active_ids = Vec::new();
+    let snapshot = crate::cluster::progress_snapshot(&app)?;
+    let mut loads = crate::progress::queue_loads(&snapshot, now());
+    let estimates = crate::progress::estimates(&snapshot, now());
+    let mut remaining = 0.0_f64;
+    let mut queued = 0;
+    let mut waiting = false;
     let mut clips = Vec::with_capacity(segments.len());
     for clip in segments {
-        let lane = usize::from(remote_engine(&clip.prefs.engine));
         let mut item = json!(clip);
         if clip.state == "queued" {
-            queued[lane] += 1;
-            remaining[lane] += crate::progress::estimate_synthesis(
+            queued += 1;
+            let duration = crate::progress::estimate_synthesis(
                 &clip.prefs,
                 clip.text.chars().count(),
                 &snapshot.engine_rates,
             ) + 1.5;
+            if let Some(finish) =
+                crate::progress::reserve(&snapshot, &mut loads, &clip.prefs.engine, duration)
+            {
+                remaining = remaining.max(finish);
+            } else {
+                waiting = true;
+            }
         }
         if clip.state == "rendering" {
-            queued[lane] += 1;
+            queued += 1;
             if let Some(job) = clip
                 .job_id
                 .as_deref()
@@ -616,37 +627,21 @@ async fn project(State(app): State<Arc<App>>, Path(id): Path<String>) -> ApiResu
                     0
                 });
                 item["phase"] = json!(job.phase);
-                active_ids.push(job.id.clone());
+                item["node_id"] = json!(job.node_id);
                 if matches!(job.state.as_str(), "queued" | "running") {
-                    remaining[lane] +=
-                        crate::progress::processing_remaining(&job, &snapshot.engine_rates, now());
+                    if let Some(finish) = estimates.get(&job.id).and_then(|item| item.remaining) {
+                        remaining = remaining.max(finish);
+                    } else {
+                        waiting = true;
+                    }
                 }
             }
         }
         clips.push(item);
     }
-    for job in &snapshot.jobs {
-        let lane = usize::from(remote_engine(&job.prefs.engine));
-        if queued[lane] > 0
-            && matches!(job.state.as_str(), "queued" | "running")
-            && !active_ids.contains(&job.id)
-        {
-            remaining[lane] +=
-                crate::progress::processing_remaining(job, &snapshot.engine_rates, now());
-        }
-    }
-    let node_waiting = queued
-        .iter()
-        .enumerate()
-        .any(|(lane, count)| *count > 0 && snapshot.node_paused[lane]);
-    value["paused"] = json!(snapshot.paused || node_waiting);
-    let cm5_waiting = queued[1] > 0 && !app.cm5_online.load(std::sync::atomic::Ordering::Relaxed);
-    value["cm5_waiting"] = json!(cm5_waiting);
-    value["eta_seconds"] = json!((queued.iter().sum::<i32>() > 0
-        && !snapshot.paused
-        && !node_waiting
-        && !cm5_waiting)
-        .then_some(remaining[0].max(remaining[1])));
+    value["paused"] = json!(snapshot.paused);
+    value["cm5_waiting"] = json!(waiting);
+    value["eta_seconds"] = json!((queued > 0 && !snapshot.paused && !waiting).then_some(remaining));
     value["segments"] = json!(clips);
     Ok(Json(value))
 }
@@ -859,18 +854,53 @@ async fn book_audio(
     .await
 }
 
-fn dispatch(app: &App, remote: bool) -> Result<bool> {
-    if remote && !app.cm5_online.load(std::sync::atomic::Ordering::Relaxed) {
+fn dispatch(app: &App) -> Result<bool> {
+    let mut slots = crate::cluster::slots(app);
+    if slots.is_empty() {
         return Ok(false);
     }
     let mut conn = app.db.lock()?;
     let tx = conn.transaction()?;
-    let busy: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM jobs WHERE state IN ('queued','running') AND (engine LIKE '%-rknn-%' OR engine LIKE '%-cm5-%')=?1) OR EXISTS(SELECT 1 FROM studio_segments WHERE state='rendering' AND (engine LIKE '%-rknn-%' OR engine LIKE '%-cm5-%')=?1) OR EXISTS(SELECT 1 FROM settings WHERE key IN ('paused',?2) AND value='1')",params![remote,node_pause_key(remote)], |r|r.get(0))?;
-    if busy {
+    let paused: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM settings WHERE key='paused' AND value='1')",
+        [],
+        |r| r.get(0),
+    )?;
+    if paused {
+        return Ok(false);
+    }
+    {
+        let mut jobs=tx.prepare("SELECT state,node_id,engine FROM jobs WHERE state IN ('queued','running') ORDER BY CASE state WHEN 'running' THEN 0 ELSE 1 END,seq")?;
+        slots.sort_by_key(|slot| slot.engines.len());
+        for job in jobs.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, Option<String>>(1)?,
+                r.get::<_, String>(2)?,
+            ))
+        })? {
+            let (state, node, engine) = job?;
+            let index = if state == "running" {
+                slots
+                    .iter()
+                    .position(|slot| node.as_deref() == Some(&slot.id))
+            } else {
+                slots.iter().position(|slot| slot.engines.contains(&engine))
+            };
+            if let Some(i) = index {
+                slots.remove(i);
+            }
+        }
+    }
+    let eligible = slots
+        .iter()
+        .flat_map(|slot| slot.engines.iter().cloned())
+        .collect::<Vec<_>>();
+    if eligible.is_empty() {
         return Ok(false);
     }
     let next = tx.query_row(&format!("SELECT {SEGMENT_COLS} FROM studio_segments s JOIN studio_chapters c ON c.id=s.chapter_id
-        JOIN studio_projects p ON p.id=c.project_id WHERE s.state='queued' AND (s.engine LIKE '%-rknn-%' OR s.engine LIKE '%-cm5-%')=?1 ORDER BY p.created,c.ordinal,s.ordinal LIMIT 1"),[remote],segment).optional()?;
+        JOIN studio_projects p ON p.id=c.project_id WHERE s.state='queued' AND NOT p.archived AND s.engine IN (SELECT value FROM json_each(?1)) ORDER BY p.created,c.ordinal,s.ordinal LIMIT 1"),[serde_json::to_string(&eligible)?],segment).optional()?;
     let Some(clip) = next else { return Ok(false) };
     let id = uid();
     tx.execute("INSERT INTO jobs(id,user_id,source_key,text,chars,engine,voice,style,format,speed,created) VALUES(?1,0,?2,?3,?4,?5,?6,?7,'wav',?8,?9)",
@@ -1145,13 +1175,14 @@ pub async fn run(app: Arc<App>) {
             tracing::warn!(%error,"Studio clip collection failed");
         }
         let mut dispatched = false;
-        for remote in [false, true] {
-            match dispatch(&app, remote) {
+        let capacity = crate::cluster::slots(&app).len();
+        for _ in 0..capacity {
+            match dispatch(&app) {
                 Ok(true) => {
                     app.wake.notify_waiters();
                     dispatched = true;
                 }
-                Ok(false) => {}
+                Ok(false) => break,
                 Err(error) => tracing::warn!(%error,"Studio dispatch failed"),
             }
         }

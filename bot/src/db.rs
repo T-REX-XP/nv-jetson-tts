@@ -1,4 +1,4 @@
-use crate::model::{node_pause_key, now, Config, Prefs};
+use crate::model::{now, Config, Prefs};
 use anyhow::{bail, Context, Result};
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::Serialize;
@@ -55,9 +55,11 @@ pub struct Job {
     #[serde(skip_serializing)]
     pub status_tracking: bool,
     pub next_attempt: i64,
+    pub node_id: Option<String>,
+    pub encoding_node: Option<String>,
 }
 
-const JOB_COLS: &str = "id,user_id,chat_id,text,chars,engine,voice,style,format,speed,state,phase,completed,total,created,started,finished,error,duration,synthesis_seconds,bytes,delivery,delivery_error,delivery_attempts,delivered_parts,cancel_requested,synthesis_attempts,work_completed,work_total,status_message_id,status_text,status_tracking,next_attempt,source_key,rendered_seconds";
+const JOB_COLS: &str = "id,user_id,chat_id,text,chars,engine,voice,style,format,speed,state,phase,completed,total,created,started,finished,error,duration,synthesis_seconds,bytes,delivery,delivery_error,delivery_attempts,delivered_parts,cancel_requested,synthesis_attempts,work_completed,work_total,status_message_id,status_text,status_tracking,next_attempt,source_key,rendered_seconds,node_id,encoding_node";
 const USER_COLS: &str = "id,name,username,blocked,engine,voice,style,format,speed,created,seen";
 
 fn prefs(row: &Row, index: usize) -> rusqlite::Result<Prefs> {
@@ -127,6 +129,8 @@ fn job(row: &Row) -> rusqlite::Result<Job> {
         status_text: row.get(30)?,
         status_tracking: row.get(31)?,
         next_attempt: row.get(32)?,
+        node_id: row.get(35)?,
+        encoding_node: row.get(36)?,
     })
 }
 
@@ -135,8 +139,8 @@ pub struct Db(Mutex<Connection>);
 pub struct ProgressSnapshot {
     pub jobs: Vec<Job>,
     pub paused: bool,
-    pub node_paused: [bool; 2],
     pub engine_rates: HashMap<String, f64>,
+    pub slots: Vec<crate::cluster::SynthesisSlot>,
 }
 
 impl Db {
@@ -184,6 +188,8 @@ impl Db {
             ("status_message_id", "INTEGER"),
             ("status_text", "TEXT NOT NULL DEFAULT ''"),
             ("status_tracking", "INTEGER NOT NULL DEFAULT 0"),
+            ("node_id", "TEXT"),
+            ("encoding_node", "TEXT"),
         ] {
             let exists: i64 = conn.query_row(
                 "SELECT count(*) FROM pragma_table_info('jobs') WHERE name=?1",
@@ -200,7 +206,7 @@ impl Db {
         }
         // A service restart may interrupt either rendering or uploading. Recover tasks durably.
         conn.execute("UPDATE jobs SET state='cancelled',phase='cancelled',finished=?1 WHERE state='running' AND cancel_requested=1", [now()])?;
-        conn.execute("UPDATE jobs SET state='queued',phase='queued',completed=0,total=0,work_completed=0,work_total=0,rendered_seconds=0,started=NULL,duration=NULL,synthesis_seconds=NULL,bytes=NULL WHERE state='running'", [])?;
+        conn.execute("UPDATE jobs SET state='queued',phase='queued',completed=0,total=0,work_completed=0,work_total=0,rendered_seconds=0,started=NULL,duration=NULL,synthesis_seconds=NULL,bytes=NULL,node_id=NULL,encoding_node=NULL WHERE state='running'", [])?;
         conn.execute(
             "UPDATE jobs SET delivery='pending' WHERE delivery='sending'",
             [],
@@ -212,6 +218,7 @@ impl Db {
         }
         crate::studio::init(&conn)?;
         crate::books::init(&conn)?;
+        crate::cluster::init(&conn)?;
         Ok(Self(Mutex::new(conn)))
     }
 
@@ -221,10 +228,10 @@ impl Db {
             .map_err(|_| anyhow::anyhow!("Database lock unavailable"))
     }
 
-    pub fn touch_user(&self, id: i64, name: &str, username: &str) -> Result<User> {
+    pub fn touch_user(&self, id: i64, name: &str, username: &str, prefs: &Prefs) -> Result<User> {
         let conn = self.lock()?;
-        conn.execute("INSERT INTO users (id,name,username,created,seen) VALUES(?1,?2,?3,?4,?4)
-            ON CONFLICT(id) DO UPDATE SET name=excluded.name,username=excluded.username,seen=excluded.seen", params![id,name,username,now()])?;
+        conn.execute("INSERT INTO users (id,name,username,created,seen,engine,voice,style,format,speed) VALUES(?1,?2,?3,?4,?4,?5,?6,?7,?8,?9)
+            ON CONFLICT(id) DO UPDATE SET name=excluded.name,username=excluded.username,seen=excluded.seen", params![id,name,username,now(),prefs.engine,prefs.voice,prefs.style,prefs.format,prefs.speed])?;
         Ok(conn.query_row(
             &format!("SELECT {USER_COLS} FROM users WHERE id=?1"),
             [id],
@@ -333,26 +340,47 @@ impl Db {
         )?)
     }
 
-    pub fn claim(&self, remote: bool) -> Result<Option<Job>> {
+    pub fn claim(&self, node: &str, engines: &[String]) -> Result<Option<Job>> {
+        if engines.is_empty() {
+            return Ok(None);
+        }
         let mut conn = self.lock()?;
         let tx = conn.transaction()?;
         let paused: bool = tx.query_row(
             "SELECT EXISTS(SELECT 1 FROM settings WHERE key IN ('paused',?1) AND value='1')",
-            [node_pause_key(remote)],
+            [crate::cluster::pause_key(node)],
             |r| r.get(0),
         )?;
         if paused {
             return Ok(None);
         }
+        if node != "jetson" && node != "cm5" {
+            let enabled: bool = tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM cluster_nodes WHERE id=?1 AND revoked=0)",
+                [node],
+                |r| r.get(0),
+            )?;
+            if !enabled {
+                return Ok(None);
+            }
+        }
+        let busy: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM jobs WHERE state='running' AND node_id=?1)",
+            [node],
+            |r| r.get(0),
+        )?;
+        if busy {
+            return Ok(None);
+        }
         let next: Option<String> = tx
             .query_row(
-                "SELECT id FROM jobs WHERE state='queued' AND (engine LIKE '%-rknn-%' OR engine LIKE '%-cm5-%')=?1 ORDER BY seq LIMIT 1",
-                [remote],
+                "SELECT id FROM jobs WHERE state='queued' AND engine IN (SELECT value FROM json_each(?1)) ORDER BY seq LIMIT 1",
+                [serde_json::to_string(engines)?],
                 |r| r.get(0),
             )
             .optional()?;
         let Some(id) = next else { return Ok(None) };
-        tx.execute("UPDATE jobs SET state='running',phase='starting',started=?2,completed=0,total=0,work_completed=0,work_total=0,rendered_seconds=0,duration=NULL,synthesis_seconds=NULL,bytes=NULL,synthesis_attempts=synthesis_attempts+1 WHERE id=?1", params![id,now()])?;
+        tx.execute("UPDATE jobs SET state='running',phase='starting',started=?2,completed=0,total=0,work_completed=0,work_total=0,rendered_seconds=0,duration=NULL,synthesis_seconds=NULL,bytes=NULL,synthesis_attempts=synthesis_attempts+1,node_id=?3,encoding_node=NULL WHERE id=?1", params![id,now(),node])?;
         let item = tx.query_row(
             &format!("SELECT {JOB_COLS} FROM jobs WHERE id=?1"),
             [id],
@@ -419,18 +447,6 @@ impl Db {
             .optional()?
             .as_deref()
             == Some("1");
-        let node_paused = [
-            conn.query_row(
-                "SELECT EXISTS(SELECT 1 FROM settings WHERE key=?1 AND value='1')",
-                [node_pause_key(false)],
-                |r| r.get(0),
-            )?,
-            conn.query_row(
-                "SELECT EXISTS(SELECT 1 FROM settings WHERE key=?1 AND value='1')",
-                [node_pause_key(true)],
-                |r| r.get(0),
-            )?,
-        ];
         let mut rates = conn.prepare("SELECT engine, SUM(synthesis_seconds)/SUM(chars/speed) FROM (SELECT engine, synthesis_seconds, chars, speed FROM jobs WHERE state='completed' AND synthesis_seconds>0 AND chars>=250 AND speed>0 ORDER BY seq DESC LIMIT 200) GROUP BY engine")?;
         let engine_rates = rates
             .query_map([], |row| {
@@ -440,9 +456,22 @@ impl Db {
         Ok(ProgressSnapshot {
             jobs,
             paused,
-            node_paused,
             engine_rates,
+            slots: Vec::new(),
         })
+    }
+    pub fn encoding_node(&self, id: &str, node: &str) -> Result<()> {
+        self.lock()?.execute(
+            "UPDATE jobs SET encoding_node=?2 WHERE id=?1 AND state='running'",
+            params![id, node],
+        )?;
+        Ok(())
+    }
+    pub fn requeue_busy(&self, id: &str) -> Result<bool> {
+        Ok(self.lock()?.execute("UPDATE jobs SET state='queued',phase='queued',started=NULL,node_id=NULL,synthesis_attempts=max(0,synthesis_attempts-1) WHERE id=?1 AND state='running' AND phase='starting' AND cancel_requested=0", [id])?==1)
+    }
+    pub fn requeue_unstarted(&self, id: &str) -> Result<bool> {
+        Ok(self.lock()?.execute("UPDATE jobs SET state='queued',phase='queued',started=NULL,node_id=NULL WHERE id=?1 AND state='running' AND phase='starting' AND synthesis_attempts<3 AND cancel_requested=0",[id])?==1)
     }
     pub fn progress(
         &self,
@@ -526,7 +555,7 @@ impl Db {
                 bail!("Your active job limit is reached");
             }
         }
-        let n = tx.execute("UPDATE jobs SET state='queued',phase='queued',started=NULL,finished=NULL,error=NULL,completed=0,total=0,work_completed=0,work_total=0,rendered_seconds=0,cancel_requested=0,duration=NULL,synthesis_seconds=NULL,bytes=NULL,
+        let n = tx.execute("UPDATE jobs SET state='queued',phase='queued',started=NULL,finished=NULL,error=NULL,completed=0,total=0,work_completed=0,work_total=0,rendered_seconds=0,cancel_requested=0,duration=NULL,synthesis_seconds=NULL,bytes=NULL,node_id=NULL,encoding_node=NULL,
             delivery='waiting',delivery_error=NULL,delivery_attempts=0,delivered_parts=0,status_tracking=chat_id IS NOT NULL WHERE id=?1 AND (?2 IS NULL OR user_id=?2)
             AND state IN ('failed','cancelled') AND delivery NOT IN ('sending','expired') AND text<>'' AND synthesis_attempts<3 AND EXISTS(SELECT 1 FROM users WHERE id=user_id AND blocked=0)",params![id,owner])?;
         tx.commit()?;

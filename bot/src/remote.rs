@@ -1,12 +1,14 @@
-use crate::{db::Job, model::stream_rate, worker, App};
+use crate::{
+    cluster::{self, Target},
+    db::Job,
+    model::stream_rate,
+    worker, App,
+};
 use anyhow::{bail, Context, Result};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use reqwest::{Client, Response};
 use serde_json::{json, Value};
-use std::{
-    sync::{atomic::Ordering, Arc},
-    time::Duration,
-};
+use std::time::Duration;
 use tokio::{
     fs,
     io::{AsyncSeekExt, AsyncWriteExt},
@@ -23,15 +25,11 @@ fn client() -> Result<Client> {
 }
 
 pub async fn direct_book(app: &App, input: &Value) -> Result<Value> {
+    let node =
+        cluster::book_target(app, "direction").context("No book-direction worker is available")?;
     let response = client()?
-        .post(format!(
-            "{}/direct-book",
-            app.cfg
-                .cm5_url
-                .as_deref()
-                .context("Orange Pi worker is not configured")?
-        ))
-        .bearer_auth(app.cfg.cm5_token.as_deref().context("NPU token missing")?)
+        .post(format!("{}/direct-book", node.url))
+        .bearer_auth(&node.token)
         .timeout(Duration::from_secs(960))
         .json(input)
         .send()
@@ -45,17 +43,13 @@ pub async fn mix_book(
     archive: &std::path::Path,
     output: &std::path::Path,
 ) -> Result<f64> {
+    let node = cluster::book_target(app, "book_production")
+        .context("No book soundtrack worker is available")?;
     let file = fs::File::open(archive).await?;
     let length = file.metadata().await?.len();
     let mut response = client()?
-        .post(format!(
-            "{}/mix-book",
-            app.cfg
-                .cm5_url
-                .as_deref()
-                .context("Orange Pi worker is not configured")?
-        ))
-        .bearer_auth(app.cfg.cm5_token.as_deref().context("NPU token missing")?)
+        .post(format!("{}/mix-book", node.url))
+        .bearer_auth(&node.token)
         .timeout(Duration::from_secs(600))
         .header("Content-Type", "application/zip")
         .header("Content-Length", length)
@@ -92,17 +86,13 @@ pub async fn mix_book(
 }
 
 pub async fn mix_demo(app: &App, settings: &Value) -> Result<Vec<u8>> {
+    let node =
+        cluster::book_target(app, "mix_demo").context("No demo mixer worker is available")?;
     let response = timeout(
         Duration::from_secs(20),
         client()?
-            .post(format!(
-                "{}/mix-demo",
-                app.cfg
-                    .cm5_url
-                    .as_deref()
-                    .context("Orange Pi worker is not configured")?
-            ))
-            .bearer_auth(app.cfg.cm5_token.as_deref().context("NPU token missing")?)
+            .post(format!("{}/mix-demo", node.url))
+            .bearer_auth(&node.token)
             .json(settings)
             .send(),
     )
@@ -121,67 +111,66 @@ pub async fn mix_demo(app: &App, settings: &Value) -> Result<Vec<u8>> {
     Ok(audio.to_vec())
 }
 
-async fn health(app: &App, client: &Client) -> Result<Value> {
+pub async fn health(node: &Target) -> Result<Value> {
     let response = timeout(
         Duration::from_secs(3),
-        client
-            .get(format!(
-                "{}/health",
-                app.cfg.cm5_url.as_deref().context("NPU URL missing")?
-            ))
-            .bearer_auth(app.cfg.cm5_token.as_deref().context("NPU token missing")?)
+        client()?
+            .get(format!("{}/health", node.url))
+            .bearer_auth(&node.token)
             .send(),
     )
     .await??;
     let status: Value =
         timeout(Duration::from_secs(3), response.error_for_status()?.json()).await??;
     if status["ready"] != true {
-        bail!("NPU worker is warming up");
+        bail!("Worker is warming up");
     }
     Ok(status)
 }
 
-pub async fn monitor(app: Arc<App>) {
-    let Ok(client) = client() else { return };
-    loop {
-        let status = health(&app, &client).await;
-        app.cm5_online.store(status.is_ok(), Ordering::Relaxed);
-        if let Ok(mut value) = app.cm5_status.lock() {
-            *value = status.unwrap_or_else(|_| json!({"ready":false,"node":"orange-pi-cm5"}));
+pub async fn execute(app: &App, node: &Target, job: &Job) {
+    if let Err(error) = process(app, node, job).await {
+        if error
+            .downcast_ref::<reqwest::Error>()
+            .and_then(|e| e.status())
+            == Some(reqwest::StatusCode::CONFLICT)
+            && app.db.requeue_busy(&job.id).unwrap_or(false)
+        {
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            app.wake.notify_waiters();
+            return;
         }
-        tokio::time::sleep(Duration::from_secs(2)).await;
-    }
-}
-
-pub async fn run(app: Arc<App>) {
-    let Ok(client) = client() else { return };
-    loop {
-        let idle = health(&app, &client)
-            .await
-            .is_ok_and(|value| value["busy"] == false);
-        if idle {
-            match app.db.claim(true) {
-                Ok(Some(job)) => {
-                    if let Err(error) = process(&app, &client, &job).await {
-                        tracing::warn!(id=%job.id,%error,"CM5 job failed");
-                        let _ = app.db.fail(
-                            &job.id,
-                            &error.to_string().chars().take(500).collect::<String>(),
-                        );
-                        let _ = fs::remove_dir_all(app.cfg.job_dir(&job.id)).await;
-                    } else {
-                        tracing::info!(id=%job.id,"CM5 job complete");
-                    }
-                    app.delivery_wake.notify_one();
-                    app.wake.notify_waiters();
-                    continue;
-                }
-                Ok(None) => {}
-                Err(error) => tracing::warn!(%error,"CM5 queue lookup failed"),
+        let unavailable = error.downcast_ref::<reqwest::Error>().is_some_and(|e| {
+            e.is_connect()
+                || e.is_timeout()
+                || matches!(
+                    e.status(),
+                    Some(
+                        reqwest::StatusCode::SERVICE_UNAVAILABLE | reqwest::StatusCode::BAD_GATEWAY
+                    )
+                )
+        }) || error
+            .downcast_ref::<tokio::time::error::Elapsed>()
+            .is_some();
+        if unavailable && !app.cfg.job_dir(&job.id).join("source.wav.partial").exists() {
+            app.cluster.unavailable(&node.id);
+            if app.db.requeue_unstarted(&job.id).unwrap_or(false) {
+                tracing::info!(id=%job.id,node=%node.id,"Retrying unstarted job on an available worker");
+                app.wake.notify_waiters();
+                return;
             }
         }
-        tokio::select! { _=app.wake.notified()=>{}, _=tokio::time::sleep(Duration::from_millis(800))=>{} }
+        tracing::warn!(id=%job.id,node=%node.id,%error,"Remote job failed");
+        let _ = app.db.fail(
+            &job.id,
+            &error.to_string().chars().take(500).collect::<String>(),
+        );
+        let _ = fs::remove_dir_all(app.cfg.job_dir(&job.id)).await;
+    } else {
+        tracing::info!(id=%job.id,node=%node.id,"Remote job complete");
     }
+    app.delivery_wake.notify_one();
+    app.wake.notify_waiters();
 }
 
 fn wav_header(rate: u32, length: u32) -> Vec<u8> {
@@ -271,15 +260,67 @@ async fn render(app: &App, job: &Job, mut response: Response, rate: u32) -> Resu
     Ok((received as f64 / (rate as f64 * 2.0), synthesis_seconds))
 }
 
-async fn process(app: &App, client: &Client, job: &Job) -> Result<()> {
+async fn process(app: &App, node: &Target, job: &Job) -> Result<()> {
     let rate = stream_rate(&job.prefs.engine).context("No remote sample rate")?;
     if app.db.cancelled(&job.id)? {
         bail!("Job cancelled");
     }
-    let response = timeout(Duration::from_secs(30), client.post(format!("{}/render", app.cfg.cm5_url.as_deref().context("CM5 URL missing")?))
-        .bearer_auth(app.cfg.cm5_token.as_deref().context("CM5 token missing")?)
+    let response = timeout(Duration::from_secs(30), client()?.post(format!("{}/render", node.url))
+        .bearer_auth(&node.token)
         .json(&json!({"text":job.text,"engine":job.prefs.engine,"voice":job.prefs.voice,"style":job.prefs.style,"speed":job.prefs.speed}))
         .send()).await??.error_for_status()?;
     let (audio, seconds) = render(app, job, response, rate).await?;
     worker::finish(app, job, audio, seconds).await
+}
+
+pub async fn transcode(
+    node: &Target,
+    input: &std::path::Path,
+    output: &std::path::Path,
+    format: &str,
+) -> Result<()> {
+    let file = fs::File::open(input).await?;
+    let length = file.metadata().await?.len();
+    if length <= 44 || length > 512 * 1024 * 1024 {
+        bail!("Audio outside remote transcoder size limit");
+    }
+    let mut response = client()?
+        .post(format!("{}/transcode/{format}", node.url))
+        .bearer_auth(&node.token)
+        .timeout(Duration::from_secs(900))
+        .header("Content-Type", "audio/wav")
+        .header("Content-Length", length)
+        .body(reqwest::Body::wrap_stream(ReaderStream::new(file)))
+        .send()
+        .await?
+        .error_for_status()?;
+    let expected = response
+        .content_length()
+        .filter(|n| *n > 32 && *n <= 512 * 1024 * 1024)
+        .context("Invalid encoded response size")?;
+    // Keep an incomplete transfer separate from the final audio file.
+    let temporary = output.with_extension("encoded.partial");
+    let result = async {
+        let mut file = fs::File::create(&temporary).await?;
+        let mut received = 0u64;
+        while let Some(chunk) = response.chunk().await? {
+            received += chunk.len() as u64;
+            if received > expected {
+                bail!("Encoded response exceeds declared size");
+            }
+            file.write_all(&chunk).await?;
+        }
+        file.flush().await?;
+        if received != expected {
+            bail!("Encoded response is incomplete");
+        }
+        drop(file);
+        fs::rename(&temporary, output).await?;
+        Ok(())
+    }
+    .await;
+    if result.is_err() {
+        let _ = fs::remove_file(temporary).await;
+    }
+    result
 }

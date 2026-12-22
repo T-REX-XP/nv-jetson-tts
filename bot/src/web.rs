@@ -1,5 +1,5 @@
 use crate::{
-    model::{node_pause_key, remote_engine, stream_rate, Prefs, FORMATS, SPEEDS},
+    model::{stream_rate, Prefs, FORMATS, SPEEDS},
     App,
 };
 use axum::{
@@ -68,8 +68,10 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/sandbox/mix", post(sandbox_mix))
         .merge(crate::studio::routes())
         .merge(crate::books::routes())
+        .merge(crate::cluster::admin_routes())
         .layer(DefaultBodyLimit::max(1_000_000))
         .route_layer(middleware::from_fn_with_state(app.clone(), auth))
+        .merge(crate::cluster::agent_routes())
         .with_state(app)
 }
 
@@ -258,7 +260,7 @@ async fn js() -> impl IntoResponse {
     )
 }
 
-fn hardware() -> Value {
+pub(crate) fn hardware() -> Value {
     let mem = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
     let lookup = |key: &str| {
         mem.lines()
@@ -302,24 +304,30 @@ fn hardware() -> Value {
 
 async fn state(State(app): State<Arc<App>>) -> ApiResult<Json<Value>> {
     let paused = app.db.setting("paused")?.as_deref() == Some("1");
+    let hardware = hardware();
+    let nodes = crate::cluster::inventory(&app, hardware.clone())?;
     Ok(Json(
-        json!({"counts":app.db.counts()?,"jobs":app.db.jobs(None,100)?,"users":app.db.users()?,"engines":app.cfg.engines(),"formats":FORMATS,"speeds":SPEEDS,
+        json!({"counts":app.db.counts()?,"jobs":app.db.jobs(None,100)?,"users":app.db.users()?,"engines":crate::cluster::engines(&app),"formats":FORMATS,"speeds":SPEEDS,
         "paused":paused,"worker_ready":app.worker_ready.load(Ordering::Relaxed),"telegram_configured":app.cfg.telegram_token.is_some(),
-        "telegram_online":app.telegram_online.load(Ordering::Relaxed),"started":app.started,"hardware":hardware(),
+        "telegram_online":app.telegram_online.load(Ordering::Relaxed),"started":app.started,"hardware":hardware,"nodes":nodes,
+        "synthesis_slots":crate::cluster::slots(&app).len(),
+        "shared_artifacts":app.cfg.artifacts != app.cfg.data,
         "cm5_configured":app.cfg.cm5_url.is_some(),"cm5_online":app.cm5_online.load(Ordering::Relaxed),
         "cm5":app.cm5_status.lock().map(|value|value.clone()).unwrap_or_default(),
-        "node_paused":{"jetson":app.db.setting(node_pause_key(false))?.as_deref()==Some("1"),
-            "cm5":app.db.setting(node_pause_key(true))?.as_deref()==Some("1")},
+        "node_paused":{"jetson":crate::cluster::paused(&app,"jetson"),"cm5":crate::cluster::paused(&app,"cm5")},
         "limits":{"max_chars":app.cfg.max_chars,"daily_chars":app.cfg.daily_chars,"queue_limit":app.cfg.queue_limit,"per_user_limit":app.cfg.per_user_limit,"retention_hours":app.cfg.retention_hours}}),
     ))
 }
 
 async fn status(State(app): State<Arc<App>>) -> ApiResult<Json<Value>> {
     let counts = app.db.counts()?;
+    let nodes = crate::cluster::inventory(&app, Value::Null)?;
     Ok(Json(json!({
         "worker_ready": app.worker_ready.load(Ordering::Relaxed),
         "cm5_configured": app.cfg.cm5_url.is_some(),
         "cm5_online": app.cm5_online.load(Ordering::Relaxed),
+        "nodes_total":nodes.len(),
+        "nodes_online":nodes.iter().filter(|node|node["online"]==true).count(),
         "active_jobs": counts["queued"].as_i64().unwrap_or(0) + counts["running"].as_i64().unwrap_or(0)
     })))
 }
@@ -361,19 +369,13 @@ async fn speech_stream(
             "Live PCM streaming is unavailable for this engine".into(),
         )
     })?;
-    if remote_engine(&request.prefs.engine) && !app.cm5_online.load(Ordering::Relaxed) {
+    if !crate::cluster::can_render(&app, &request.prefs.engine) {
         return Err(ApiError(
             StatusCode::SERVICE_UNAVAILABLE,
-            "Orange Pi worker is offline".into(),
+            "No online, unpaused worker offers this engine".into(),
         ));
     }
-    if app.db.setting("paused")?.as_deref() == Some("1")
-        || app
-            .db
-            .setting(node_pause_key(remote_engine(&request.prefs.engine)))?
-            .as_deref()
-            == Some("1")
-    {
+    if app.db.setting("paused")?.as_deref() == Some("1") {
         return Err(ApiError(
             StatusCode::CONFLICT,
             "Resume the synthesis queue before starting a live stream".into(),
@@ -496,18 +498,14 @@ async fn node_pause(
     Path(node): Path<String>,
     Json(request): Json<Queue>,
 ) -> ApiResult<Json<Value>> {
-    let remote = match node.as_str() {
-        "jetson" => false,
-        "cm5" if app.cfg.cm5_url.is_some() => true,
-        _ => {
-            return Err(ApiError(
-                StatusCode::NOT_FOUND,
-                "Unknown synthesis node".into(),
-            ))
-        }
-    };
+    if !crate::cluster::known_node(&app, &node) {
+        return Err(ApiError(
+            StatusCode::NOT_FOUND,
+            "Unknown synthesis node".into(),
+        ));
+    }
     app.db.set_setting(
-        node_pause_key(remote),
+        &crate::cluster::pause_key(&node),
         if request.paused { "1" } else { "0" },
     )?;
     app.wake.notify_waiters();
@@ -562,10 +560,10 @@ async fn sandbox_mix(
             "Invalid mix settings".into(),
         ));
     }
-    if !app.cm5_online.load(Ordering::Relaxed) {
+    if crate::cluster::book_target(&app, "mix_demo").is_none() {
         return Err(ApiError(
             StatusCode::SERVICE_UNAVAILABLE,
-            "Orange Pi mixer unavailable".into(),
+            "No reference mixer is available".into(),
         ));
     }
     let audio = crate::remote::mix_demo(&app, &json!(settings))

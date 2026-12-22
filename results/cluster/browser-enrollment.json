@@ -1,0 +1,26 @@
+[
+  {
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "overflow": false,
+    "errors": [],
+    "enrollment": true,
+    "consumed_ticket_cleared": true,
+    "revoke": true,
+    "nodes": 3
+  },
+  {
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "overflow": false,
+    "errors": [],
+    "enrollment": true,
+    "consumed_ticket_cleared": true,
+    "revoke": true,
+    "nodes": 3
+  }
+]

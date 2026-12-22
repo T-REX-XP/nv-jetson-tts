@@ -249,9 +249,7 @@ fn option_menu(app: &App, user: &User, field: &str) -> Result<Vec<Vec<Value>>> {
     let p = &user.prefs;
     let e = engine(&p.engine).context("Unknown engine")?;
     let choices: Vec<(String, String, bool)> = match field {
-        "engine" => app
-            .cfg
-            .engines()
+        "engine" => crate::cluster::engines(app)
             .iter()
             .map(|e| {
                 (
@@ -417,7 +415,7 @@ pub async fn progress_updates(app: Arc<App>, tg: Telegram) {
     let mut chat_due = HashMap::<i64, Instant>::new();
     loop {
         tick.tick().await;
-        let snapshot = match app.db.progress_snapshot() {
+        let snapshot = match crate::cluster::progress_snapshot(&app) {
             Ok(snapshot) => snapshot,
             Err(error) => {
                 tracing::warn!(%error, "Progress snapshot unavailable");
@@ -575,7 +573,9 @@ async fn handle(app: &App, tg: &Telegram, update: &Value) -> Result<()> {
         if chat["type"] != "private" || chat["id"].as_i64() != Some(id) {
             return Ok(());
         }
-        let mut user = app.db.touch_user(id, &name, &username)?;
+        let mut user =
+            app.db
+                .touch_user(id, &name, &username, &crate::cluster::default_prefs(app))?;
         if user.blocked {
             return tg
                 .message(id, "Your account is currently blocked.", None)
@@ -669,7 +669,9 @@ async fn handle(app: &App, tg: &Telegram, update: &Value) -> Result<()> {
     if chat["type"] != "private" || chat["id"].as_i64() != Some(id) {
         return Ok(());
     }
-    let user = app.db.touch_user(id, &name, &username)?;
+    let user = app
+        .db
+        .touch_user(id, &name, &username, &crate::cluster::default_prefs(app))?;
     if user.blocked {
         return tg
             .message(id, "Your account is currently blocked.", None)
@@ -790,7 +792,7 @@ async fn show_job(app: &App, tg: &Telegram, id: i64, job_id: &str) -> Result<()>
     let Some(job) = app.db.get_job(job_id)?.filter(|job| job.user_id == id) else {
         return tg.message(id, "Job not found.", None).await;
     };
-    let snapshot = app.db.progress_snapshot()?;
+    let snapshot = crate::cluster::progress_snapshot(app)?;
     let timestamp = now();
     let estimate = progress::estimates(&snapshot, timestamp)
         .get(job_id)

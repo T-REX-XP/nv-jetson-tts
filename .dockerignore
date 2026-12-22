@@ -1,0 +1,15 @@
+.git
+.cache
+.venv
+.impeccable
+__pycache__
+**/__pycache__
+bot/target
+bot/data
+state
+results
+.env
+.env.*
+*.env
+*.env.local
+node.env

@@ -1,0 +1,15 @@
+global:
+  scrape_interval: 10s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: tts-coordinator
+    static_configs:
+      - targets: ["127.0.0.1:8098"]
+  - job_name: coordinator-host
+    static_configs:
+      - targets: ["127.0.0.1:9100"]
+  - job_name: worker-hosts
+    http_sd_configs:
+      - url: http://127.0.0.1:8098/api/cluster/prometheus-targets
+        refresh_interval: 15s

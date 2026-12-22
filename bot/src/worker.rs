@@ -94,8 +94,14 @@ pub async fn run(app: Arc<App>) {
             Err(error) => tracing::warn!(%error,"Worker startup failed; will retry on demand"),
         }
     }
+    let engines = app
+        .cfg
+        .engines()
+        .iter()
+        .map(|engine| engine.id.into())
+        .collect::<Vec<String>>();
     loop {
-        let job = match app.db.claim(false) {
+        let job = match app.db.claim("jetson", &engines) {
             Ok(Some(job)) => job,
             Ok(None) => {
                 tokio::select! { _=app.wake.notified()=>{}, _=tokio::time::sleep(Duration::from_secs(2))=>{} }
@@ -159,7 +165,25 @@ pub async fn finish(app: &App, job: &Job, audio: f64, seconds: f64) -> Result<()
         bail!("Job cancelled");
     }
     app.db.begin_encoding(&job.id, audio, seconds)?;
-    encode(app, &wave, &output, &job.prefs.format).await?;
+    let mut encoded = false;
+    if job.prefs.format != "wav" {
+        for node in crate::cluster::transcode_targets(app, &job.prefs.format) {
+            app.db.encoding_node(&job.id, &node.id)?;
+            match crate::remote::transcode(&node, &wave, &output, &job.prefs.format).await {
+                Ok(()) => {
+                    encoded = true;
+                    break;
+                }
+                Err(error) => {
+                    tracing::warn!(%error,node=%node.id,"Remote audio encoding failed; trying the next encoder")
+                }
+            }
+        }
+    }
+    if !encoded {
+        app.db.encoding_node(&job.id, "jetson")?;
+        encode(app, &wave, &output, &job.prefs.format).await?;
+    }
     if wave != output && wave.exists() {
         let _ = tokio::fs::remove_file(&wave).await;
     }

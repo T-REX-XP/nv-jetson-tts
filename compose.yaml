@@ -1,0 +1,78 @@
+name: jetson-tts
+services:
+  coordinator:
+    profiles: [master]
+    build:
+      context: .
+      dockerfile: deploy/coordinator.Dockerfile
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      TTS_ADMIN_BIND: ${TTS_ADMIN_BIND:-0.0.0.0:8098}
+      TTS_ADMIN_PASSWORD: ${TTS_ADMIN_PASSWORD:-}
+      TTS_BOT_TOKEN: ${TTS_BOT_TOKEN:-}
+      TTS_MASTER_NAME: ${TTS_MASTER_NAME:-TTS coordinator}
+      TTS_CLUSTER_DISCOVERY_PORT: ${TTS_DISCOVERY_PORT:-8100}
+      TTS_METRICS_TOKEN: ${TTS_METRICS_TOKEN:-}
+      TTS_CM5_URL: ${TTS_CM5_URL:-}
+      TTS_CM5_TOKEN: ${TTS_CM5_TOKEN:-}
+      TTS_QUEUE_LIMIT: ${TTS_QUEUE_LIMIT:-100}
+      TTS_REQUIRE_SHARED_MOUNT: ${TTS_REQUIRE_SHARED_MOUNT:-0}
+    volumes:
+      - ${TTS_MASTER_STATE:-./state/master}:/var/lib/tts/data
+      - ${TTS_ARTIFACTS_HOST:-./state/artifacts}:/var/lib/tts/artifacts
+    security_opt: [no-new-privileges:true]
+
+  node:
+    profiles: [worker]
+    build:
+      context: .
+      dockerfile: deploy/worker.Dockerfile
+      target: agent
+    network_mode: host
+    init: true
+    restart: unless-stopped
+    environment:
+      TTS_NODE_NAME: ${TTS_NODE_NAME:-TTS node}
+      TTS_NODE_ROLES: ${TTS_NODE_ROLES:-transcode,storage}
+      TTS_NODE_PORT: ${TTS_NODE_PORT:-8099}
+      TTS_JOIN_TOKEN: ${TTS_JOIN_TOKEN:-}
+      TTS_COORDINATOR_URL: ${TTS_COORDINATOR_URL:-}
+      TTS_DISCOVERY_PORT: ${TTS_DISCOVERY_PORT:-8100}
+      TTS_NODE_EXPORTER_PORT: ${TTS_NODE_EXPORTER_PORT:-0}
+      TTS_NODE_STATE: /var/lib/tts-node/identity
+      TTS_SHARED_STORAGE: /shared
+    volumes:
+      - ${TTS_NODE_HOME:-./state/node}:/var/lib/tts-node
+      - ${TTS_SHARED_HOST:-./state/shared}:/shared
+    security_opt: [no-new-privileges:true]
+
+  prometheus:
+    profiles: [monitoring]
+    image: prom/prometheus:v3.5.0
+    network_mode: host
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --web.listen-address=${TTS_PROMETHEUS_BIND:-127.0.0.1:9090}
+    volumes:
+      - ./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+
+  node-exporter:
+    profiles: [exporter]
+    image: prom/node-exporter:v1.8.2
+    network_mode: host
+    pid: host
+    restart: unless-stopped
+    command:
+      - --path.rootfs=/host
+      - --web.listen-address=${TTS_EXPORTER_BIND:-0.0.0.0:9100}
+    volumes:
+      - /:/host:ro,rslave
+    security_opt: [no-new-privileges:true]
+
+volumes:
+  prometheus-data:

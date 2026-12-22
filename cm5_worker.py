@@ -64,7 +64,7 @@ def telemetry():
 
 
 class Runtime:
-    def __init__(self, models, reference, demo):
+    def __init__(self, models, reference, demo, allow_missing=False, verify_models=False):
         self.lock = threading.Lock()
         self.models = {}
         self.voices = {}
@@ -77,27 +77,53 @@ class Runtime:
             sys.path.insert(0,str(reference.resolve()))
         for name, (directory, voices) in ENGINES.items():
             path = models / directory
-            engine = StreamingPiper(path / "encoder.onnx", path / "decoder-30.rknn",
-                                    next(path.glob("*.onnx.json")), path / "decoder.onnx")
-            # Validate real output and keep the encoder and NPU context resident.
-            samples = list(engine.stream("Доброго ранку! Вітаємо вас із новим днем.", deterministic=True))
-            if not samples or not np.isfinite(np.concatenate(samples)).all():
-                raise RuntimeError(f"Unable to warm {name}")
-            self.models[name] = engine
-            self.voices[name] = voices
+            if allow_missing and not (path / "decoder-30.rknn").is_file():
+                continue
+            engine = None
+            try:
+                engine = StreamingPiper(path / "encoder.onnx", path / "decoder-30.rknn",
+                                        next(path.glob("*.onnx.json")), path / "decoder.onnx")
+                samples = list(engine.stream("Доброго ранку! Вітаємо вас із новим днем.", deterministic=True))
+                if not samples or not np.isfinite(np.concatenate(samples)).all():
+                    raise RuntimeError(f"Unable to warm {name}")
+                self.models[name] = engine
+                self.voices[name] = voices
+            except Exception:
+                if engine is not None:
+                    engine.close()
+                if not allow_missing:
+                    raise
+                print(f"Skipping unavailable model: {name}", flush=True)
         supertonic = models / "supertonic3"
         for name, npu in (("supertonic-rknn-v3", True), ("supertonic-cm5-v3", False)):
             if Supertonic.available(supertonic, npu):
-                self.models[name] = Supertonic(supertonic, npu)
-                self.voices[name] = {voice: voice for voice in SUPERTONIC_VOICES}
+                self.load_optional(name, lambda: Supertonic(supertonic, npu), SUPERTONIC_VOICES, verify_models, allow_missing)
         grain = models / "grainspeech"
         if GrainSpeech.available(grain):
-            self.models["grainspeech-cm5-native"] = GrainSpeech(grain)
-            self.voices["grainspeech-cm5-native"] = {voice: voice for voice in GRAIN_VOICES}
+            self.load_optional("grainspeech-cm5-native", lambda: GrainSpeech(grain), GRAIN_VOICES, verify_models, allow_missing)
         holos, research = models / "holos-rknn", Path(__file__).resolve().parent
         if HolosRknn.available(holos, research):
-            self.models["holos-rknn-acoustic"] = HolosRknn(holos, research)
-            self.voices["holos-rknn-acoustic"] = {voice: voice for voice in HOLOS_VOICES}
+            self.load_optional("holos-rknn-acoustic", lambda: HolosRknn(holos, research), HOLOS_VOICES, verify_models, allow_missing)
+
+    def load_optional(self, name, factory, voices, verify, allow_missing):
+        engine = None
+        try:
+            engine = factory()
+            if verify:
+                samples = list(engine.stream("Доброго ранку!", speaker=voices[0], speed=1.0))
+                if not samples or not np.isfinite(np.concatenate(samples)).all():
+                    raise RuntimeError("Model produced invalid audio")
+                # Check the driver/model combination, then release warm-up contexts.
+                # Each engine lazily opens them when its first real job starts.
+                engine.close()
+            self.models[name] = engine
+            self.voices[name] = {voice: voice for voice in voices}
+        except Exception as error:
+            if engine is not None:
+                engine.close()
+            if not allow_missing:
+                raise
+            print(f"Skipping unavailable model {name}: {error}", flush=True)
 
     def health(self):
         return {"ready": True, "busy": self.lock.locked(), "node": "orange-pi-cm5",

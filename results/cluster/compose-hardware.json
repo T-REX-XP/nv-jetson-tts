@@ -1,0 +1,39 @@
+{
+  "rk3588_compose_build": true,
+  "lan_authenticated_enrollment": true,
+  "hardware_stream": {
+    "rate": 44100,
+    "audio_seconds": 13.94015873015873,
+    "first_pcm_seconds": 2.422000000020489,
+    "synthesis_seconds": 11.242913088000025,
+    "elapsed_seconds": 11.437000000034459,
+    "pcm_matches_wav": true,
+    "node": "Compose RK3588 QA",
+    "engine": "supertonic-rknn-v3",
+    "relative_speed": 1.24
+  },
+  "peak_npu_percent_observed": 6,
+  "remote_transcoding": {
+    "format": "mp3",
+    "bytes": 41630,
+    "worker": "Compose storage+encoding QA",
+    "synthesis_worker": "Compose RK3588 QA"
+  },
+  "storage_telemetry": true,
+  "prometheus_metrics": true,
+  "physical_topology": "Jetson coordinator and two separate containers on the same Orange Pi CM5.",
+  "rknn_runtime_sha256": "4b6cc575bedf8952b13db4b1190fa3b3d2ac213f00be774ff6ccd19d651970c0",
+  "image_and_tested_runtime_identical": true,
+  "node_exporter_http_service_discovery": true,
+  "node_exporter_cpu_and_filesystem_metrics": true,
+  "promtool_config_valid": true,
+  "shared_mount_marker_guard": true,
+  "coordinator_compose_build": true,
+  "coordinator_container_enrollment": true,
+  "explicit_coordinator_address_enrollment": true,
+  "prometheus_live_scrapes": {
+    "tts-coordinator": 1,
+    "coordinator-host": 1,
+    "worker-hosts": 1
+  }
+}

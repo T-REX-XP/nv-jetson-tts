@@ -788,6 +788,7 @@ async fn create_project(
     State(app): State<Arc<App>>,
     Path(id): Path<i64>,
 ) -> ApiResult<Json<Value>> {
+    let prefs = crate::cluster::default_prefs(&app);
     let mut conn = app.db.lock()?;
     let tx = conn.transaction().context("Creating audiobook project")?;
     let book = find_book(&tx, id)?;
@@ -822,6 +823,7 @@ async fn create_project(
             chapters: chapters(pages),
         },
         app.cfg.max_chars,
+        &prefs,
     )?;
     tx.execute(
         "UPDATE library_books SET project_id=?2,updated=?3 WHERE id=?1",

@@ -1,0 +1,20 @@
+services:
+  node:
+    build:
+      target: rk3588
+    platform: linux/arm64
+    environment:
+      TTS_NODE_ROLES: ${TTS_NODE_ROLES:-tts,transcode}
+      TTS_PREPARE_SUPERTONIC: ${TTS_PREPARE_SUPERTONIC:-1}
+    devices:
+      - /dev/dri:/dev/dri
+      - /dev/dma_heap:/dev/dma_heap
+    security_opt:
+      - no-new-privileges:true
+      # Docker masks /sys/firmware. RKNN checks the compatibility string
+      # through /proc/device-tree, which resolves to that sysfs directory.
+      - systempaths=unconfined
+    volumes:
+      - /sys/firmware/devicetree/base/compatible:/sys/firmware/devicetree/base/compatible:ro
+      - /sys/class/thermal:/sys/class/thermal:ro
+      - /sys/kernel/debug:/sys/kernel/debug:ro

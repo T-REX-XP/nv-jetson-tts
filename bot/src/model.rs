@@ -177,7 +177,9 @@ pub fn node_pause_key(remote: bool) -> &'static str {
 }
 pub fn stream_rate(id: &str) -> Option<u32> {
     match id {
-        "liltts-gpu" | "liltts-cpu" | "holos-int8" | "holos-cuda" | "holos-rknn-acoustic" => Some(24000),
+        "liltts-gpu" | "liltts-cpu" | "holos-int8" | "holos-cuda" | "holos-rknn-acoustic" => {
+            Some(24000)
+        }
         "piper-rknn-lada" | "piper-lada" => Some(16000),
         "piper-rknn-medium" | "piper-medium" | "piper-english" | "grainspeech-cm5-native" => {
             Some(22050)
@@ -266,6 +268,7 @@ impl Prefs {
 #[derive(Clone)]
 pub struct Config {
     pub data: PathBuf,
+    pub artifacts: PathBuf,
     pub research: PathBuf,
     pub python: PathBuf,
     pub worker: PathBuf,
@@ -280,6 +283,10 @@ pub struct Config {
     pub per_user_limit: i64,
     pub retention_hours: i64,
     pub prewarm: bool,
+    pub local_worker: bool,
+    pub master_name: String,
+    pub discovery_port: u16,
+    pub metrics_token: Option<String>,
     pub cm5_url: Option<String>,
     pub cm5_token: Option<String>,
 }
@@ -311,6 +318,16 @@ impl Config {
         }
         std::fs::create_dir_all(&data)?;
         let data = data.canonicalize()?;
+        let artifacts = env::var_os("TTS_ARTIFACTS_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| data.clone());
+        std::fs::create_dir_all(&artifacts)?;
+        let artifacts = artifacts.canonicalize()?;
+        if env::var("TTS_REQUIRE_SHARED_MOUNT").as_deref() == Ok("1")
+            && !artifacts.join(".tts-shared-volume").is_file()
+        {
+            bail!("Shared artifact volume marker is missing; check the mounted storage");
+        }
         let cfg = Self {
             python: env::var_os("TTS_PYTHON")
                 .map(PathBuf::from)
@@ -319,6 +336,7 @@ impl Config {
                 .map(PathBuf::from)
                 .unwrap_or_else(|| cwd.join("tts_worker.py")),
             data,
+            artifacts,
             research,
             admin_password,
             bind: value("TTS_ADMIN_BIND", "127.0.0.1:8098")
@@ -335,6 +353,10 @@ impl Config {
             per_user_limit: value("TTS_PER_USER_LIMIT", "3").parse()?,
             retention_hours: value("TTS_RETENTION_HOURS", "24").parse()?,
             prewarm: value("TTS_PREWARM_GPU", "1") == "1",
+            local_worker: value("TTS_LOCAL_WORKER", "1") == "1",
+            master_name: value("TTS_MASTER_NAME", "Jetson Nano"),
+            discovery_port: value("TTS_CLUSTER_DISCOVERY_PORT", "8100").parse()?,
+            metrics_token: env::var("TTS_METRICS_TOKEN").ok().filter(|s| !s.is_empty()),
             cm5_url: cm5_url.map(|url| url.trim_end_matches('/').to_owned()),
             cm5_token,
         };
@@ -351,21 +373,30 @@ impl Config {
     }
 
     pub fn job_dir(&self, id: &str) -> PathBuf {
-        self.data.join("jobs").join(id)
+        self.artifacts.join("jobs").join(id)
     }
     pub fn engines(&self) -> Vec<&'static Engine> {
         ENGINES
             .iter()
-            .filter(|engine| self.validate_engine(engine.id).is_ok())
+            .filter(|engine| !remote_engine(engine.id) && self.validate_engine(engine.id).is_ok())
             .collect()
     }
     pub fn validate_engine(&self, id: &str) -> Result<()> {
-        if remote_engine(id) && self.cm5_url.is_none() {
-            bail!("Orange Pi worker is not configured");
+        if engine(id).is_none() {
+            bail!("Unknown engine");
+        }
+        if !remote_engine(id) && !self.local_worker {
+            bail!("Local synthesis worker is disabled");
         }
         if id == "holos-cuda"
-            && (!self.research.join(".cache/holos-accelerator/holos_cuda").is_file()
-                || !self.research.join(".cache/holos-accelerator/decoder_cuda.onnx").is_file())
+            && (!self
+                .research
+                .join(".cache/holos-accelerator/holos_cuda")
+                .is_file()
+                || !self
+                    .research
+                    .join(".cache/holos-accelerator/decoder_cuda.onnx")
+                    .is_file())
         {
             bail!("Holos CUDA decoder is not installed");
         }

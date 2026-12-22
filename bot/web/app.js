@@ -2,7 +2,6 @@
 const $ = (id) => document.getElementById(id);
 const ui = window.AppUI;
 const page = document.body.dataset.page;
-const remote = (engine) => /-(rknn|cm5)-/.test(engine);
 const {
   element,
   icon,
@@ -80,6 +79,10 @@ function jobInfo(job, full = false) {
   div.append(
     element("span", job.prefs.engine + " · " + job.prefs.voice, "job-metadata"),
   );
+  if (job.node_id)
+    div.append(
+      element("span", "Worker: " + nodeName(job.node_id), "job-metadata"),
+    );
   if (job.preview)
     div.append(
       element(
@@ -99,6 +102,10 @@ function jobInfo(job, full = false) {
         "job-details",
       ),
     );
+    if (job.encoding_node)
+      details.append(
+        element("p", "Encoder: " + nodeName(job.encoding_node), "job-metadata"),
+      );
     details.append(
       element(
         "p",
@@ -433,101 +440,266 @@ function updateUsers() {
   );
   renderUsers();
 }
-function nodeData(isRemote) {
-  const hardware = isRemote ? state.cm5?.hardware || {} : state.hardware || {};
-  const jobs = state.jobs.filter(
-      (job) => remote(job.prefs.engine) === isRemote,
-    ),
-    name = isRemote ? "cm5" : "jetson";
-  const online = isRemote ? state.cm5_online : state.worker_ready,
-    configured = !isRemote || state.cm5_configured,
-    paused = state.node_paused?.[name];
-  const running = jobs.filter((j) => j.state === "running").length,
-    queued = jobs.filter((j) => j.state === "queued").length;
-  const load = isRemote
-    ? hardware.npu_percent?.length
-      ? Math.max(...hardware.npu_percent)
-      : null
-    : hardware.gpu_percent;
-  const temp = isRemote
-    ? hardware.temperatures_c?.["npu-thermal"]
-    : hardware.cpu_temp_c;
+function nodeName(id) {
+  return (
+    state?.nodes?.find((node) => node.id === id)?.name || id || "Unassigned"
+  );
+}
+function nodeData(node) {
+  const hardware = node.hardware || {};
+  const roles = node.roles || [];
+  const npu = hardware.npu_percent || [];
+  const load = npu.length
+    ? Math.max(...npu)
+    : (hardware.gpu_percent ?? hardware.cpu_percent);
+  const temp =
+    hardware.temperatures_c?.["npu-thermal"] ??
+    hardware.cpu_temp_c ??
+    Object.values(hardware.temperatures_c || {})[0];
   const memory = hardware.ram_total_mib
-    ? Math.round((100 * hardware.ram_used_mib) / hardware.ram_total_mib)
+    ? Math.round((100 * (hardware.ram_used_mib || 0)) / hardware.ram_total_mib)
     : null;
+  let label = "Ready",
+    status = "ready";
+  if (!node.online) {
+    label = "Offline";
+    status = "offline";
+  } else if (node.paused || (state.paused && roles.includes("tts"))) {
+    label = "Paused";
+    status = "paused";
+  } else if (node.transcode_busy || node.active_jobs) {
+    label = node.transcode_busy ? "Encoding" : "Rendering";
+    status = "running";
+  } else if (roles.includes("tts") && (!node.ready || !node.engines?.length)) {
+    label =
+      node.tts_state === "failed"
+        ? "Model setup failed"
+        : node.tts_state === "no_models"
+          ? "No models"
+          : "Starting worker";
+    status = "paused";
+  }
   return {
-    name,
-    title: isRemote ? "Orange Pi CM5" : "Jetson Nano",
-    backend: isRemote ? "RK3588 NPU" : "Maxwell CUDA",
+    ...node,
+    title: node.name,
     hardware,
-    online,
-    configured,
-    paused,
-    running,
-    queued,
+    roles,
     load,
     temp,
     memory,
-    label: !configured
-      ? "Not configured"
-      : !online
-        ? isRemote
-          ? "Offline"
-          : "Starting worker"
-        : paused || state.paused
-          ? "Paused"
-          : running
-            ? "Rendering"
-            : "Ready",
-    status:
-      !configured || !online
-        ? isRemote
-          ? "offline"
-          : "paused"
-        : paused || state.paused
-          ? "paused"
-          : running
-            ? "running"
-            : "ready",
+    label,
+    status,
+    loadLabel: npu.length
+      ? "NPU load"
+      : hardware.gpu_percent != null
+        ? "GPU load"
+        : "CPU load",
   };
 }
 const percent = (n) => (Number.isFinite(n) ? Math.round(n) + "%" : "—");
 const temperature = (n) => (Number.isFinite(n) ? n.toFixed(1) + "°C" : "—");
-function updateNodes() {
-  for (const isRemote of [false, true]) {
-    const n = nodeData(isRemote),
-      id = n.name;
-    $(id + "-status").replaceChildren(statusBadge(n.label, n.status));
-    text(
-      id + "-load",
-      isRemote && n.hardware.npu_percent?.length
-        ? n.hardware.npu_percent.join(" / ") + "%"
-        : percent(n.load),
-    );
-    $(id + "-bar").value = n.load || 0;
-    text(id + "-temp", temperature(n.temp));
-    text(
-      id + "-ram",
-      n.hardware.ram_total_mib
-        ? number(n.hardware.ram_used_mib) +
-            " / " +
-            number(n.hardware.ram_total_mib) +
-            " MiB"
-        : "—",
-    );
-    $(id + "-ram-bar").value = n.memory || 0;
-    text(id + "-active", number(n.running));
-    text(
-      id + "-queue",
-      number(n.queued) + " queued · " + number(n.running) + " active",
-    );
-    const control = $(id + "-pause");
-    control.disabled = !n.configured;
-    control.replaceChildren(
-      icon(n.paused ? "play" : "pause"),
-      document.createTextNode(n.paused ? "Resume node" : "Pause node"),
-    );
+const gib = (n) =>
+  Number.isFinite(n) ? (n / 1073741824).toFixed(1) + " GiB" : "—";
+const roleLabels = {
+  coordinator: "Coordinator",
+  tts: "Speech synthesis",
+  transcode: "Transcoding",
+  storage: "Storage",
+};
+let enrollment = null;
+const nodeCards = new Map();
+function nodeCard(n) {
+  let card = nodeCards.get(n.id);
+  if (!card) {
+    card = element("article", undefined, "panel node-card");
+    card.dataset.node = n.id;
+    card.innerHTML =
+      '<div class="node-card-head"><div class="node-icon"></div><div><h2></h2><p></p></div><span class="node-status"></span></div><div class="node-role-tags"></div><div class="node-metrics"></div><div class="node-extra"></div><div class="node-card-foot"><span class="node-seen"></span><div class="row-actions"></div></div>';
+    card.querySelector(".node-icon").append(icon("cpu"));
+    nodeCards.set(n.id, card);
   }
+  card.querySelector("h2").textContent = n.name;
+  card.querySelector(".node-card-head p").textContent = n.coordinator
+    ? "Master coordinator"
+    : (n.managed ? "Enrolled worker" : "Configured worker") +
+      " · " +
+      n.address.replace(/^https?:\/\//, "");
+  card
+    .querySelector(".node-status")
+    .replaceChildren(statusBadge(n.label, n.status));
+  card
+    .querySelector(".node-role-tags")
+    .replaceChildren(
+      ...n.roles.map((role) =>
+        element("span", roleLabels[role] || role, "backend-tag"),
+      ),
+    );
+  const metrics = card.querySelector(".node-metrics");
+  metrics.replaceChildren();
+  function metric(label, value, progress) {
+    const box = element("div");
+    box.append(element("span", label), element("strong", value));
+    if (Number.isFinite(progress)) {
+      const meter = element("progress");
+      meter.max = 100;
+      meter.value = Math.max(0, Math.min(100, progress));
+      box.append(meter);
+    }
+    metrics.append(box);
+  }
+  metric(n.loadLabel, percent(n.load), n.load);
+  metric("Temperature", temperature(n.temp));
+  metric(
+    "Memory",
+    n.hardware.ram_total_mib
+      ? number(n.hardware.ram_used_mib) +
+          " / " +
+          number(n.hardware.ram_total_mib) +
+          " MiB"
+      : "—",
+    n.memory,
+  );
+  metric("Active jobs", number(n.active_jobs));
+  if (n.roles.includes("storage")) {
+    metric(
+      "Free storage",
+      gib(n.storage?.free_bytes),
+      n.storage?.total_bytes
+        ? 100 * (1 - n.storage.free_bytes / n.storage.total_bytes)
+        : null,
+    );
+    metric("Disk capacity", gib(n.storage?.total_bytes));
+  }
+  const extra = card.querySelector(".node-extra");
+  const wasOpen = extra.querySelector("details")?.open;
+  extra.replaceChildren();
+  if (n.engines?.length || n.formats?.length || n.hardware_encoders?.length) {
+    const details = element("details", undefined, "node-capabilities");
+    details.open = !!wasOpen;
+    details.append(
+      element(
+        "summary",
+        [
+          n.engines?.length
+            ? n.engines.length +
+              (n.engines.length === 1 ? " speech engine" : " speech engines")
+            : "",
+          n.formats?.length ? n.formats.length + " audio codecs" : "",
+        ]
+          .filter(Boolean)
+          .join(" · ") || "Capabilities",
+      ),
+    );
+    if (n.engines?.length)
+      details.append(element("p", n.engines.join(" · "), "job-metadata"));
+    if (n.formats?.length)
+      details.append(
+        element(
+          "p",
+          "Audio: " + n.formats.map((f) => f.toUpperCase()).join(", "),
+          "job-metadata",
+        ),
+      );
+    if (n.hardware_encoders?.length)
+      details.append(
+        element(
+          "p",
+          "FFmpeg video encoders advertised: " + n.hardware_encoders.join(", "),
+          "job-metadata",
+        ),
+      );
+    extra.append(details);
+  }
+  if (n.tts_error) extra.append(element("p", n.tts_error, "error-text"));
+  card.querySelector(".node-seen").textContent = n.online
+    ? "Connected"
+    : n.last_seen
+      ? "Last seen " + timestamp(n.last_seen)
+      : "Never connected";
+  const actions = card.querySelector(".row-actions");
+  actions.replaceChildren();
+  if (n.roles.includes("tts") || n.roles.includes("transcode")) {
+    const control = actionButton(
+      n.paused ? "Resume node" : "Pause node",
+      n.paused ? "play" : "pause",
+      (e) =>
+        action(
+          e.currentTarget,
+          "/api/nodes/" + n.id + "/pause",
+          { paused: !n.paused },
+          "Node queue updated.",
+        ),
+      "outline",
+    );
+    actions.append(control);
+  }
+  if (n.managed)
+    actions.append(
+      actionButton(
+        "Remove",
+        "x",
+        (e) => {
+          if (
+            confirm(
+              "Revoke access for " +
+                n.name +
+                "? It can be enrolled again with a new identity.",
+            )
+          )
+            action(
+              e.currentTarget,
+              "/api/cluster/nodes/" + n.id + "/revoke",
+              {},
+              "Node removed.",
+            );
+        },
+        "mini danger",
+      ),
+    );
+  return card;
+}
+function updateNodes() {
+  const nodes = (state.nodes || []).map(nodeData);
+  const known = new Set(nodes.map((n) => n.id));
+  for (const [id, card] of nodeCards)
+    if (!known.has(id)) {
+      card.remove();
+      nodeCards.delete(id);
+    }
+  const container = $("nodes");
+  if (!nodeCards.size) container.replaceChildren();
+  for (const n of nodes) {
+    const card = nodeCard(n);
+    if (!card.isConnected) container.append(card);
+  }
+  text(
+    "cluster-online",
+    nodes.filter((node) => node.online).length + " / " + nodes.length,
+  );
+  text("cluster-slots", number(state.synthesis_slots));
+  text(
+    "cluster-transcoders",
+    number(
+      nodes.filter(
+        (n) => n.online && n.roles.includes("transcode") && n.formats?.length,
+      ).length,
+    ),
+  );
+  text(
+    "cluster-storage",
+    number(
+      nodes.filter(
+        (n) => n.online && n.roles.includes("storage") && n.storage?.available,
+      ).length,
+    ),
+  );
+  text(
+    "cluster-storage-mode",
+    state.shared_artifacts
+      ? "Separate artifact volume configured"
+      : "Coordinator artifact directory",
+  );
+  refreshInvitation();
   text(
     "nodes-updated",
     "Updated at " +
@@ -535,12 +707,94 @@ function updateNodes() {
       " · Telemetry refreshes automatically",
   );
 }
+async function refreshInvitation() {
+  const invite = enrollment;
+  if (!invite || invite.checking || invite.finished) return;
+  invite.checking = true;
+  try {
+    const result = await json("/api/cluster/ticket-status", {
+      token: invite.token,
+    });
+    if (enrollment !== invite) return;
+    if (result.state === "enrolled") {
+      invite.finished = true;
+      text("enroll-status", invite.name + " enrolled");
+      text("enroll-expiry", "Invitation used");
+      $("enroll-env").value = $("enroll-env").value.replace(
+        /^TTS_JOIN_TOKEN=.*$/m,
+        "TTS_JOIN_TOKEN=",
+      );
+    } else if (result.state === "expired") {
+      invite.finished = true;
+      text("enroll-status", "Invitation expired");
+    }
+  } catch {
+    // The next normal refresh retries a transient coordinator connection error.
+  } finally {
+    invite.checking = false;
+  }
+}
+function showEnrollment(open) {
+  $("enroll-panel").hidden = !open;
+  $("enroll-open").setAttribute("aria-expanded", String(open));
+  if (open) $("enroll-name").focus();
+}
+async function createInvitation(event) {
+  event.preventDefault();
+  const roles = [
+    ...$("enroll-form").querySelectorAll('input[name="role"]:checked'),
+  ].map((e) => e.value);
+  const name = $("enroll-name")
+    .value.replace(/['"\r\n]/g, " ")
+    .trim();
+  if (!name) {
+    text("enroll-error", "Enter a node name.");
+    return;
+  }
+  if (!roles.length) {
+    text("enroll-error", "Select at least one capability.");
+    return;
+  }
+  $("enroll-create").disabled = true;
+  try {
+    const result = await json("/api/cluster/tickets", { roles });
+    enrollment = { name, token: result.token };
+    $("enroll-env").value = [
+      "TTS_NODE_NAME='" + name + "'",
+      "TTS_NODE_ROLES=" + roles.join(","),
+      "TTS_JOIN_TOKEN=" + result.token,
+      "TTS_COORDINATOR_URL=" + (result.discovery_port ? "" : location.origin),
+      "# Discovery fallback: TTS_COORDINATOR_URL=" + location.origin,
+      "TTS_DISCOVERY_PORT=" + result.discovery_port,
+      "TTS_NODE_PORT=8099",
+      "TTS_NODE_EXPORTER_PORT=9100",
+      roles.includes("tts")
+        ? "TTS_PREPARE_SUPERTONIC=1"
+        : "TTS_PREPARE_SUPERTONIC=0",
+    ].join("\n");
+    $("enroll-command").value =
+      "docker compose --env-file node.env " +
+      (roles.includes("tts") ? "-f compose.yaml -f compose.rk3588.yaml " : "") +
+      "--profile worker --profile exporter up -d --build";
+    $("enroll-output").hidden = false;
+    text("enroll-expiry", "Expires " + timestamp(result.expires));
+    text("enroll-status", "Waiting for " + name);
+    text("enroll-error", "");
+  } catch (error) {
+    text("enroll-error", error.message);
+  } finally {
+    $("enroll-create").disabled = false;
+  }
+}
 function renderEngines() {
   const query = $("engine-search").value.trim().toLowerCase(),
     filter = $("engine-node-filter").value;
   const engines = state.engines.filter(
     (e) =>
-      (filter === "all" || (filter === "cm5") === remote(e.id)) &&
+      (filter === "all" ||
+        state.nodes
+          .find((node) => node.id === filter)
+          ?.engines.includes(e.id)) &&
       [e.name, e.backend, e.language, e.id, ...e.voices]
         .join(" ")
         .toLowerCase()
@@ -581,6 +835,23 @@ function renderEngines() {
   );
 }
 function updateEngines() {
+  const filter = $("engine-node-filter"),
+    selected = filter.value;
+  const options = [
+    ["all", "All nodes"],
+    ...(state.nodes || [])
+      .filter((n) => n.roles.includes("tts"))
+      .map((n) => [n.id, n.name]),
+  ];
+  if (
+    JSON.stringify([...filter.options].map((o) => [o.value, o.textContent])) !==
+    JSON.stringify(options)
+  ) {
+    filter.replaceChildren(
+      ...options.map(([id, label]) => new Option(label, id)),
+    );
+    if (options.some(([id]) => id === selected)) filter.value = selected;
+  }
   renderEngines();
   const l = state.limits,
     list = $("limit-list");
@@ -591,7 +862,7 @@ function updateEngines() {
     ["Active jobs per user", l.per_user_limit],
     ["Queue capacity", l.queue_limit],
     ["Output retention", l.retention_hours + " hours"],
-    ["Synthesis concurrency", state.cm5_configured ? "2 devices" : "1 device"],
+    ["Synthesis concurrency", state.synthesis_slots + " available slots"],
   ]) {
     const row = element("div", undefined, "limit-row");
     row.append(element("dt", label), element("dd", value));
@@ -606,7 +877,7 @@ function overviewNode(n) {
   head.append(name, statusBadge(n.label, n.status));
   const metrics = element("div", undefined, "overview-node-meta");
   for (const [label, value] of [
-    [n.name === "cm5" ? "NPU load" : "GPU load", percent(n.load)],
+    [n.loadLabel, percent(n.load)],
     ["Temperature", temperature(n.temp)],
     ["Memory", percent(n.memory)],
   ]) {
@@ -629,23 +900,18 @@ async function updateOverview() {
     "queue-note",
     state.paused ? "Global queue paused" : "Waiting for synthesis",
   );
-  text(
-    "worker-note",
-    state.cm5_configured ? "Across both nodes" : "Local synthesis",
-  );
+  text("worker-note", state.synthesis_slots + " available synthesis slots");
   text("failed-note", number(counts.failed) + " failed jobs");
   text("user-note", number(counts.users) + " registered users");
   text(
     "overview-cluster-label",
-    state.cm5_configured
-      ? "Jetson Nano and Orange Pi CM5"
-      : "Jetson Nano coordinator",
+    (state.nodes || []).filter((node) => node.online).length +
+      " of " +
+      (state.nodes || []).length +
+      " devices online",
   );
-  const nodes = [
-    nodeData(false),
-    ...(state.cm5_configured ? [nodeData(true)] : []),
-  ];
-  $("overview-nodes").replaceChildren(...nodes.map(overviewNode));
+  const nodes = (state.nodes || []).map(nodeData);
+  $("overview-nodes").replaceChildren(...nodes.slice(0, 4).map(overviewNode));
   const body = $("recent-jobs"),
     jobs = state.jobs.slice(0, 5);
   body.replaceChildren();
@@ -774,16 +1040,22 @@ if (page === "jobs") {
   $("user-search").oninput = () => state && renderUsers();
   $("user-filter").onchange = () => state && renderUsers();
 } else if (page === "nodes") {
-  for (const node of ["jetson", "cm5"])
-    $(node + "-pause").onclick = (e) => {
-      if (state)
-        action(
-          e.currentTarget,
-          "/api/nodes/" + node + "/pause",
-          { paused: !state.node_paused?.[node] },
-          "Node queue updated.",
-        );
-    };
+  $("enroll-open").onclick = () => showEnrollment($("enroll-panel").hidden);
+  $("enroll-close").onclick = () => showEnrollment(false);
+  $("enroll-form").onsubmit = createInvitation;
+  $("enroll-copy").onclick = async () => {
+    const field = $("enroll-env");
+    try {
+      await navigator.clipboard.writeText(field.value);
+    } catch {
+      field.select();
+      if (!document.execCommand("copy")) {
+        notify("Configuration selected. Copy it using your browser.");
+        return;
+      }
+    }
+    notify("Node configuration copied.");
+  };
 } else if (page === "engines") {
   $("engine-search").oninput = () => state && renderEngines();
   $("engine-node-filter").onchange = () => state && renderEngines();

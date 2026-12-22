@@ -732,6 +732,7 @@ dependencies = [
  "dom_smoothie",
  "encoding_rs",
  "reqwest",
+ "ring",
  "rusqlite",
  "serde",
  "serde_json",

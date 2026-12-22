@@ -24,7 +24,6 @@ const samples = {
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const seconds = (value) =>
   Number.isFinite(value) ? value.toFixed(2) + " s" : "—";
-const remote = (engine) => /-(rknn|cm5)-/.test(engine);
 function notice(message) {
   $("notice").textContent = message;
   $("notice").hidden = !message;
@@ -73,7 +72,7 @@ function configure(card, initial = false) {
         ? "liltts-gpu"
         : state.engines.some((e) => e.id === "supertonic-rknn-v3")
           ? "supertonic-rknn-v3"
-          : state.cm5_configured
+          : state.engines.some((e) => e.id === "piper-rknn-medium")
             ? "piper-rknn-medium"
             : "liltts-cpu"
       : undefined,
@@ -99,8 +98,10 @@ function selectEngine(card) {
     engine.voices.includes("mykyta")
   )
     card.field("voice").value = "mykyta";
+  const nodes =
+    state.nodes?.filter((node) => node.engines.includes(engine.id)) || [];
   card.field("backend").textContent =
-    (remote(engine.id) ? "Orange Pi" : "Jetson Nano") +
+    (nodes.length === 1 ? nodes[0].name : nodes.length + " compatible nodes") +
     " · " +
     engine.backend +
     " · " +
@@ -122,10 +123,11 @@ function setStatus(card, label, message, warn = false) {
   card.field("message").textContent = message;
 }
 function controls() {
-  $("compare").disabled = !state || cards.some((card) => card.busy);
+  $("compare").disabled =
+    !state?.engines.length || cards.some((card) => card.busy);
   $("format").disabled = cards.some((card) => card.busy);
   for (const card of cards) {
-    card.field("render").disabled = !state || card.busy;
+    card.field("render").disabled = !state?.engines.length || card.busy;
     card.field("cancel").disabled = !card.busy || !card.job;
     for (const field of ["engine", "voice", "style", "speed"])
       card.field(field).disabled = card.busy;
@@ -141,13 +143,7 @@ function progress(card, job) {
   card.field("progress").value =
     job.state === "completed" ? 100 : Math.min(99, 100 * fraction);
   if (job.state === "queued")
-    setStatus(
-      card,
-      "Queued",
-      "Waiting for " +
-        (remote(job.prefs.engine) ? "Orange Pi" : "Jetson Nano") +
-        " execution.",
-    );
+    setStatus(card, "Queued", "Waiting for a compatible synthesis worker.");
   else if (job.state === "running")
     setStatus(
       card,
@@ -155,7 +151,12 @@ function progress(card, job) {
       Math.round(100 * fraction) +
         "% · " +
         (job.rendered_seconds || 0).toFixed(1) +
-        " s generated",
+        " s generated" +
+        (job.node_id
+          ? " · " +
+            (state.nodes?.find((n) => n.id === job.node_id)?.name ||
+              job.node_id)
+          : ""),
     );
 }
 async function refresh() {
@@ -163,10 +164,15 @@ async function refresh() {
   checking = true;
   try {
     const initial = !state;
+    const previousEngines = state?.engines.map((engine) => engine.id).join(",");
     state = await api("/api/state");
     if (initial) {
       cards.forEach((card) => configure(card, true));
       $("text").maxLength = state.limits.max_chars * 2;
+    } else if (
+      previousEngines !== state.engines.map((engine) => engine.id).join(",")
+    ) {
+      cards.filter((card) => !card.busy).forEach((card) => configure(card));
     }
 
     cards.forEach((card) => {

@@ -325,6 +325,8 @@ Studio's chapter and clip selections pair an accent border with a quiet indigo b
 
 ### Dialogs and feedback
 
+The node enrollment panel uses the shared inline form and role options with a highlighted selected surface. Device cards use the common node metrics, status chips and expandable capability details. The toolbar retains a single primary enrollment action, and the same cards serve the coordinator, synthesis, storage and encoding roles.
+
 Focused dialogs use the shared surface, 14px radius, 22px padding and ambient elevation, with the title and close action above the body and footer actions below. The notice pattern provides compact inline feedback near the operation. Empty states preserve the panel's position while showing useful context and an action when one is available.
 
 ## Do's and Don'ts

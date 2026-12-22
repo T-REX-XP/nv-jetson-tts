@@ -2,74 +2,138 @@
   <div>
     <h1>Compute nodes</h1>
     <p>
-      Monitor physical devices and control each synthesis lane independently.
+      Enroll devices, monitor resources and manage the distributed production
+      queue.
     </p>
   </div>
-  <button id="refresh" class="outline" type="button">
-    <svg class="icon"><use href="/icons.svg#refresh" /></svg>Refresh
-  </button>
+  <div class="page-actions">
+    <button id="refresh" class="outline" type="button">
+      <svg class="icon"><use href="/icons.svg#refresh" /></svg>Refresh
+    </button>
+    <button
+      id="enroll-open"
+      class="primary"
+      type="button"
+      aria-expanded="false"
+      aria-controls="enroll-panel"
+    >
+      <svg class="icon"><use href="/icons.svg#plus" /></svg>Add node
+    </button>
+  </div>
 </header>
 <p id="notice" class="notice" role="status" hidden></p>
-<section class="node-grid" id="nodes" aria-label="Synthesis nodes">
-  <article class="panel node-card">
-    <div class="node-card-head">
-      <div class="node-icon">
-        <svg class="icon"><use href="/icons.svg#cpu" /></svg>
-      </div>
-      <div>
-        <h2>Jetson Nano</h2>
-        <p>Coordinator · Maxwell CUDA</p>
-      </div>
-      <span class="node-status" id="jetson-status">Connecting</span>
+<section class="metric-strip" aria-label="Cluster roles">
+  <div>
+    <span class="metric-label">Online devices</span
+    ><strong class="metric-value" id="cluster-online">—</strong
+    ><span class="metric-note">Coordinator and workers</span>
+  </div>
+  <div>
+    <span class="metric-label">Synthesis slots</span
+    ><strong class="metric-value" id="cluster-slots">—</strong
+    ><span class="metric-note">Available parallel TTS lanes</span>
+  </div>
+  <div>
+    <span class="metric-label">Transcoders</span
+    ><strong class="metric-value" id="cluster-transcoders">—</strong
+    ><span class="metric-note">Audio encoding workers</span>
+  </div>
+  <div>
+    <span class="metric-label">Storage nodes</span
+    ><strong class="metric-value" id="cluster-storage">—</strong
+    ><span class="metric-note" id="cluster-storage-mode"
+      >Local artifact directory</span
+    >
+  </div>
+</section>
+<section class="panel enrollment-panel" id="enroll-panel" hidden>
+  <div class="panel-heading">
+    <div>
+      <h2>Enroll a Linux node</h2>
+      <p>Create a one-time invitation for the device's roles.</p>
     </div>
-    <div class="node-metrics">
-      <div>
-        <span>GPU utilization</span><strong id="jetson-load">—</strong
-        ><progress id="jetson-bar" max="100" value="0"></progress>
-      </div>
-      <div><span>CPU temperature</span><strong id="jetson-temp">—</strong></div>
-      <div>
-        <span>System memory</span><strong id="jetson-ram">—</strong
-        ><progress id="jetson-ram-bar" max="100" value="0"></progress>
-      </div>
-      <div><span>Active jobs</span><strong id="jetson-active">—</strong></div>
-    </div>
-    <div class="node-card-foot">
-      <span id="jetson-queue">Waiting for telemetry</span
-      ><button id="jetson-pause" class="outline" disabled type="button">
-        Pause node
+    <button
+      id="enroll-close"
+      class="icon-button"
+      aria-label="Close enrollment"
+      type="button"
+    >
+      <svg class="icon"><use href="/icons.svg#x" /></svg>
+    </button>
+  </div>
+  <form id="enroll-form" class="panel-body">
+    <label class="field"
+      >Node name<input
+        id="enroll-name"
+        placeholder="RK3588 worker"
+        value="RK3588 worker"
+        maxlength="80"
+        required
+    /></label>
+    <fieldset class="node-role-grid">
+      <legend>Capabilities</legend>
+      <label class="role-option"
+        ><input type="checkbox" name="role" value="tts" checked /><span
+          ><strong>Speech synthesis</strong
+          ><small>RK3588 NPU and CPU engines</small></span
+        ></label
+      >
+      <label class="role-option"
+        ><input type="checkbox" name="role" value="transcode" checked /><span
+          ><strong>Audio transcoding</strong
+          ><small>MP3, Opus and M4B encoding</small></span
+        ></label
+      >
+      <label class="role-option"
+        ><input type="checkbox" name="role" value="storage" /><span
+          ><strong>Shared storage</strong
+          ><small>Artifact volume and disk telemetry</small></span
+        ></label
+      >
+    </fieldset>
+    <div class="form-footer">
+      <span id="enroll-error" role="status" class="error-text"></span
+      ><button class="primary" id="enroll-create" type="submit">
+        Generate invitation
       </button>
     </div>
-  </article>
-  <article class="panel node-card" id="cm5-card">
-    <div class="node-card-head">
-      <div class="node-icon">
-        <svg class="icon"><use href="/icons.svg#cpu" /></svg>
-      </div>
-      <div>
-        <h2>Orange Pi CM5</h2>
-        <p>Worker · RK3588 NPU</p>
-      </div>
-      <span class="node-status" id="cm5-status">Connecting</span>
+  </form>
+  <div class="panel-body enrollment-output" id="enroll-output" hidden>
+    <div class="enrollment-output-head">
+      <strong id="enroll-status">Waiting for node</strong
+      ><span id="enroll-expiry" class="job-metadata"></span>
     </div>
-    <div class="node-metrics">
-      <div>
-        <span>NPU utilization</span><strong id="cm5-load">—</strong
-        ><progress id="cm5-bar" max="100" value="0"></progress>
-      </div>
-      <div><span>NPU temperature</span><strong id="cm5-temp">—</strong></div>
-      <div>
-        <span>System memory</span><strong id="cm5-ram">—</strong
-        ><progress id="cm5-ram-bar" max="100" value="0"></progress>
-      </div>
-      <div><span>Active jobs</span><strong id="cm5-active">—</strong></div>
-    </div>
-    <div class="node-card-foot">
-      <span id="cm5-queue">Waiting for telemetry</span
-      ><button id="cm5-pause" class="outline" disabled type="button">
-        Pause node
-      </button>
-    </div>
-  </article>
+    <p>
+      In the repository on the new node, save these settings as
+      <code>node.env</code>. Discovery works on the same LAN.
+    </p>
+    <label class="field"
+      >Node configuration<textarea
+        id="enroll-env"
+        rows="8"
+        readonly
+        spellcheck="false"
+      ></textarea>
+    </label>
+    <button class="outline" id="enroll-copy" type="button">
+      Copy configuration
+    </button>
+    <label class="field"
+      >Start with Docker Compose<textarea
+        id="enroll-command"
+        rows="3"
+        readonly
+        spellcheck="false"
+      ></textarea>
+    </label>
+    <p class="job-metadata">
+      The agent appears here after authenticating. Models may continue preparing
+      in the background. The invitation expires after 15 minutes or its first
+      use.
+    </p>
+  </div>
+</section>
+<section class="node-grid" id="nodes" aria-label="Cluster nodes">
+  <p class="panel-body">Connecting to cluster…</p>
 </section>
 <p class="job-summary" id="nodes-updated">Waiting for hardware telemetry.</p>
