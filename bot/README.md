@@ -49,6 +49,14 @@ The CM5 worker is installed at /opt/jetson-tts-worker and listens on the private
 
 The two NPU engines are **Piper Lada · RK3588 NPU** and **Piper Medium · RK3588 NPU**. Select them in Telegram, the synthesis console, or the Studio's voice inspector. The Studio dispatches one compatible clip to each available device, preserving the original chapter and clip order at assembly. The dashboard shows worker state and CM5 temperature/load.
 
+## Speech sandbox and node controls
+
+Open [Speech sandbox](http://192.168.1.153:8098/sandbox) to audition any configured engine, voice, emotion and speed. Live PCM playback uses Web Audio, and both test cards can run concurrently for a side-by-side comparison. The sandbox shows time to first PCM, generated audio duration, total elapsed time, relative speed, progress, and the downloadable result. For CPU engines select a finished WAV, MP3, Opus or M4B.
+
+Pause or resume the Jetson and CM5 queues independently. Pausing one device leaves its pending work in the durable queue, lets its active job finish, and allows the other device to accept jobs. The global pause remains available in the synthesis console. The sandbox shows hardware readiness, utilization, temperature, memory and queued work.
+
+The sound-design audition includes both dry narration and a mixed three-speaker Ukrainian scene. The gain sliders and cue offset call the real Audiobooker mixer on the CM5, returning an adjustable WAV preview. The installed reference checkout and the demonstration scene from benchmark_audiobooker.py supply the six speech fragments and three test cue assets.
+
 On the coordinator configure the following in the existing protected service environment:
 
 ```dotenv

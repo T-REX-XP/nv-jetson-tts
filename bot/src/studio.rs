@@ -1,5 +1,5 @@
 use crate::{
-    model::{now, remote_engine, Prefs, SPEEDS},
+    model::{node_pause_key, now, remote_engine, Prefs, SPEEDS},
     web::{ApiError, ApiResult},
     App,
 };
@@ -511,11 +511,16 @@ async fn project(State(app): State<Arc<App>>, Path(id): Path<String>) -> ApiResu
                 crate::progress::processing_remaining(job, &snapshot.engine_rates, now());
         }
     }
-    value["paused"] = json!(snapshot.paused);
+    let node_waiting = queued
+        .iter()
+        .enumerate()
+        .any(|(lane, count)| *count > 0 && snapshot.node_paused[lane]);
+    value["paused"] = json!(snapshot.paused || node_waiting);
     let cm5_waiting = queued[1] > 0 && !app.cm5_online.load(std::sync::atomic::Ordering::Relaxed);
     value["cm5_waiting"] = json!(cm5_waiting);
     value["eta_seconds"] = json!((queued.iter().sum::<i32>() > 0
         && !snapshot.paused
+        && !node_waiting
         && !cm5_waiting)
         .then_some(remaining[0].max(remaining[1])));
     value["segments"] = json!(clips);
@@ -682,7 +687,7 @@ fn dispatch(app: &App, remote: bool) -> Result<bool> {
     }
     let mut conn = app.db.lock()?;
     let tx = conn.transaction()?;
-    let busy: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM jobs WHERE state IN ('queued','running') AND (engine LIKE 'piper-rknn-%')=?1) OR EXISTS(SELECT 1 FROM studio_segments WHERE state='rendering' AND (engine LIKE 'piper-rknn-%')=?1) OR EXISTS(SELECT 1 FROM settings WHERE key='paused' AND value='1')",[remote], |r|r.get(0))?;
+    let busy: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM jobs WHERE state IN ('queued','running') AND (engine LIKE 'piper-rknn-%')=?1) OR EXISTS(SELECT 1 FROM studio_segments WHERE state='rendering' AND (engine LIKE 'piper-rknn-%')=?1) OR EXISTS(SELECT 1 FROM settings WHERE key IN ('paused',?2) AND value='1')",params![remote,node_pause_key(remote)], |r|r.get(0))?;
     if busy {
         return Ok(false);
     }

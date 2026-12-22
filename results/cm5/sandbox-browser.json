@@ -1,0 +1,11 @@
+{
+  "desktopOverflow": false,
+  "mobileOverflow": false,
+  "errors": [],
+  "cm5PauseResume": true,
+  "localSynthesisWhileCm5Paused": true,
+  "compareCompleted": true,
+  "firstA": "0.38 s",
+  "firstB": "0.20 s",
+  "adjustedMixBytes": 1547588
+}

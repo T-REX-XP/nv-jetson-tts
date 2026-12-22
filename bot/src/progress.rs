@@ -136,7 +136,7 @@ pub fn estimates(snapshot: &ProgressSnapshot, now: i64) -> HashMap<String, Estim
             let lane = usize::from(remote_engine(&job.prefs.engine));
             position[lane] += 1;
             let processing = processing_remaining(job, &snapshot.engine_rates, now);
-            let paused = snapshot.paused && job.state == "queued";
+            let paused = (snapshot.paused || snapshot.node_paused[lane]) && job.state == "queued";
             let remaining = if paused || job.cancel_requested {
                 None
             } else {

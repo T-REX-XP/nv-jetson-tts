@@ -1,4 +1,4 @@
-use crate::model::{now, Config, Prefs};
+use crate::model::{node_pause_key, now, Config, Prefs};
 use anyhow::{bail, Context, Result};
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::Serialize;
@@ -135,6 +135,7 @@ pub struct Db(Mutex<Connection>);
 pub struct ProgressSnapshot {
     pub jobs: Vec<Job>,
     pub paused: bool,
+    pub node_paused: [bool; 2],
     pub engine_rates: HashMap<String, f64>,
 }
 
@@ -334,12 +335,12 @@ impl Db {
     pub fn claim(&self, remote: bool) -> Result<Option<Job>> {
         let mut conn = self.lock()?;
         let tx = conn.transaction()?;
-        let paused: Option<String> = tx
-            .query_row("SELECT value FROM settings WHERE key='paused'", [], |r| {
-                r.get(0)
-            })
-            .optional()?;
-        if paused.as_deref() == Some("1") {
+        let paused: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM settings WHERE key IN ('paused',?1) AND value='1')",
+            [node_pause_key(remote)],
+            |r| r.get(0),
+        )?;
+        if paused {
             return Ok(None);
         }
         let next: Option<String> = tx
@@ -417,6 +418,18 @@ impl Db {
             .optional()?
             .as_deref()
             == Some("1");
+        let node_paused = [
+            conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM settings WHERE key=?1 AND value='1')",
+                [node_pause_key(false)],
+                |r| r.get(0),
+            )?,
+            conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM settings WHERE key=?1 AND value='1')",
+                [node_pause_key(true)],
+                |r| r.get(0),
+            )?,
+        ];
         let mut rates = conn.prepare("SELECT engine, SUM(synthesis_seconds)/SUM(chars/speed) FROM (SELECT engine, synthesis_seconds, chars, speed FROM jobs WHERE state='completed' AND synthesis_seconds>0 AND chars>=250 AND speed>0 ORDER BY seq DESC LIMIT 200) GROUP BY engine")?;
         let engine_rates = rates
             .query_map([], |row| {
@@ -426,6 +439,7 @@ impl Db {
         Ok(ProgressSnapshot {
             jobs,
             paused,
+            node_paused,
             engine_rates,
         })
     }

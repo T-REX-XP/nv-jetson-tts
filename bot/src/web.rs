@@ -1,5 +1,5 @@
 use crate::{
-    model::{remote_engine, stream_rate, Prefs, FORMATS, SPEEDS},
+    model::{node_pause_key, remote_engine, stream_rate, Prefs, FORMATS, SPEEDS},
     App,
 };
 use axum::{
@@ -39,6 +39,9 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/", get(index))
         .route("/style.css", get(css))
         .route("/app.js", get(js))
+        .route("/sandbox", get(sandbox))
+        .route("/sandbox.css", get(sandbox_css))
+        .route("/sandbox.js", get(sandbox_js))
         .route("/favicon.svg", get(favicon))
         .route("/fonts/{name}", get(font))
         .route("/api/state", get(state))
@@ -50,6 +53,9 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/jobs/{id}/audio", get(audio))
         .route("/api/users/{id}/block", post(block))
         .route("/api/queue", post(queue))
+        .route("/api/nodes/{node}/pause", post(node_pause))
+        .route("/api/sandbox/demo/{variant}", get(sandbox_demo))
+        .route("/api/sandbox/mix", post(sandbox_mix))
         .merge(crate::studio::routes())
         .layer(DefaultBodyLimit::max(1_000_000))
         .route_layer(middleware::from_fn_with_state(app.clone(), auth))
@@ -94,13 +100,28 @@ async fn auth(State(app): State<Arc<App>>, request: Request, next: Next) -> Resp
     let headers = response.headers_mut();
     headers.insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
     headers.insert(header::X_CONTENT_TYPE_OPTIONS, "nosniff".parse().unwrap());
-    headers.insert(header::CONTENT_SECURITY_POLICY,"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'".parse().unwrap());
+    headers.insert(header::CONTENT_SECURITY_POLICY,"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'".parse().unwrap());
     headers.insert(header::REFERRER_POLICY, "no-referrer".parse().unwrap());
     response
 }
 
 async fn index() -> Html<&'static str> {
     Html(include_str!("../web/index.html"))
+}
+async fn sandbox() -> Html<&'static str> {
+    Html(include_str!("../web/sandbox.html"))
+}
+async fn sandbox_css() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
+        include_str!("../web/sandbox.css"),
+    )
+}
+async fn sandbox_js() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        include_str!("../web/sandbox.js"),
+    )
 }
 async fn favicon() -> impl IntoResponse {
     (
@@ -181,6 +202,8 @@ async fn state(State(app): State<Arc<App>>) -> ApiResult<Json<Value>> {
         "telegram_online":app.telegram_online.load(Ordering::Relaxed),"started":app.started,"hardware":hardware(),
         "cm5_configured":app.cfg.cm5_url.is_some(),"cm5_online":app.cm5_online.load(Ordering::Relaxed),
         "cm5":app.cm5_status.lock().map(|value|value.clone()).unwrap_or_default(),
+        "node_paused":{"jetson":app.db.setting(node_pause_key(false))?.as_deref()==Some("1"),
+            "cm5":app.db.setting(node_pause_key(true))?.as_deref()==Some("1")},
         "limits":{"max_chars":app.cfg.max_chars,"daily_chars":app.cfg.daily_chars,"queue_limit":app.cfg.queue_limit,"per_user_limit":app.cfg.per_user_limit,"retention_hours":app.cfg.retention_hours}}),
     ))
 }
@@ -218,6 +241,18 @@ async fn speech_stream(
         return Err(ApiError(
             StatusCode::SERVICE_UNAVAILABLE,
             "Orange Pi worker is offline".into(),
+        ));
+    }
+    if app.db.setting("paused")?.as_deref() == Some("1")
+        || app
+            .db
+            .setting(node_pause_key(remote_engine(&request.prefs.engine)))?
+            .as_deref()
+            == Some("1")
+    {
+        return Err(ApiError(
+            StatusCode::CONFLICT,
+            "Resume the synthesis queue before starting a live stream".into(),
         ));
     }
     request.prefs.format = "wav".into();
@@ -331,6 +366,88 @@ async fn queue(State(app): State<Arc<App>>, Json(request): Json<Queue>) -> ApiRe
         .set_setting("paused", if request.paused { "1" } else { "0" })?;
     app.wake.notify_waiters();
     Ok(Json(json!({"ok":true})))
+}
+async fn node_pause(
+    State(app): State<Arc<App>>,
+    Path(node): Path<String>,
+    Json(request): Json<Queue>,
+) -> ApiResult<Json<Value>> {
+    let remote = match node.as_str() {
+        "jetson" => false,
+        "cm5" if app.cfg.cm5_url.is_some() => true,
+        _ => {
+            return Err(ApiError(
+                StatusCode::NOT_FOUND,
+                "Unknown synthesis node".into(),
+            ))
+        }
+    };
+    app.db.set_setting(
+        node_pause_key(remote),
+        if request.paused { "1" } else { "0" },
+    )?;
+    app.wake.notify_waiters();
+    Ok(Json(json!({"ok":true,"node":node,"paused":request.paused})))
+}
+async fn sandbox_demo(
+    State(app): State<Arc<App>>,
+    Path(variant): Path<String>,
+) -> ApiResult<Response> {
+    let filename = match variant.as_str() {
+        "dry" => "dry.wav",
+        "mixed" => "mixed.wav",
+        _ => return Err(ApiError(StatusCode::NOT_FOUND, "Unknown demo".into())),
+    };
+    let path = app
+        .cfg
+        .research
+        .join("results/cm5/audiobooker-cm5")
+        .join(filename);
+    let file = tokio::fs::File::open(path)
+        .await
+        .map_err(|_| ApiError(StatusCode::NOT_FOUND, "Demo is not installed".into()))?;
+    let len = file
+        .metadata()
+        .await
+        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+        .len();
+    Ok(Response::builder()
+        .header(header::CONTENT_TYPE, "audio/wav")
+        .header(header::CONTENT_LENGTH, len.to_string())
+        .body(Body::from_stream(ReaderStream::new(file)))
+        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?)
+}
+#[derive(Deserialize, serde::Serialize)]
+struct MixSettings {
+    music: f64,
+    ambience: f64,
+    effect: f64,
+    offset_ms: u32,
+}
+async fn sandbox_mix(
+    State(app): State<Arc<App>>,
+    Json(settings): Json<MixSettings>,
+) -> ApiResult<Response> {
+    if ![settings.music, settings.ambience, settings.effect]
+        .iter()
+        .all(|gain| (0.0..=1.0).contains(gain))
+        || settings.offset_ms > 5000
+    {
+        return Err(ApiError(
+            StatusCode::BAD_REQUEST,
+            "Invalid mix settings".into(),
+        ));
+    }
+    if !app.cm5_online.load(Ordering::Relaxed) {
+        return Err(ApiError(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Orange Pi mixer unavailable".into(),
+        ));
+    }
+    let audio = crate::remote::mix_demo(&app, &json!(settings))
+        .await
+        .map_err(|error| ApiError(StatusCode::BAD_GATEWAY, error.to_string()))?;
+    Ok(([(header::CONTENT_TYPE, "audio/wav")], audio).into_response())
 }
 async fn audio(State(app): State<Arc<App>>, Path(id): Path<String>) -> ApiResult<Response> {
     let item = app

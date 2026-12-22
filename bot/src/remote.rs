@@ -21,6 +21,36 @@ fn client() -> Result<Client> {
         .build()?)
 }
 
+pub async fn mix_demo(app: &App, settings: &Value) -> Result<Vec<u8>> {
+    let response = timeout(
+        Duration::from_secs(20),
+        client()?
+            .post(format!(
+                "{}/mix-demo",
+                app.cfg
+                    .cm5_url
+                    .as_deref()
+                    .context("Orange Pi worker is not configured")?
+            ))
+            .bearer_auth(app.cfg.cm5_token.as_deref().context("NPU token missing")?)
+            .json(settings)
+            .send(),
+    )
+    .await??
+    .error_for_status()?;
+    if response
+        .content_length()
+        .is_none_or(|length| length == 0 || length > 8 * 1024 * 1024)
+    {
+        bail!("Invalid mix audio size");
+    }
+    let audio = timeout(Duration::from_secs(20), response.bytes()).await??;
+    if audio.len() < 44 || &audio[..4] != b"RIFF" {
+        bail!("Invalid mix WAV");
+    }
+    Ok(audio.to_vec())
+}
+
 async fn health(app: &App, client: &Client) -> Result<Value> {
     let response = timeout(
         Duration::from_secs(3),

@@ -3,11 +3,13 @@
 import argparse
 import base64
 import hmac
+import io
 import json
 import os
 import re
 import threading
 import time
+import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -56,10 +58,13 @@ def telemetry():
 
 
 class Runtime:
-    def __init__(self, models):
+    def __init__(self, models, reference, demo):
         self.lock = threading.Lock()
         self.models = {}
         self.started = time.time()
+        self.demo = demo if (demo / "segments.json").is_file() and (reference / "audiobooker").is_dir() else None
+        if self.demo:
+            sys.path.insert(0,str(reference.resolve()))
         for name, (directory, voices) in ENGINES.items():
             path = models / directory
             engine = StreamingPiper(path / "encoder.onnx", path / "decoder-30.rknn",
@@ -73,7 +78,7 @@ class Runtime:
     def health(self):
         return {"ready": True, "busy": self.lock.locked(), "node": "orange-pi-cm5",
                 "engines": list(self.models), "uptime_seconds": int(time.time() - self.started),
-                "hardware": telemetry()}
+                "hardware": telemetry(), "mix_demo": self.demo is not None}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -103,6 +108,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.authorized():
             return
+        if self.path == "/mix-demo":
+            return self.mix_demo()
         if self.path != "/render":
             self.send_error(404)
             return
@@ -171,10 +178,50 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(json.dumps(event, separators=(",", ":")).encode() + b"\n")
         self.wfile.flush()
 
+    def mix_demo(self):
+        demo = self.server.runtime.demo
+        if demo is None:
+            self.send_error(404,"Reference scene not installed")
+            return
+        try:
+            length = int(self.headers.get("Content-Length","0"))
+            if not 0 < length <= 4096:
+                raise ValueError("Invalid request length")
+            request = json.loads(self.rfile.read(length))
+            gains = {key:float(request[key]) for key in ("music","ambience","effect")}
+            offset = int(request["offset_ms"])
+            if not all(0 <= gain <= 1 for gain in gains.values()) or not 0 <= offset <= 5000:
+                raise ValueError("Invalid mix settings")
+        except (ValueError,TypeError,KeyError):
+            self.send_error(400)
+            return
+        try:
+            import soundfile as sf
+            from audiobooker.mix_sfx import mix_chapter
+            cues={"ambients":[{"file":"test-fire.wav","start_seg":0,"end_seg":5,"volume":gains["ambience"]},
+                              {"file":"test-music.wav","start_seg":0,"end_seg":5,"volume":gains["music"]}],
+                  "oneshots":[{"file":"test-cup.wav","segment":3,"offset_ms":offset,"volume":gains["effect"]}]}
+            result=mix_chapter(demo/"segments",demo/"segments.json",demo/"sfx",cues,24000)
+            output=io.BytesIO()
+            sf.write(output,result,24000,format="WAV")
+            payload=output.getvalue()
+            self.send_response(200)
+            self.send_header("Content-Type","audio/wav")
+            self.send_header("Content-Length",str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+        except (BrokenPipeError,ConnectionResetError):
+            pass
+        except Exception as error:
+            self.log_error("Mixing example failed: %s",str(error)[:200])
+            self.send_error(500,"Reference mixer failed")
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--models", type=Path, default=Path("models"))
+    parser.add_argument("--reference", type=Path, default=Path("Audiobooker"))
+    parser.add_argument("--demo", type=Path, default=Path("results/audiobooker"))
     parser.add_argument("--bind", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8099)
     parser.add_argument("--coordinator", required=True, help="Permitted coordinator IP")
@@ -182,7 +229,7 @@ def main():
     token = os.environ.get("TTS_CM5_TOKEN", "")
     if len(token) < 32:
         raise SystemExit("Set TTS_CM5_TOKEN to a random secret of at least 32 characters")
-    runtime = Runtime(args.models)
+    runtime = Runtime(args.models,args.reference,args.demo)
     server = ThreadingHTTPServer((args.bind, args.port), Handler)
     server.runtime = runtime
     server.token = token

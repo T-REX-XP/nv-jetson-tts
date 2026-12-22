@@ -112,6 +112,13 @@ pub fn engine(id: &str) -> Option<&'static Engine> {
 pub fn remote_engine(id: &str) -> bool {
     id.starts_with("piper-rknn-")
 }
+pub fn node_pause_key(remote: bool) -> &'static str {
+    if remote {
+        "cm5_paused"
+    } else {
+        "jetson_paused"
+    }
+}
 pub fn stream_rate(id: &str) -> Option<u32> {
     match id {
         "liltts-gpu" => Some(24000),
