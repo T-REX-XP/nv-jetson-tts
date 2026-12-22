@@ -1,0 +1,42 @@
+[
+  {
+    "id": "0c5793f5c95e40d2ad40ebb0e0c4a245",
+    "ordinal": 3,
+    "previous_speaker": "Товариші",
+    "speaker": "Лис Микита",
+    "previous_emotion": "angry",
+    "style": "excited"
+  },
+  {
+    "id": "cbf0409440b446f5983091eeb1cf78bd",
+    "ordinal": 5,
+    "previous_speaker": "Товариші",
+    "speaker": "Лис Микита",
+    "previous_emotion": "angry",
+    "style": "excited"
+  },
+  {
+    "id": "7eee2f76bc194df2b5b0a897e92d8962",
+    "ordinal": 29,
+    "previous_speaker": " подумав",
+    "speaker": "Лис Микита",
+    "previous_emotion": "thoughtful",
+    "style": "thoughtful"
+  },
+  {
+    "id": "edfe595016ec4407b2c032dddf22dab2",
+    "ordinal": 50,
+    "previous_speaker": "Лис Микита",
+    "speaker": "Лис Микита",
+    "previous_emotion": "angry",
+    "style": "happy"
+  },
+  {
+    "id": "84d6b47232c84254b2d1ebf6ecd9d440",
+    "ordinal": 58,
+    "previous_speaker": "Лис Микита",
+    "speaker": "Лис Микита",
+    "previous_emotion": "angry",
+    "style": "thoughtful"
+  }
+]

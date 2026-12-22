@@ -1,0 +1,12 @@
+{
+  "title": "Фарбований Лис",
+  "author": "Іван Франко",
+  "source": "https://uk.wikisource.org/wiki/%D0%A2%D0%B2%D0%BE%D1%80%D0%B8%20%28%D0%A4%D1%80%D0%B0%D0%BD%D0%BA%D0%BE%2C%201956%E2%80%931962%29/7/%D0%A4%D0%B0%D1%80%D0%B1%D0%BE%D0%B2%D0%B0%D0%BD%D0%B8%D0%B9%20%D0%9B%D0%B8%D1%81",
+  "publication_year": 1898,
+  "edition": "Твори в 20 томах, том VII, 1956",
+  "scope": "Complete original Ukrainian tale, excluding editorial header, footnote markers and publication-date footer; original paragraph order.",
+  "paragraphs": 47,
+  "characters": 12758,
+  "sha256": "a8de5fd318d4a556cdaf5ecd28d646bb9e19e74737bf85dae7fd7c452d44edee",
+  "sha256_normalization": "UTF-8 text with LF line endings and trailing whitespace removed"
+}

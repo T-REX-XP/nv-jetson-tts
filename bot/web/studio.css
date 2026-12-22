@@ -74,3 +74,23 @@
 .dialog-footer .primary{margin:0;width:auto}.optional{color:var(--muted);font-weight:400}
 @media(max-width:1250px){.studio-layout{grid-template-columns:minmax(130px,.7fr) minmax(0,1.5fr)}.inspector{grid-column:2}.clip-list{max-height:52vh}.book-overview{grid-template-columns:1fr}.book-actions{justify-content:flex-start}}
 @media(max-width:800px){.studio .library-heading{margin:10px 0 2px}.studio .library{max-height:130px;grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}.studio .topbar{align-items:flex-start;gap:14px}.studio .header-actions{flex-wrap:wrap}.studio-layout{grid-template-columns:1fr}.inspector{grid-column:auto}.chapter-list{max-height:200px}.clip-list{max-height:450px}.book-overview{padding:15px}.book-metrics strong{font-size:16px}.book-metrics>div{padding-left:8px}.book-details h2{font-size:20px}}
+.production-panel { margin: 16px 0; padding: 18px; }
+.production-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(220px, 1fr); gap: 24px; }
+.production-grid h3, .cue-form h3 { font-size: 15px; margin: 12px 0; }
+.cast-list { display: grid; gap: 8px; max-height: 290px; overflow: auto; }
+.cast-row { display: grid; grid-template-columns: minmax(90px, 1fr) minmax(95px, 1fr) minmax(70px, .7fr) 62px auto; align-items: center; gap: 6px; }
+.cast-row strong { display: block; font-size: 13px; overflow-wrap: anywhere; }
+.cast-row small { color: var(--muted, #777); font-size: 11px; }
+.cast-row select { min-width: 0; width: 100%; font-size: 12px; }
+.cast-row button { padding: 7px 8px; }
+#sound-form { display: grid; gap: 5px; align-content: start; }
+#sound-form label { display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
+#sound-form .sound-toggle { justify-content: flex-start; gap: 8px; }
+#sound-form input[type=range] { width: 100%; accent-color: #16835d; padding: 0; }
+#sound-form input[type=checkbox] { width: auto; }
+.cue-form { margin-top: 16px; border-top: 1px solid #e0e5e9; padding-top: 12px; display: grid; gap: 7px; }
+.cue-form p { font-size: 12px; margin: 0; }
+.cue-form button { margin-top: 6px; }
+#book-preview audio { width: min(100%, 520px); }
+@media (max-width: 1000px) { .production-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 540px) { .cast-row { grid-template-columns: repeat(2, minmax(0,1fr)); }.cast-row > div { grid-column: 1 / -1; } }

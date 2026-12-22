@@ -1,0 +1,26 @@
+{
+  "desktop": {
+    "status": "Audiobook ready",
+    "title": "Фарбований Лис",
+    "cast": 9,
+    "clips": "68 / 68",
+    "overflow": false,
+    "errors": [],
+    "playback": true,
+    "seek": true,
+    "download": true,
+    "mixedDuration": 1105.656
+  },
+  "mobile": {
+    "status": "Audiobook ready",
+    "title": "Фарбований Лис",
+    "cast": 9,
+    "clips": "68 / 68",
+    "overflow": false,
+    "errors": [],
+    "playback": true,
+    "seek": true,
+    "download": true,
+    "mixedDuration": 1105.656
+  }
+}

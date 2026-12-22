@@ -1,6 +1,6 @@
 # Audiobook Studio — implementation plan
 
-Status — initial Studio and two-device CUDA/RK3588 NPU rendering deployed. See the [Nano results](../results/studio-nano/README.md) and [CM5 results](../results/cm5/README.md). Book import, persistent chapter/clip editor, heuristic voice and emotion suggestions, concurrent compatible clip rendering, clip previews, chaptered M4B export and live PCM streaming on both nodes are implemented. Audiobooker and AI Storyteller have been tested end-to-end through our hardware backends, including ambience and sound-effect mixing. Context-aware automatic casting, integrated soundtrack controls and quality-assurance workflows remain the next studio milestones.
+Status — Studio and two-device CUDA/RK3588 NPU rendering deployed. See the [Nano results](../results/studio-nano/README.md) and [CM5 results](../results/cm5/README.md). Book import, persistent chapter/clip editor, RKLLM-assisted Ukrainian dialogue direction, editable character voices, integrated Audiobooker soundtrack controls, concurrent clip rendering, seekable previews, chaptered M4B export and live PCM streaming on both nodes are implemented. The complete [Фарбований Лис production](../results/full-book/README.md) exercises the deployed full-book workflow with 68 clips. Advanced casting review, voice references, audio quality assessment and multitrack timelines are subsequent milestones.
 
 ## 1. Product and current baseline
 

@@ -36,6 +36,8 @@ const active = clip => ['queued', 'rendering'].includes(clip.state);
 const selected = () => book?.segments.find(clip => clip.id === clipId);
 const chapterClips = () => book?.segments.filter(clip => clip.chapter_id === chapterId) || [];
 const exportActive = () => ['queued', 'exporting'].includes(book?.export_state);
+const analyzing = () => book?.production?.analysis_state === 'analyzing';
+let productionSignature = '', soundDirty = false;
 const options = (select, values, desired) => {
   select.replaceChildren(...values.map(value => {
     const option = element('option', typeof value === 'string' ? value : value.label);
@@ -62,6 +64,7 @@ async function selectProject(id) {
   if (busy) return;
   if (dirty && !window.confirm('Discard unsaved clip edits?')) return;
   projectId = id; chapterId = null; clipId = null; dirty = false;
+  productionSignature = ''; soundDirty = false;
   try { await refresh(true); drawLibrary(); } catch (error) { notice(error.message); }
 }
 async function refresh(force = false) {
@@ -88,23 +91,29 @@ function drawBook() {
     (clip.state === 'completed' ? 1 : clip.state === 'rendering' ? (clip.progress || 0) / 100 : 0), 0);
   const percent = totalChars ? Math.floor(processedChars / totalChars * 100) : 0;
   $('book-clips').textContent = completed + ' / ' + clips.length;
-  $('book-duration').textContent = duration(sum(clips.filter(c => c.state === 'completed'), 'duration'));
+  $('book-duration').textContent = duration(book.export_state === 'ready' && Number.isFinite(book.export_duration) ? book.export_duration : sum(clips.filter(c => c.state === 'completed'), 'duration'));
   $('book-time').textContent = duration(sum(clips.filter(c => c.state === 'completed'), 'seconds'));
   $('book-progress').value = percent; $('book-percent').textContent = percent + '%';
   const queued = clips.filter(active).length;
   const failed = clips.filter(c => c.state === 'failed').length;
-  $('book-status').textContent = exportActive() ? 'Assembling audiobook…' :
+  $('book-status').textContent = analyzing() ? 'Analyzing dialogue and emotions on Orange Pi…' : exportActive() ? 'Assembling audiobook…' :
     book.export_state === 'ready' ? 'Audiobook ready' :
     book.export_state === 'failed' ? 'Export failed · ' + (book.export_error || '') :
     queued ? queued + ' clips in queue · ' + (book.paused ? 'Paused' : book.cm5_waiting ? 'Waiting for Orange Pi' : '≈ ' + duration(book.eta_seconds) + ' remaining') :
     failed ? failed + ' clips failed · retry to continue' : completed === clips.length ? 'Ready to export' : 'Draft';
-  $('render-all').disabled = busy || exportActive() || !clips.some(c => ['draft','failed','cancelled'].includes(c.state));
-  $('suggest').disabled = busy || exportActive() || !clips.some(c => c.state === 'draft');
-  $('render-chapter').disabled = busy || exportActive() || !chapterClips().some(c => ['draft','failed','cancelled'].includes(c.state));
+  $('render-all').disabled = busy || analyzing() || exportActive() || !clips.some(c => ['draft','failed','cancelled'].includes(c.state));
+  $('suggest').disabled = busy || analyzing() || book.production?.analysis_state === 'ready' || exportActive() || !clips.every(c => c.state === 'draft');
+  $('render-chapter').disabled = busy || analyzing() || exportActive() || !chapterClips().some(c => ['draft','failed','cancelled'].includes(c.state));
   $('cancel').disabled = busy || (!queued && !exportActive());
-  $('export').disabled = busy || completed !== clips.length || !['draft','failed'].includes(book.export_state);
+  $('export').disabled = busy || analyzing() || completed !== clips.length || !['draft','failed'].includes(book.export_state);
   $('download').hidden = book.export_state !== 'ready';
   $('download').href = '/api/studio/projects/' + book.id + '/audio';
+  $('book-preview').hidden = book.export_state !== 'ready';
+  const audio = $('book-audio');
+  if (book.export_state === 'ready') {
+    if (audio.getAttribute('src') !== $('download').getAttribute('href')) audio.setAttribute('src', $('download').getAttribute('href'));
+  } else if (audio.hasAttribute('src')) { audio.pause(); audio.removeAttribute('src'); audio.load(); }
+  drawProduction();
   $('chapter-count').textContent = book.chapters.length;
   $('chapters').replaceChildren(...book.chapters.map(chapter => {
     const items = clips.filter(c => c.chapter_id === chapter.id);
@@ -129,7 +138,7 @@ function drawBook() {
       element('span', status, 'clip-state ' + clip.state));
     const excerpt = element('p', clip.text.length > 420 ? clip.text.slice(0, 420) + '…' : clip.text);
     const bottom = element('div', undefined, 'clip-bottom');
-    bottom.append(element('span', clip.prefs.voice + ' · ' + clip.prefs.style), element('span', clip.duration ? duration(clip.duration) : clip.text.length + ' chars'));
+    bottom.append(element('span', clip.prefs.voice + ' · ' + (clip.emotion || clip.prefs.style) + (clip.effect && clip.effect !== 'none' ? ' · ♪ ' + clip.effect : '')), element('span', clip.duration ? duration(clip.duration) : clip.text.length + ' chars'));
     button.append(top, excerpt, bottom);
     button.onclick = () => {
       if (clipId === clip.id) return;
@@ -138,6 +147,44 @@ function drawBook() {
     };
     return button;
   }));
+}
+function drawProduction() {
+  const p = book.production;
+  if (!p) return;
+  const locked = busy || analyzing() || exportActive() || book.segments.some(active);
+  $('direction-summary').textContent = analyzing() ? 'Analyzing dialogue and scenes…' :
+    p.error ? p.error : p.analyzer ? p.analyzer + ' · ' + p.model_groups + '/' + p.dialogue_groups + ' dialogue groups attributed by model · ' +
+      book.segments.filter(c => c.effect !== 'none').length + ' effects' : 'Direct a draft to detect characters, emotions and scenes.';
+  const signature = JSON.stringify([book.id, p.cast, locked]);
+  if (signature !== productionSignature) {
+    productionSignature = signature;
+    $('cast-list').replaceChildren(...p.cast.map(role => {
+      const row = element('div', undefined, 'cast-row');
+      const label = element('div'); label.append(element('strong', role.name), element('small', role.clips + ' clips' + (role.mixed ? ' · mixed voices' : '')));
+      const eng = element('select'), voice = element('select'), speed = element('select');
+      eng.setAttribute('aria-label', role.name + ' engine'); voice.setAttribute('aria-label', role.name + ' voice'); speed.setAttribute('aria-label', role.name + ' speed');
+      options(eng, engines.map(e => ({id:e.id,label:e.name+' · '+e.backend})), role.engine);
+      const update = desired => options(voice, engines.find(e=>e.id===eng.value)?.voices || [], desired);
+      update(role.voice); eng.onchange = () => update();
+      options(speed, speeds.map(s=>({id:s,label:s.toFixed(1)+'×'})), role.speed);
+      const apply = element('button','Apply','outline'); apply.type='button';
+      apply.onclick = () => action(async () => {
+        await api('/projects/'+book.id+'/cast',{speaker:role.name,engine:eng.value,voice:voice.value,speed:Number(speed.value)});
+        $('clip-form').dataset.clip = '';
+      });
+      for (const control of [eng,voice,speed,apply]) control.disabled = locked;
+      row.append(label,eng,voice,speed,apply); return row;
+    }));
+  }
+  if (!soundDirty) {
+    $('sound-enabled').checked = p.sound.enabled;
+    for (const key of ['music','ambience','effect']) $(key+'-level').value = Math.round(p.sound[key]*100);
+    drawSoundLevels();
+  }
+  for (const id of ['sound-enabled','music-level','ambience-level','effect-level','save-sound']) $(id).disabled = locked;
+}
+function drawSoundLevels() {
+  for (const key of ['music','ambience','effect']) $(key+'-value').textContent = $(key+'-level').value + '%';
 }
 function voiceOptions(prefs = {}) {
   const engine = engines.find(e => e.id === $('engine').value);
@@ -149,7 +196,7 @@ function voiceOptions(prefs = {}) {
 function drawInspector(force = false) {
   const clip = selected();
   if (!clip) return;
-  const locked = active(clip) || exportActive() || busy;
+  const locked = active(clip) || analyzing() || exportActive() || busy;
   $('clip-position').textContent = 'Clip ' + (clip.ordinal + 1) + ' · ' + clip.state;
   if (force || $('clip-form').dataset.clip !== clip.id) {
     $('clip-form').dataset.clip = clip.id;
@@ -159,10 +206,13 @@ function drawInspector(force = false) {
     voiceOptions(clip.prefs);
     options($('speed'), speeds.map(speed => ({id: speed, label: speed.toFixed(1) + '×'})), clip.prefs.speed);
     dirty = false;
+    $('detected-emotion').textContent = 'Detected emotion · ' + (clip.emotion || 'neutral') + ' · ' + (clip.direction_method || 'manual');
+    $('ambient').value = clip.ambient; $('effect').value = clip.effect; $('offset').value = clip.offset_ms;
   }
   for (const id of ['speaker','clip-text','engine','voice','style','speed','save']) $(id).disabled = locked;
   $('render-clip').disabled = locked || (clip.state === 'completed' && !dirty);
   $('save').disabled = locked || !dirty;
+  for (const id of ['ambient','effect','offset','save-cue']) $(id).disabled = locked || book.segments.some(active);
   $('preview').hidden = clip.state !== 'completed';
   $('clip-feedback').textContent = clip.error || (dirty ? 'Unsaved changes' : clip.state === 'rendering' ? 'Generating speech…' : '');
   if (clip.state === 'completed') {
@@ -196,10 +246,26 @@ const queue = scope => action(async () => {
 $('render-all').onclick = () => queue({});
 $('suggest').onclick = () => action(async () => {
   if (dirty) await save();
-  const result = await api('/projects/' + projectId + '/suggest', {});
+  await api('/projects/' + projectId + '/direct', {});
   $('clip-form').dataset.clip = '';
-  notice('Suggested voices and emotions for ' + result.suggested + ' dialogue clips. Review the assignments before rendering.');
+  notice('Book direction started. Character voices and soundtrack cues will appear when analysis finishes.');
 });
+$('sound-form').oninput = () => { soundDirty = true; drawSoundLevels(); };
+$('sound-form').onsubmit = event => {
+  event.preventDefault();
+  action(async () => {
+    await api('/projects/'+projectId+'/sound',{enabled:$('sound-enabled').checked,music:Number($('music-level').value)/100,
+      ambience:Number($('ambience-level').value)/100,effect:Number($('effect-level').value)/100});
+    soundDirty = false;
+  });
+};
+$('cue-form').onsubmit = event => {
+  event.preventDefault();
+  action(async () => {
+    await api('/segments/'+clipId+'/cue',{ambient:$('ambient').value,effect:$('effect').value,offset_ms:Number($('offset').value)});
+    $('clip-form').dataset.clip = '';
+  });
+};
 $('render-chapter').onclick = () => queue({chapter_id: chapterId});
 $('render-clip').onclick = () => queue({segment_id: clipId});
 $('cancel').onclick = () => action(() => api('/projects/' + projectId + '/cancel', {}));
@@ -242,14 +308,15 @@ window.addEventListener('beforeunload', event => { if (dirty) { event.preventDef
 (async () => {
   try {
     await loadLibrary();
-    if (library.length) await selectProject(library[0].id);
+    const requested = new URLSearchParams(location.search).get('project');
+    if (library.length) await selectProject(library.find(item => item.id === requested)?.id || library[0].id);
   } catch (error) { notice(error.message); }
   setInterval(async () => {
     if (busy) return;
     try {
       await loadLibrary();
       const current = library.find(item => item.id === projectId);
-      if (!book || book.id !== projectId || book.segments.some(active) || exportActive() ||
+      if (!book || book.id !== projectId || book.segments.some(active) || exportActive() || analyzing() ||
           current?.queued || current?.completed !== ready(book.segments) || current?.export_state !== book.export_state) await refresh();
     } catch (error) { notice(error.message); }
   }, 3000);

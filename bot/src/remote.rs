@@ -12,6 +12,7 @@ use tokio::{
     io::{AsyncSeekExt, AsyncWriteExt},
     time::{timeout, Instant},
 };
+use tokio_util::io::ReaderStream;
 
 fn client() -> Result<Client> {
     Ok(Client::builder()
@@ -19,6 +20,75 @@ fn client() -> Result<Client> {
         .redirect(reqwest::redirect::Policy::none())
         .no_proxy()
         .build()?)
+}
+
+pub async fn direct_book(app: &App, input: &Value) -> Result<Value> {
+    let response = client()?
+        .post(format!(
+            "{}/direct-book",
+            app.cfg
+                .cm5_url
+                .as_deref()
+                .context("Orange Pi worker is not configured")?
+        ))
+        .bearer_auth(app.cfg.cm5_token.as_deref().context("NPU token missing")?)
+        .timeout(Duration::from_secs(960))
+        .json(input)
+        .send()
+        .await?
+        .error_for_status()?;
+    Ok(response.json().await?)
+}
+
+pub async fn mix_book(
+    app: &App,
+    archive: &std::path::Path,
+    output: &std::path::Path,
+) -> Result<f64> {
+    let file = fs::File::open(archive).await?;
+    let length = file.metadata().await?.len();
+    let mut response = client()?
+        .post(format!(
+            "{}/mix-book",
+            app.cfg
+                .cm5_url
+                .as_deref()
+                .context("Orange Pi worker is not configured")?
+        ))
+        .bearer_auth(app.cfg.cm5_token.as_deref().context("NPU token missing")?)
+        .timeout(Duration::from_secs(600))
+        .header("Content-Type", "application/zip")
+        .header("Content-Length", length)
+        .body(reqwest::Body::wrap_stream(ReaderStream::new(file)))
+        .send()
+        .await?
+        .error_for_status()?;
+    let samples = response
+        .headers()
+        .get("x-audio-samples")
+        .context("Mixer sample count missing")?
+        .to_str()?
+        .parse::<u64>()?;
+    let expected = response
+        .content_length()
+        .context("Mixer audio size missing")?;
+    if samples == 0 || expected != samples * 2 + 44 || expected > 128 * 1024 * 1024 {
+        bail!("Invalid soundtrack audio size");
+    }
+    let mut file = fs::File::create(output).await?;
+    let mut received = 0;
+    while let Some(chunk) = response.chunk().await? {
+        received += chunk.len() as u64;
+        if received > expected {
+            bail!("Soundtrack response exceeds declared size");
+        }
+        file.write_all(&chunk).await?;
+    }
+    file.flush().await?;
+    if received != expected {
+        bail!("Incomplete soundtrack audio");
+    }
+    Ok(samples as f64 / 24000.0)
 }
 
 pub async fn mix_demo(app: &App, settings: &Value) -> Result<Vec<u8>> {

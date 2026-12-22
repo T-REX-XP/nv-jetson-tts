@@ -1,0 +1,49 @@
+{
+  "forest": {
+    "source": "https://commons.wikimedia.org/wiki/File:20090610_0_ambience.ogg",
+    "author": "nille",
+    "license": "Public domain (PDSounds)"
+  },
+  "birds": {
+    "source": "https://commons.wikimedia.org/wiki/File:Birds_forest.ogg",
+    "author": "Barracuda1983",
+    "license": "Public domain"
+  },
+  "dog": {
+    "source": "https://commons.wikimedia.org/wiki/File:George_vuf_1996.ogg",
+    "author": "Broadbeer",
+    "license": "Public domain"
+  },
+  "night": {
+    "source": "Original procedural ambience or effect",
+    "license": "Project-generated"
+  },
+  "market": {
+    "source": "Original procedural ambience or effect",
+    "license": "Project-generated"
+  },
+  "quiet": {
+    "source": "Original procedural ambience or effect",
+    "license": "Project-generated"
+  },
+  "footsteps": {
+    "source": "Original procedural effect",
+    "license": "Project-generated"
+  },
+  "rustle": {
+    "source": "Original procedural effect",
+    "license": "Project-generated"
+  },
+  "splash": {
+    "source": "Original procedural effect",
+    "license": "Project-generated"
+  },
+  "clap": {
+    "source": "Original procedural effect",
+    "license": "Project-generated"
+  },
+  "music": {
+    "source": "Original procedural instrumental bed",
+    "license": "Project-generated"
+  }
+}

@@ -7,7 +7,7 @@ use anyhow::{bail, Context, Result};
 use axum::{
     body::{to_bytes, Body},
     extract::{Path, Query, Request, State},
-    http::{header, StatusCode},
+    http::{header, HeaderMap, StatusCode},
     response::{Html, Response},
     routing::{get, post},
     Json, Router,
@@ -16,13 +16,19 @@ use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{path::PathBuf, sync::Arc, time::Duration};
-use tokio::{fs, process::Command, time::timeout};
+use tokio::{
+    fs,
+    io::{AsyncReadExt, AsyncSeekExt},
+    process::Command,
+    time::timeout,
+};
 use tokio_util::io::ReaderStream;
 use uuid::Uuid;
+mod production;
 
 const MAX_BOOK: usize = 2_000_000;
 const MAX_UPLOAD: usize = 16 * 1024 * 1024;
-const SEGMENT_COLS: &str = "s.id,s.chapter_id,s.ordinal,s.text,s.speaker,s.engine,s.voice,s.style,s.speed,s.state,s.duration,s.seconds,s.error,s.job_id";
+const SEGMENT_COLS: &str = "s.id,s.chapter_id,s.ordinal,s.text,s.speaker,s.engine,s.voice,s.style,s.speed,s.state,s.duration,s.seconds,s.error,s.job_id,s.emotion,s.direction_method,s.ambient,s.effect,s.offset_ms";
 
 pub fn init(conn: &Connection) -> Result<()> {
     conn.execute_batch("CREATE TABLE IF NOT EXISTS studio_projects (
@@ -42,6 +48,17 @@ pub fn init(conn: &Connection) -> Result<()> {
     );
     CREATE INDEX IF NOT EXISTS studio_segment_queue ON studio_segments(state);
     UPDATE studio_projects SET export_state='queued' WHERE export_state='exporting';")?;
+    let has_duration = {
+        let mut query = conn.prepare("PRAGMA table_info(studio_projects)")?;
+        let names = query
+            .query_map([], |row| row.get::<_, String>(1))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        names.iter().any(|name| name == "export_duration")
+    };
+    if !has_duration {
+        conn.execute_batch("ALTER TABLE studio_projects ADD COLUMN export_duration REAL")?;
+    }
+    production::init(conn)?;
     Ok(())
 }
 
@@ -75,6 +92,10 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/api/studio/segments/{id}", post(edit))
         .route("/api/studio/projects/{id}/render", post(render))
         .route("/api/studio/projects/{id}/suggest", post(suggest))
+        .route("/api/studio/projects/{id}/direct", post(production::direct))
+        .route("/api/studio/projects/{id}/cast", post(production::cast))
+        .route("/api/studio/projects/{id}/sound", post(production::sound))
+        .route("/api/studio/segments/{id}/cue", post(production::cue))
         .route("/api/studio/projects/{id}/cancel", post(cancel))
         .route("/api/studio/projects/{id}/export", post(export))
         .route("/api/studio/projects/{id}/audio", get(book_audio))
@@ -107,6 +128,11 @@ struct Segment {
     seconds: Option<f64>,
     error: Option<String>,
     job_id: Option<String>,
+    emotion: String,
+    direction_method: String,
+    ambient: String,
+    effect: String,
+    offset_ms: i64,
 }
 
 fn segment(row: &Row) -> rusqlite::Result<Segment> {
@@ -128,6 +154,11 @@ fn segment(row: &Row) -> rusqlite::Result<Segment> {
         seconds: row.get(11)?,
         error: row.get(12)?,
         job_id: row.get(13)?,
+        emotion: row.get(14)?,
+        direction_method: row.get(15)?,
+        ambient: row.get(16)?,
+        effect: row.get(17)?,
+        offset_ms: row.get(18)?,
     })
 }
 
@@ -277,6 +308,7 @@ fn suggest_direction(text: &str) -> (String, &'static str, &'static str) {
 async fn suggest(State(app): State<Arc<App>>, Path(id): Path<String>) -> ApiResult<Json<Value>> {
     let mut conn = app.db.lock()?;
     let tx = conn.transaction().context("Suggesting voice direction")?;
+    production::ensure_unlocked(&tx, &id)?;
     let locked: bool = tx
         .query_row(
             "SELECT export_state IN ('queued','exporting') FROM studio_projects WHERE id=?1",
@@ -427,7 +459,7 @@ async fn import(
 
 async fn library(State(app): State<Arc<App>>) -> ApiResult<Json<Value>> {
     let conn = app.db.lock()?;
-    let mut query = conn.prepare("SELECT p.id,p.title,p.author,p.export_state,COUNT(s.id),SUM(s.state='completed'),COALESCE(SUM(s.duration),0),SUM(s.state IN ('queued','rendering'))
+    let mut query = conn.prepare("SELECT p.id,p.title,p.author,p.export_state,COUNT(s.id),SUM(s.state='completed'),CASE WHEN p.export_state='ready' AND p.export_duration IS NOT NULL THEN p.export_duration ELSE COALESCE(SUM(s.duration),0) END,SUM(s.state IN ('queued','rendering'))
         FROM studio_projects p JOIN studio_chapters c ON c.project_id=p.id JOIN studio_segments s ON s.chapter_id=c.id GROUP BY p.id ORDER BY p.updated DESC").context("Library query")?;
     let projects = query.query_map([], |r| Ok(json!({"id":r.get::<_,String>(0)?,"title":r.get::<_,String>(1)?,
         "author":r.get::<_,String>(2)?,"export_state":r.get::<_,String>(3)?,"total":r.get::<_,i64>(4)?,"completed":r.get::<_,i64>(5)?,"duration":r.get::<_,f64>(6)?,"queued":r.get::<_,i64>(7)?})))
@@ -441,8 +473,8 @@ async fn library(State(app): State<Arc<App>>) -> ApiResult<Json<Value>> {
 async fn project(State(app): State<Arc<App>>, Path(id): Path<String>) -> ApiResult<Json<Value>> {
     let (mut value, segments) = {
         let conn = app.db.lock()?;
-        let p = conn.query_row("SELECT title,author,export_state,export_error FROM studio_projects WHERE id=?1", [&id], |r|
-            Ok(json!({"id":id,"title":r.get::<_,String>(0)?,"author":r.get::<_,String>(1)?,"export_state":r.get::<_,String>(2)?,"export_error":r.get::<_,Option<String>>(3)?})))
+        let p = conn.query_row("SELECT title,author,export_state,export_error,export_duration FROM studio_projects WHERE id=?1", [&id], |r|
+            Ok(json!({"id":id,"title":r.get::<_,String>(0)?,"author":r.get::<_,String>(1)?,"export_state":r.get::<_,String>(2)?,"export_error":r.get::<_,Option<String>>(3)?,"export_duration":r.get::<_,Option<f64>>(4)?})))
             .optional().context("Reading project")?.ok_or_else(missing)?;
         let mut chapters = conn
             .prepare(
@@ -459,6 +491,7 @@ async fn project(State(app): State<Arc<App>>, Path(id): Path<String>) -> ApiResu
             .context("Reading clips")?;
         let mut value = p;
         value["chapters"] = json!(list);
+        value["production"] = production::details(&conn, &id)?;
         (value, segments)
     };
     let snapshot = app.db.progress_snapshot()?;
@@ -553,6 +586,7 @@ async fn edit(
     let mut conn = app.db.lock()?;
     let tx = conn.transaction().context("Editing clip")?;
     let project: String = tx.query_row("SELECT c.project_id FROM studio_segments s JOIN studio_chapters c ON c.id=s.chapter_id WHERE s.id=?1", [&id], |r| r.get(0)).optional().context("Reading clip")?.ok_or_else(missing)?;
+    production::ensure_unlocked(&tx, &project)?;
     let locked: bool = tx
         .query_row(
             "SELECT export_state IN ('queued','exporting') FROM studio_projects WHERE id=?1",
@@ -563,7 +597,7 @@ async fn edit(
     if locked {
         return Err(conflict("Wait for the book export"));
     }
-    let changed = tx.execute("UPDATE studio_segments SET text=?2,speaker=?3,engine=?4,voice=?5,style=?6,speed=?7,state='draft',duration=NULL,seconds=NULL,error=NULL,job_id=NULL
+    let changed = tx.execute("UPDATE studio_segments SET text=?2,speaker=?3,engine=?4,voice=?5,style=?6,speed=?7,direction_method='manual review',state='draft',duration=NULL,seconds=NULL,error=NULL,job_id=NULL
         WHERE id=?1 AND state NOT IN ('queued','rendering')",
         params![id,request.text.trim(),request.speaker.trim(),request.prefs.engine,request.prefs.voice,request.prefs.style,request.prefs.speed]).context("Updating clip")?;
     if changed == 0 {
@@ -590,6 +624,7 @@ async fn render(
 ) -> ApiResult<Json<Value>> {
     let mut conn = app.db.lock()?;
     let tx = conn.transaction().context("Queueing clips")?;
+    production::ensure_unlocked(&tx, &id)?;
     let state: String = tx
         .query_row(
             "SELECT export_state FROM studio_projects WHERE id=?1",
@@ -628,6 +663,7 @@ async fn cancel(State(app): State<Arc<App>>, Path(id): Path<String>) -> ApiResul
 
 async fn export(State(app): State<Arc<App>>, Path(id): Path<String>) -> ApiResult<Json<Value>> {
     let conn = app.db.lock()?;
+    production::ensure_unlocked(&conn, &id)?;
     let changed = conn.execute("UPDATE studio_projects SET export_state='queued',export_error=NULL WHERE id=?1 AND export_state IN ('draft','failed') AND
         NOT EXISTS(SELECT 1 FROM studio_segments s JOIN studio_chapters c ON c.id=s.chapter_id WHERE c.project_id=?1 AND s.state<>'completed')",[&id]).context("Queueing export")?;
     if changed == 0 {
@@ -640,27 +676,77 @@ async fn stream_file(
     path: PathBuf,
     mime: &'static str,
     filename: &'static str,
+    headers: &HeaderMap,
 ) -> ApiResult<Response> {
-    let file = fs::File::open(path).await.map_err(|_| missing())?;
+    let mut file = fs::File::open(path).await.map_err(|_| missing())?;
     let len = file.metadata().await.context("Reading audio")?.len();
-    Ok(Response::builder()
+    let response = Response::builder()
         .header(header::CONTENT_TYPE, mime)
-        .header(header::CONTENT_LENGTH, len.to_string())
         .header(header::CONTENT_DISPOSITION, filename)
+        .header(header::ACCEPT_RANGES, "bytes");
+    if let Some(value) = headers.get(header::RANGE) {
+        let range = value.to_str().ok().and_then(|value| byte_range(value, len));
+        let Some((start, end)) = range else {
+            return Ok(response
+                .status(StatusCode::RANGE_NOT_SATISFIABLE)
+                .header(header::CONTENT_RANGE, format!("bytes */{len}"))
+                .body(Body::empty())
+                .context("Invalid audio range")?);
+        };
+        file.seek(std::io::SeekFrom::Start(start))
+            .await
+            .context("Seeking audio")?;
+        let count = end - start + 1;
+        return Ok(response
+            .status(StatusCode::PARTIAL_CONTENT)
+            .header(header::CONTENT_LENGTH, count.to_string())
+            .header(header::CONTENT_RANGE, format!("bytes {start}-{end}/{len}"))
+            .body(Body::from_stream(ReaderStream::new(file.take(count))))
+            .context("Streaming audio range")?);
+    }
+    Ok(response
+        .header(header::CONTENT_LENGTH, len.to_string())
         .body(Body::from_stream(ReaderStream::new(file)))
         .context("Streaming audio")?)
 }
 
-async fn segment_audio(State(app): State<Arc<App>>, Path(id): Path<String>) -> ApiResult<Response> {
+fn byte_range(value: &str, len: u64) -> Option<(u64, u64)> {
+    if len == 0 {
+        return None;
+    }
+    let (start, end) = value.strip_prefix("bytes=")?.split_once('-')?;
+    if start.is_empty() {
+        let count = end.parse::<u64>().ok()?.min(len);
+        return (count > 0).then(|| (len - count, len - 1));
+    }
+    let start = start.parse::<u64>().ok()?;
+    let end = if end.is_empty() {
+        len - 1
+    } else {
+        end.parse::<u64>().ok()?.min(len - 1)
+    };
+    (start <= end).then_some((start, end))
+}
+
+async fn segment_audio(
+    State(app): State<Arc<App>>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> ApiResult<Response> {
     let project: String = app.db.lock()?.query_row("SELECT c.project_id FROM studio_segments s JOIN studio_chapters c ON c.id=s.chapter_id WHERE s.id=?1 AND s.state='completed'", [&id], |r| r.get(0)).optional().context("Reading clip")?.ok_or_else(missing)?;
     stream_file(
         folder(&app, &project).join(format!("{id}.wav")),
         "audio/wav",
         "inline",
+        &headers,
     )
     .await
 }
-async fn book_audio(State(app): State<Arc<App>>, Path(id): Path<String>) -> ApiResult<Response> {
+async fn book_audio(
+    State(app): State<Arc<App>>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> ApiResult<Response> {
     let exists: bool = app
         .db
         .lock()?
@@ -676,7 +762,8 @@ async fn book_audio(State(app): State<Arc<App>>, Path(id): Path<String>) -> ApiR
     stream_file(
         folder(&app, &id).join("book.m4b"),
         "audio/mp4",
-        "attachment; filename=audiobook.m4b",
+        "inline; filename=audiobook.m4b",
+        &headers,
     )
     .await
 }
@@ -778,15 +865,15 @@ fn metadata(value: &str) -> String {
         .replace(['\r', '\n'], " ")
 }
 
-async fn assemble(app: &App, id: &str) -> Result<()> {
-    let (title, author, clips) = {
+async fn assemble(app: &App, id: &str) -> Result<f64> {
+    let (title, author, clips, sound) = {
         let conn = app.db.lock()?;
         let (title, author) = conn.query_row(
             "SELECT title,author FROM studio_projects WHERE id=?1",
             [id],
             |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
         )?;
-        let mut query = conn.prepare("SELECT s.id,c.id,c.title,s.duration FROM studio_segments s JOIN studio_chapters c ON c.id=s.chapter_id
+        let mut query = conn.prepare("SELECT s.id,c.id,c.title,s.duration,s.text,s.speaker,s.ambient,s.effect,s.offset_ms FROM studio_segments s JOIN studio_chapters c ON c.id=s.chapter_id
             WHERE c.project_id=?1 AND s.state='completed' ORDER BY c.ordinal,s.ordinal")?;
         let clips = query
             .query_map([id], |r| {
@@ -795,15 +882,78 @@ async fn assemble(app: &App, id: &str) -> Result<()> {
                     r.get::<_, String>(1)?,
                     r.get::<_, String>(2)?,
                     r.get::<_, f64>(3)?,
+                    json!({"id":r.get::<_,String>(0)?,"text":r.get::<_,String>(4)?,"speaker":r.get::<_,String>(5)?,
+                        "ambient":r.get::<_,String>(6)?,"effect":r.get::<_,String>(7)?,"offset_ms":r.get::<_,i64>(8)?}),
                 ))
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
-        (title, author, clips)
+        (title, author, clips, production::settings(&conn, id)?)
     };
     if clips.is_empty() {
         bail!("No completed clips");
     }
     let dir = folder(app, id);
+    let mut tracks = Vec::new();
+    if sound.enabled {
+        let mut index = 0;
+        while index < clips.len() {
+            let first = index;
+            let mut size = 0;
+            while index < clips.len() && clips[index].1 == clips[first].1 && index - first < 1000 {
+                let bytes = fs::metadata(dir.join(format!("{}.wav", clips[index].0)))
+                    .await?
+                    .len();
+                if index > first && size + bytes > 40 * 1024 * 1024 {
+                    break;
+                }
+                size += bytes;
+                index += 1;
+            }
+            let manifest = dir.join("mix-manifest.json");
+            let archive = dir.join("mix-clips.zip");
+            let mixed = format!("mixed-{first}");
+            let path = dir.join(format!("{mixed}.wav"));
+            let values = clips[first..index]
+                .iter()
+                .map(|clip| &clip.4)
+                .collect::<Vec<_>>();
+            fs::write(
+                &manifest,
+                serde_json::to_vec(&json!({"sound":sound,"clips":values}))?,
+            )
+            .await?;
+            let script = app
+                .cfg
+                .worker
+                .parent()
+                .context("Worker directory unavailable")?
+                .join("studio_mix_pack.py");
+            ffmpeg(
+                Command::new(&app.cfg.python)
+                    .arg(script)
+                    .arg(&manifest)
+                    .arg(&dir)
+                    .arg(&archive),
+                120,
+            )
+            .await?;
+            let result = crate::remote::mix_book(app, &archive, &path).await;
+            let _ = fs::remove_file(&archive).await;
+            let _ = fs::remove_file(&manifest).await;
+            tracks.push((
+                mixed,
+                clips[first].1.clone(),
+                clips[first].2.clone(),
+                result?,
+            ));
+        }
+    } else {
+        tracks.extend(
+            clips
+                .into_iter()
+                .map(|(clip, chapter, title, duration, _)| (clip, chapter, title, duration)),
+        );
+    }
     let mut list = String::new();
     let mut tags = format!(
         ";FFMETADATA1\ntitle={}\nartist={}\n",
@@ -812,8 +962,8 @@ async fn assemble(app: &App, id: &str) -> Result<()> {
     );
     let mut elapsed = 0.0;
     let mut start = 0.0;
-    let mut chapter = (&clips[0].1, &clips[0].2);
-    for (clip, chapter_id, name, seconds) in &clips {
+    let mut chapter = (&tracks[0].1, &tracks[0].2);
+    for (clip, chapter_id, name, seconds) in &tracks {
         if chapter.0 != chapter_id {
             tags.push_str(&format!(
                 "[CHAPTER]\nTIMEBASE=1/1000\nSTART={}\nEND={}\ntitle={}\n",
@@ -872,7 +1022,7 @@ async fn assemble(app: &App, id: &str) -> Result<()> {
     )
     .await?;
     fs::rename(dir.join("book.tmp.mp4"), dir.join("book.m4b")).await?;
-    Ok(())
+    Ok(elapsed)
 }
 
 async fn next_export(app: &App) -> Result<()> {
@@ -889,11 +1039,11 @@ async fn next_export(app: &App) -> Result<()> {
     };
     if let Some(id) = id {
         let result = assemble(app, &id).await;
-        let (state, error) = match result {
-            Ok(()) => ("ready", None),
-            Err(error) => ("failed", Some(error.to_string())),
+        let (state, error, duration) = match result {
+            Ok(duration) => ("ready", None, Some(duration)),
+            Err(error) => ("failed", Some(error.to_string()), None),
         };
-        app.db.lock()?.execute("UPDATE studio_projects SET export_state=?2,export_error=?3 WHERE id=?1 AND export_state='exporting'",params![id,state,error])?;
+        app.db.lock()?.execute("UPDATE studio_projects SET export_state=?2,export_error=?3,export_duration=?4 WHERE id=?1 AND export_state='exporting'",params![id,state,error,duration])?;
     }
     Ok(())
 }
@@ -919,6 +1069,6 @@ pub async fn run(app: Arc<App>) {
                 tracing::warn!(%error,"Studio export failed");
             }
         }
-        tokio::time::sleep(Duration::from_millis(1200)).await;
+        tokio::time::sleep(Duration::from_millis(400)).await;
     }
 }

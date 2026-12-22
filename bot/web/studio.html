@@ -36,8 +36,21 @@
         <div class="book-details"><div class="book-icon" aria-hidden="true">▤</div><div><h2 id="book-title"></h2><p id="book-author"></p></div></div>
         <div class="book-metrics"><div><span>Clips ready</span><strong id="book-clips">—</strong></div><div><span>Audio duration</span><strong id="book-duration">—</strong></div><div><span>Generation time</span><strong id="book-time">—</strong></div></div>
         <div class="book-progress"><div class="progress-label"><span id="book-status">Draft</span><strong id="book-percent">0%</strong></div><progress id="book-progress" max="100" value="0"></progress></div>
-        <div class="book-actions"><button id="suggest" class="outline" title="Suggest voices and emotions for undirected dialogue">Suggest cast</button><button id="render-all" class="primary">Render all</button><button id="cancel" class="outline">Cancel queue</button><button id="export" class="outline">Export M4B</button><a id="download" class="download" hidden>Download M4B ↓</a></div>
+        <div class="book-actions"><button id="suggest" class="outline" title="Analyze dialogue, emotions and sound cues on the Orange Pi">✨ Direct book</button><button id="render-all" class="primary">Render all</button><button id="cancel" class="outline">Cancel queue</button><button id="export" class="outline">Export M4B</button><a id="download" class="download" download="audiobook.m4b" hidden>Download M4B ↓</a></div>
+        <div id="book-preview" class="preview" hidden><h3>Listen to audiobook</h3><audio id="book-audio" controls preload="metadata"></audio></div>
       </div>
+      <section class="panel production-panel">
+        <div class="studio-panel-header"><div><h2>🎭 Cast &amp; soundtrack</h2><p id="direction-summary">Direct a draft to detect characters, emotions and scenes.</p></div></div>
+        <div class="production-grid">
+          <div><h3>Character voices</h3><div id="cast-list" class="cast-list"></div></div>
+          <form id="sound-form"><h3>Sound design</h3><label class="sound-toggle"><input type="checkbox" id="sound-enabled"> Audiobooker soundtrack</label>
+            <label for="music-level">Music <output id="music-value"></output></label><input id="music-level" type="range" min="0" max="100">
+            <label for="ambience-level">Ambience <output id="ambience-value"></output></label><input id="ambience-level" type="range" min="0" max="100">
+            <label for="effect-level">Sound effects <output id="effect-value"></output></label><input id="effect-level" type="range" min="0" max="100">
+            <button type="submit" class="outline" id="save-sound">Save mix</button>
+          </form>
+        </div>
+      </section>
       <div class="studio-layout">
         <section class="panel chapter-panel"><div class="studio-panel-header"><h2>Chapters</h2><span id="chapter-count"></span></div><div class="chapter-list" id="chapters"></div></section>
         <section class="panel clip-panel"><div class="studio-panel-header"><div><h2 id="chapter-title">Chapter</h2><p id="chapter-summary"></p></div><button id="render-chapter" class="outline">Render chapter</button></div><div id="clips" class="clip-list"></div></section>
@@ -50,6 +63,11 @@
             <div class="studio-fields"><div><label for="style">Emotion</label><select id="style"></select></div><div><label for="speed">Speed</label><select id="speed"></select></div></div>
             <div class="inspector-actions"><button class="outline" type="submit" id="save">Save changes</button><button type="button" class="primary" id="render-clip">Render clip</button></div>
             <p class="clip-feedback" id="clip-feedback" aria-live="polite"></p>
+          </form>
+          <form id="cue-form" class="cue-form"><h3>Scene direction</h3><p id="detected-emotion"></p>
+            <label for="ambient">Ambient scene</label><select id="ambient"><option>none</option><option>forest</option><option>market</option><option>night</option><option>quiet</option></select>
+            <label for="effect">Sound effect</label><select id="effect"><option>none</option><option>birds</option><option>dog</option><option>footsteps</option><option>rustle</option><option>splash</option><option>clap</option></select>
+            <label for="offset">Effect offset (ms)</label><input id="offset" type="number" min="0" max="5000" step="50"><button type="submit" class="outline" id="save-cue">Save sound cue</button>
           </form>
           <div class="preview" id="preview" hidden><h3>Clip preview</h3><audio id="clip-audio" controls preload="metadata"></audio><p id="preview-meta"></p></div>
         </section>

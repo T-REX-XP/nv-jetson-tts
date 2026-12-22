@@ -1,0 +1,323 @@
+{
+  "parallel_samples": 3,
+  "samples": [
+    {
+      "elapsed": 0.0,
+      "counts": {
+        "queued": 68
+      },
+      "lanes": [],
+      "eta": 229.91771173584232
+    },
+    {
+      "elapsed": 6.1,
+      "counts": {
+        "completed": 4,
+        "rendering": 2,
+        "queued": 62
+      },
+      "lanes": [
+        "liltts-gpu",
+        "piper-rknn-medium"
+      ],
+      "eta": 219.38821555158862
+    },
+    {
+      "elapsed": 12.1,
+      "counts": {
+        "completed": 12,
+        "rendering": 2,
+        "queued": 54
+      },
+      "lanes": [
+        "liltts-gpu",
+        "piper-rknn-medium"
+      ],
+      "eta": 205.4676364256135
+    },
+    {
+      "elapsed": 18.2,
+      "counts": {
+        "completed": 18,
+        "rendering": 2,
+        "queued": 48
+      },
+      "lanes": [
+        "liltts-gpu",
+        "piper-rknn-medium"
+      ],
+      "eta": 197.78135481989364
+    },
+    {
+      "elapsed": 24.2,
+      "counts": {
+        "completed": 23,
+        "rendering": 1,
+        "queued": 44
+      },
+      "lanes": [
+        "piper-rknn-medium"
+      ],
+      "eta": 192.56980672586835
+    },
+    {
+      "elapsed": 30.2,
+      "counts": {
+        "completed": 25,
+        "rendering": 1,
+        "queued": 42
+      },
+      "lanes": [
+        "piper-rknn-medium"
+      ],
+      "eta": 185.07136272617421
+    },
+    {
+      "elapsed": 36.3,
+      "counts": {
+        "completed": 27,
+        "rendering": 1,
+        "queued": 40
+      },
+      "lanes": [
+        "piper-rknn-medium"
+      ],
+      "eta": 177.06410761347092
+    },
+    {
+      "elapsed": 42.3,
+      "counts": {
+        "completed": 31,
+        "rendering": 1,
+        "queued": 36
+      },
+      "lanes": [
+        "piper-rknn-medium"
+      ],
+      "eta": 164.74041369780682
+    },
+    {
+      "elapsed": 48.4,
+      "counts": {
+        "completed": 33,
+        "rendering": 1,
+        "queued": 34
+      },
+      "lanes": [
+        "piper-rknn-medium"
+      ],
+      "eta": 157.99735661819363
+    },
+    {
+      "elapsed": 54.5,
+      "counts": {
+        "completed": 35,
+        "rendering": 1,
+        "queued": 32
+      },
+      "lanes": [
+        "piper-rknn-medium"
+      ],
+      "eta": 147.96149090456774
+    },
+    {
+      "elapsed": 60.5,
+      "counts": {
+        "completed": 36,
+        "rendering": 1,
+        "queued": 31
+      },
+      "lanes": [
+        "piper-rknn-medium"
+      ],
+      "eta": 139.0327628238145
+    },
+    {
+      "elapsed": 66.6,
+      "counts": {
+        "completed": 37,
+        "rendering": 1,
+        "queued": 30
+      },
+      "lanes": [
+        "piper-rknn-medium"
+      ],
+      "eta": 131.1741095861388
+    },
+    {
+      "elapsed": 72.7,
+      "counts": {
+        "completed": 39,
+        "rendering": 1,
+        "queued": 28
+      },
+      "lanes": [
+        "piper-rknn-medium"
+      ],
+      "eta": 124.92258424665715
+    },
+    {
+      "elapsed": 78.8,
+      "counts": {
+        "completed": 40,
+        "rendering": 1,
+        "queued": 27
+      },
+      "lanes": [
+        "piper-rknn-medium"
+      ],
+      "eta": 116.18011930645224
+    },
+    {
+      "elapsed": 84.8,
+      "counts": {
+        "completed": 41,
+        "rendering": 1,
+        "queued": 26
+      },
+      "lanes": [
+        "piper-rknn-medium"
+      ],
+      "eta": 108.29801362016671
+    },
+    {
+      "elapsed": 90.9,
+      "counts": {
+        "completed": 45,
+        "rendering": 1,
+        "queued": 22
+      },
+      "lanes": [
+        "piper-rknn-medium"
+      ],
+      "eta": 97.86797416995084
+    },
+    {
+      "elapsed": 96.9,
+      "counts": {
+        "completed": 47,
+        "rendering": 1,
+        "queued": 20
+      },
+      "lanes": [
+        "piper-rknn-medium"
+      ],
+      "eta": 86.13949111718186
+    },
+    {
+      "elapsed": 103.0,
+      "counts": {
+        "completed": 49,
+        "rendering": 1,
+        "queued": 18
+      },
+      "lanes": [
+        "piper-rknn-medium"
+      ],
+      "eta": 76.84230412786847
+    },
+    {
+      "elapsed": 109.0,
+      "counts": {
+        "completed": 53,
+        "rendering": 1,
+        "queued": 14
+      },
+      "lanes": [
+        "piper-rknn-medium"
+      ],
+      "eta": 64.13214771203067
+    },
+    {
+      "elapsed": 115.1,
+      "counts": {
+        "completed": 57,
+        "rendering": 1,
+        "queued": 10
+      },
+      "lanes": [
+        "piper-rknn-medium"
+      ],
+      "eta": 54.14810878442128
+    },
+    {
+      "elapsed": 121.1,
+      "counts": {
+        "completed": 59,
+        "rendering": 1,
+        "queued": 8
+      },
+      "lanes": [
+        "piper-rknn-medium"
+      ],
+      "eta": 43.65149215195214
+    },
+    {
+      "elapsed": 127.2,
+      "counts": {
+        "completed": 61,
+        "rendering": 1,
+        "queued": 6
+      },
+      "lanes": [
+        "piper-rknn-medium"
+      ],
+      "eta": 35.4509374753567
+    },
+    {
+      "elapsed": 133.2,
+      "counts": {
+        "completed": 62,
+        "rendering": 1,
+        "queued": 5
+      },
+      "lanes": [
+        "piper-rknn-medium"
+      ],
+      "eta": 26.715591208703014
+    },
+    {
+      "elapsed": 139.2,
+      "counts": {
+        "completed": 63,
+        "rendering": 1,
+        "queued": 4
+      },
+      "lanes": [
+        "piper-rknn-medium"
+      ],
+      "eta": 19.54357297179671
+    },
+    {
+      "elapsed": 145.2,
+      "counts": {
+        "completed": 65,
+        "rendering": 1,
+        "queued": 2
+      },
+      "lanes": [
+        "piper-rknn-medium"
+      ],
+      "eta": 10.678032314660712
+    },
+    {
+      "elapsed": 151.3,
+      "counts": {
+        "completed": 67,
+        "rendering": 1
+      },
+      "lanes": [
+        "piper-rknn-medium"
+      ],
+      "eta": 0.0
+    },
+    {
+      "elapsed": 157.3,
+      "counts": {
+        "completed": 68
+      },
+      "lanes": [],
+      "eta": null
+    }
+  ]
+}

@@ -10,6 +10,8 @@ import re
 import threading
 import time
 import sys
+import shutil
+import tempfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -17,6 +19,7 @@ import numpy as np
 import psutil
 
 from rk_piper import StreamingPiper
+from book_production import direct_book, mix_book, MAX_ARCHIVE
 
 
 ENGINES = {"piper-rknn-lada": ("lada", {"lada": 0}),
@@ -63,7 +66,10 @@ class Runtime:
         self.models = {}
         self.started = time.time()
         self.demo = demo if (demo / "segments.json").is_file() and (reference / "audiobooker").is_dir() else None
-        if self.demo:
+        self.assets = Path("book-assets").resolve()
+        self.cast_model = Path("cast-llm").resolve()
+        self.production = (reference / "audiobooker").is_dir() and (self.assets / "sources.json").is_file()
+        if (reference / "audiobooker").is_dir():
             sys.path.insert(0,str(reference.resolve()))
         for name, (directory, voices) in ENGINES.items():
             path = models / directory
@@ -78,7 +84,8 @@ class Runtime:
     def health(self):
         return {"ready": True, "busy": self.lock.locked(), "node": "orange-pi-cm5",
                 "engines": list(self.models), "uptime_seconds": int(time.time() - self.started),
-                "hardware": telemetry(), "mix_demo": self.demo is not None}
+                "hardware": telemetry(), "mix_demo": self.demo is not None,
+                "book_production": self.production}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -110,6 +117,10 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path == "/mix-demo":
             return self.mix_demo()
+        if self.path == "/direct-book":
+            return self.direct_book()
+        if self.path == "/mix-book":
+            return self.mix_book()
         if self.path != "/render":
             self.send_error(404)
             return
@@ -177,6 +188,68 @@ class Handler(BaseHTTPRequestHandler):
     def event(self, event):
         self.wfile.write(json.dumps(event, separators=(",", ":")).encode() + b"\n")
         self.wfile.flush()
+
+    def direct_book(self):
+        runtime = self.server.runtime
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= 16 * 1024 * 1024:
+                raise ValueError("Invalid direction request size")
+            data = self.rfile.read(length)
+            json.loads(data)
+        except (ValueError, TypeError):
+            self.send_error(400)
+            return
+        if not runtime.lock.acquire(timeout=60):
+            self.send_error(409, "Worker busy")
+            return
+        try:
+            response = direct_book(data, runtime.cast_model)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(response)))
+            self.end_headers()
+            self.wfile.write(response)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        except Exception as error:
+            self.log_error("Book analysis failed: %s", str(error)[:250])
+            self.send_error(500, "Book direction failed")
+        finally:
+            runtime.lock.release()
+
+    def mix_book(self):
+        runtime = self.server.runtime
+        if not runtime.production:
+            self.send_error(404, "Book soundtrack library unavailable")
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= MAX_ARCHIVE:
+                raise ValueError("Invalid mix archive size")
+            with tempfile.TemporaryDirectory() as work:
+                archive, output = Path(work) / "clips.zip", Path(work) / "mix.wav"
+                with archive.open("wb") as file:
+                    remaining = length
+                    while remaining:
+                        chunk = self.rfile.read(min(remaining, 1024 * 1024))
+                        if not chunk:
+                            raise ValueError("Incomplete mix archive")
+                        file.write(chunk)
+                        remaining -= len(chunk)
+                samples = mix_book(archive, output, runtime.assets)
+                self.send_response(200)
+                self.send_header("Content-Type", "audio/wav")
+                self.send_header("Content-Length", str(output.stat().st_size))
+                self.send_header("X-Audio-Samples", str(samples))
+                self.end_headers()
+                with output.open("rb") as file:
+                    shutil.copyfileobj(file, self.wfile)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        except Exception as error:
+            self.log_error("Book mixing failed: %s", str(error)[:250])
+            self.send_error(500, "Audiobooker mixing failed")
 
     def mix_demo(self):
         demo = self.server.runtime.demo
