@@ -1,0 +1,99 @@
+{
+  "passed": true,
+  "jobs": [
+    {
+      "engine": "piper-medium",
+      "voice": "tetiana",
+      "style": "neutral",
+      "format": "wav",
+      "codec": "pcm_s16le",
+      "seconds": 3.1695238095238096,
+      "delivery": "local",
+      "synthesis_seconds": 6.100863939000192
+    },
+    {
+      "engine": "liltts-gpu",
+      "voice": "Siren",
+      "style": "neutral",
+      "format": "mp3",
+      "codec": "mp3",
+      "seconds": 3.530666666666667,
+      "delivery": "sent",
+      "synthesis_seconds": 0.8515837610002563
+    },
+    {
+      "engine": "piper-english",
+      "voice": "lessac",
+      "style": "neutral",
+      "format": "m4b",
+      "codec": "aac",
+      "seconds": 4.462131519274377,
+      "delivery": "sent",
+      "synthesis_seconds": 6.335130185000708
+    },
+    {
+      "engine": "piper-lada",
+      "voice": "lada",
+      "style": "neutral",
+      "format": "opus",
+      "codec": "opus",
+      "seconds": 3.064,
+      "delivery": "sent",
+      "synthesis_seconds": 5.146259578000354
+    },
+    {
+      "engine": "liltts-gpu",
+      "voice": "Boyd",
+      "style": "happy",
+      "format": "mp3",
+      "codec": "mp3",
+      "seconds": 3.576,
+      "delivery": "sent",
+      "synthesis_seconds": 0.6270454020004763
+    }
+  ],
+  "public_users": 5,
+  "gpu_remained_warm": true,
+  "deduplication": true,
+  "forwarded_channel_text": true,
+  "forwarded_hidden_user_text": true,
+  "forwarded_command_read_as_text": true,
+  "forwarding_user_preferences": true,
+  "per_user_limit": true,
+  "block_cancels_queued": true,
+  "queue_pause_resume": true,
+  "restart_persistence": true,
+  "admin_auth": true,
+  "csrf_guard": true,
+  "admin_download": true,
+  "mock_uploads": [
+    {
+      "method": "sendAudio",
+      "size": 30032,
+      "mp3": true,
+      "ogg": false,
+      "mp4": false
+    },
+    {
+      "method": "sendVoice",
+      "size": 18926,
+      "mp3": false,
+      "ogg": true,
+      "mp4": false
+    },
+    {
+      "method": "sendDocument",
+      "size": 42103,
+      "mp3": false,
+      "ogg": false,
+      "mp4": true
+    },
+    {
+      "method": "sendAudio",
+      "size": 29841,
+      "mp3": true,
+      "ogg": false,
+      "mp4": false
+    }
+  ]
+}

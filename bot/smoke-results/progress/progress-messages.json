@@ -1,0 +1,23 @@
+{
+  "long_forward": [
+    "Job b2963483\nStatus: Waiting (queue paused)\n\nSynthesis progress: ░░░░░░░░░░ 0%\nQueue position: 1 (0 ahead)\nEstimated time remaining: Queue paused\n\nliltts-gpu · Boyd · MP3",
+    "Job b2963483\nStatus: Queued\n\nSynthesis progress: ░░░░░░░░░░ 0%\nQueue position: 1 (0 ahead)\nEstimated time remaining: ~15s\n\nliltts-gpu · Boyd · MP3",
+    "Job b2963483\nStatus: Synthesizing speech\n\nSynthesis progress: ░░░░░░░░░░ 0%\nQueue position: 1 (processing now)\nEstimated time remaining: ~15s\n\nliltts-gpu · Boyd · MP3\nSegments: 0/50",
+    "Job b2963483\nStatus: Synthesizing speech\n\nSynthesis progress: ██░░░░░░░░ 28%\nQueue position: 1 (processing now)\nEstimated time remaining: ~15s\n\nliltts-gpu · Boyd · MP3\nSegments: 14/50",
+    "Job b2963483\nStatus: Synthesizing speech\n\nSynthesis progress: █████░░░░░ 57%\nQueue position: 1 (processing now)\nEstimated time remaining: ~10s\n\nliltts-gpu · Boyd · MP3\nSegments: 29/50",
+    "Job b2963483\nStatus: Synthesizing speech\n\nSynthesis progress: ████████░░ 88%\nQueue position: 1 (processing now)\nEstimated time remaining: ~6s\n\nliltts-gpu · Boyd · MP3\nSegments: 44/50",
+    "Job b2963483\nStatus: Encoding audio\n\nSynthesis progress: ██████████ 100%\nQueue position: 1 (processing now)\nEstimated time remaining: ~4s\n\nliltts-gpu · Boyd · MP3\nSegments: 50/50",
+    "Job b2963483\nStatus: Audio delivered\n\nSynthesis progress: ██████████ 100%\nQueue position: — (left queue)\nEstimated time remaining: 0s\n\nliltts-gpu · Boyd · MP3\nSegments: 50/50"
+  ],
+  "queued_job": [
+    "Job 715c0f3f\nStatus: Waiting (queue paused)\n\nSynthesis progress: ░░░░░░░░░░ 0%\nQueue position: 2 (1 ahead)\nEstimated time remaining: Queue paused\n\npiper-lada · lada · OPUS",
+    "Job 715c0f3f\nStatus: Queued\n\nSynthesis progress: ░░░░░░░░░░ 0%\nQueue position: 2 (1 ahead)\nEstimated time remaining: ~20s\n\npiper-lada · lada · OPUS",
+    "Job 715c0f3f\nStatus: Queued\n\nSynthesis progress: ░░░░░░░░░░ 0%\nQueue position: 2 (1 ahead)\nEstimated time remaining: ~25s\n\npiper-lada · lada · OPUS",
+    "Job 715c0f3f\nStatus: Queued\n\nSynthesis progress: ░░░░░░░░░░ 0%\nQueue position: 2 (1 ahead)\nEstimated time remaining: ~20s\n\npiper-lada · lada · OPUS",
+    "Job 715c0f3f\nStatus: Queued\n\nSynthesis progress: ░░░░░░░░░░ 0%\nQueue position: 2 (1 ahead)\nEstimated time remaining: ~15s\n\npiper-lada · lada · OPUS",
+    "Job 715c0f3f\nStatus: Queued\n\nSynthesis progress: ░░░░░░░░░░ 0%\nQueue position: 2 (1 ahead)\nEstimated time remaining: ~10s\n\npiper-lada · lada · OPUS",
+    "Job 715c0f3f\nStatus: Starting synthesis\n\nSynthesis progress: ░░░░░░░░░░ 0%\nQueue position: 1 (processing now)\nEstimated time remaining: ~7s\n\npiper-lada · lada · OPUS",
+    "Job 715c0f3f\nStatus: Synthesizing speech\n\nSynthesis progress: ░░░░░░░░░░ 0%\nQueue position: 1 (processing now)\nEstimated time remaining: ~7s\n\npiper-lada · lada · OPUS\nSegments: 0/2",
+    "Job 715c0f3f\nStatus: Audio delivered\n\nSynthesis progress: ██████████ 100%\nQueue position: — (left queue)\nEstimated time remaining: 0s\n\npiper-lada · lada · OPUS\nSegments: 2/2"
+  ]
+}

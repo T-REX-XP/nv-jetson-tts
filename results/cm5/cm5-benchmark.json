@@ -1,0 +1,293 @@
+{
+  "text_characters": 337,
+  "device": "RK3588S Orange Pi CM5 Tablet",
+  "npu_driver": "RKNPU driver: v0.9.8",
+  "voices": {
+    "lada": {
+      "cpu": {
+        "model_load_seconds": 1.4651158470001064,
+        "trials": [
+          {
+            "audio_seconds": 18.72,
+            "wall_seconds": 3.5380269590000353,
+            "speedup": 5.291084612111293,
+            "first_audio_seconds": 0.11907752299975982,
+            "cpu_seconds": 6.671791839999999,
+            "chunks": 85,
+            "peak_rss_mib": 154.72265625,
+            "peak_npu_core_percent": 0,
+            "mean_npu_total_percent": 0,
+            "peak_temperature_c": {
+              "bigcore1-thermal": 42.538,
+              "soc-thermal": 39.769,
+              "gpu-thermal": 37.0,
+              "littlecore-thermal": 39.769,
+              "bigcore0-thermal": 41.615,
+              "npu-thermal": 37.923,
+              "center-thermal": 38.846
+            }
+          },
+          {
+            "audio_seconds": 18.72,
+            "wall_seconds": 3.535831369999869,
+            "speedup": 5.294370132815664,
+            "first_audio_seconds": 0.11896442199986268,
+            "cpu_seconds": 6.671039581000002,
+            "chunks": 85,
+            "peak_rss_mib": 154.74609375,
+            "peak_npu_core_percent": 0,
+            "mean_npu_total_percent": 0,
+            "peak_temperature_c": {
+              "bigcore1-thermal": 42.538,
+              "soc-thermal": 40.692,
+              "gpu-thermal": 37.0,
+              "littlecore-thermal": 40.692,
+              "bigcore0-thermal": 43.461,
+              "npu-thermal": 37.923,
+              "center-thermal": 38.846
+            }
+          },
+          {
+            "audio_seconds": 18.72,
+            "wall_seconds": 3.5349844859997575,
+            "speedup": 5.295638516700772,
+            "first_audio_seconds": 0.1191222999996171,
+            "cpu_seconds": 6.672647618000003,
+            "chunks": 85,
+            "peak_rss_mib": 156.29296875,
+            "peak_npu_core_percent": 0,
+            "mean_npu_total_percent": 0,
+            "peak_temperature_c": {
+              "bigcore1-thermal": 43.461,
+              "soc-thermal": 40.692,
+              "gpu-thermal": 37.923,
+              "littlecore-thermal": 41.615,
+              "bigcore0-thermal": 43.461,
+              "npu-thermal": 38.846,
+              "center-thermal": 38.846
+            }
+          }
+        ],
+        "median_speedup": 5.294370132815664,
+        "median_first_audio_seconds": 0.11907752299975982,
+        "median_cpu_seconds": 6.671791839999999
+      },
+      "npu": {
+        "model_load_seconds": 1.4776685690003433,
+        "trials": [
+          {
+            "audio_seconds": 18.72,
+            "wall_seconds": 1.5019229039999118,
+            "speedup": 12.46402192159465,
+            "first_audio_seconds": 0.22295264399963344,
+            "cpu_seconds": 1.7092459609999935,
+            "chunks": 85,
+            "peak_rss_mib": 205.50390625,
+            "peak_npu_core_percent": 41,
+            "mean_npu_total_percent": 37.47727272727273,
+            "peak_temperature_c": {
+              "bigcore1-thermal": 39.769,
+              "soc-thermal": 37.923,
+              "gpu-thermal": 36.076,
+              "littlecore-thermal": 38.846,
+              "bigcore0-thermal": 39.769,
+              "npu-thermal": 37.0,
+              "center-thermal": 37.0
+            }
+          },
+          {
+            "audio_seconds": 18.72,
+            "wall_seconds": 1.436928536999858,
+            "speedup": 13.027787755600716,
+            "first_audio_seconds": 0.24265426000010848,
+            "cpu_seconds": 1.6274594059999998,
+            "chunks": 85,
+            "peak_rss_mib": 205.51171875,
+            "peak_npu_core_percent": 36,
+            "mean_npu_total_percent": 34.74418604651163,
+            "peak_temperature_c": {
+              "bigcore1-thermal": 38.846,
+              "soc-thermal": 37.923,
+              "gpu-thermal": 36.076,
+              "littlecore-thermal": 37.923,
+              "bigcore0-thermal": 38.846,
+              "npu-thermal": 37.0,
+              "center-thermal": 37.0
+            }
+          },
+          {
+            "audio_seconds": 18.72,
+            "wall_seconds": 1.5160415899999862,
+            "speedup": 12.347946206409924,
+            "first_audio_seconds": 0.23886876899996423,
+            "cpu_seconds": 1.685783745000002,
+            "chunks": 85,
+            "peak_rss_mib": 205.51171875,
+            "peak_npu_core_percent": 37,
+            "mean_npu_total_percent": 34.77777777777778,
+            "peak_temperature_c": {
+              "bigcore1-thermal": 39.769,
+              "soc-thermal": 37.923,
+              "gpu-thermal": 36.076,
+              "littlecore-thermal": 38.846,
+              "bigcore0-thermal": 39.769,
+              "npu-thermal": 37.0,
+              "center-thermal": 37.0
+            }
+          }
+        ],
+        "median_speedup": 12.46402192159465,
+        "median_first_audio_seconds": 0.23886876899996423,
+        "median_cpu_seconds": 1.685783745000002
+      },
+      "parity": {
+        "samples": 299520,
+        "correlation": 0.9999986155250391,
+        "max_error": 0.003532975912094116
+      }
+    },
+    "medium": {
+      "cpu": {
+        "model_load_seconds": 1.5133695859999534,
+        "trials": [
+          {
+            "audio_seconds": 26.71455782312925,
+            "wall_seconds": 8.396730933000072,
+            "speedup": 3.181542678489091,
+            "first_audio_seconds": 1.2084587659996942,
+            "cpu_seconds": 15.781433319999998,
+            "chunks": 165,
+            "peak_rss_mib": 335.41796875,
+            "peak_npu_core_percent": 0,
+            "mean_npu_total_percent": 0,
+            "peak_temperature_c": {
+              "bigcore1-thermal": 44.384,
+              "soc-thermal": 41.615,
+              "gpu-thermal": 38.846,
+              "littlecore-thermal": 42.538,
+              "bigcore0-thermal": 44.384,
+              "npu-thermal": 39.769,
+              "center-thermal": 40.692
+            }
+          },
+          {
+            "audio_seconds": 26.71455782312925,
+            "wall_seconds": 7.293792911999844,
+            "speedup": 3.6626427628865232,
+            "first_audio_seconds": 1.1215057059998799,
+            "cpu_seconds": 13.986977066999998,
+            "chunks": 165,
+            "peak_rss_mib": 335.4375,
+            "peak_npu_core_percent": 0,
+            "mean_npu_total_percent": 0,
+            "peak_temperature_c": {
+              "bigcore1-thermal": 46.23,
+              "soc-thermal": 42.538,
+              "gpu-thermal": 39.769,
+              "littlecore-thermal": 43.461,
+              "bigcore0-thermal": 46.23,
+              "npu-thermal": 40.692,
+              "center-thermal": 42.538
+            }
+          },
+          {
+            "audio_seconds": 26.71455782312925,
+            "wall_seconds": 7.2930347470000925,
+            "speedup": 3.6630235217401075,
+            "first_audio_seconds": 1.1233970379998937,
+            "cpu_seconds": 13.99778241300001,
+            "chunks": 165,
+            "peak_rss_mib": 335.44140625,
+            "peak_npu_core_percent": 0,
+            "mean_npu_total_percent": 0,
+            "peak_temperature_c": {
+              "bigcore1-thermal": 47.153,
+              "soc-thermal": 44.384,
+              "gpu-thermal": 40.692,
+              "littlecore-thermal": 45.307,
+              "bigcore0-thermal": 47.153,
+              "npu-thermal": 41.615,
+              "center-thermal": 43.461
+            }
+          }
+        ],
+        "median_speedup": 3.6626427628865232,
+        "median_first_audio_seconds": 1.1233970379998937,
+        "median_cpu_seconds": 13.99778241300001
+      },
+      "npu": {
+        "model_load_seconds": 1.5163932650002607,
+        "trials": [
+          {
+            "audio_seconds": 26.71455782312925,
+            "wall_seconds": 3.171997390999877,
+            "speedup": 8.421998674692569,
+            "first_audio_seconds": 1.317229610999675,
+            "cpu_seconds": 3.9992600080000074,
+            "chunks": 165,
+            "peak_rss_mib": 423.15234375,
+            "peak_npu_core_percent": 50,
+            "mean_npu_total_percent": 31.544444444444444,
+            "peak_temperature_c": {
+              "bigcore1-thermal": 46.23,
+              "soc-thermal": 43.461,
+              "gpu-thermal": 40.692,
+              "littlecore-thermal": 44.384,
+              "bigcore0-thermal": 46.23,
+              "npu-thermal": 41.615,
+              "center-thermal": 41.615
+            }
+          },
+          {
+            "audio_seconds": 26.71455782312925,
+            "wall_seconds": 3.0548827579996214,
+            "speedup": 8.744871715018714,
+            "first_audio_seconds": 1.210715419999815,
+            "cpu_seconds": 3.825074521999994,
+            "chunks": 165,
+            "peak_rss_mib": 423.9375,
+            "peak_npu_core_percent": 48,
+            "mean_npu_total_percent": 31.094117647058823,
+            "peak_temperature_c": {
+              "bigcore1-thermal": 47.153,
+              "soc-thermal": 44.384,
+              "gpu-thermal": 40.692,
+              "littlecore-thermal": 45.307,
+              "bigcore0-thermal": 47.153,
+              "npu-thermal": 42.538,
+              "center-thermal": 41.615
+            }
+          },
+          {
+            "audio_seconds": 26.71455782312925,
+            "wall_seconds": 2.9928974370000105,
+            "speedup": 8.925985064796311,
+            "first_audio_seconds": 1.1545003679998445,
+            "cpu_seconds": 3.753325183000001,
+            "chunks": 165,
+            "peak_rss_mib": 424.07421875,
+            "peak_npu_core_percent": 47,
+            "mean_npu_total_percent": 30.024390243902438,
+            "peak_temperature_c": {
+              "bigcore1-thermal": 47.153,
+              "soc-thermal": 43.461,
+              "gpu-thermal": 40.692,
+              "littlecore-thermal": 44.384,
+              "bigcore0-thermal": 47.153,
+              "npu-thermal": 41.615,
+              "center-thermal": 43.461
+            }
+          }
+        ],
+        "median_speedup": 8.744871715018714,
+        "median_first_audio_seconds": 1.210715419999815,
+        "median_cpu_seconds": 3.825074521999994
+      },
+      "parity": {
+        "samples": 589056,
+        "correlation": 0.9999971657345512,
+        "max_error": 0.0008169114589691162
+      }
+    }
+  }
+}

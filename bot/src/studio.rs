@@ -1,0 +1,919 @@
+use crate::{
+    model::{now, remote_engine, Prefs, SPEEDS},
+    web::{ApiError, ApiResult},
+    App,
+};
+use anyhow::{bail, Context, Result};
+use axum::{
+    body::{to_bytes, Body},
+    extract::{Path, Query, Request, State},
+    http::{header, StatusCode},
+    response::{Html, Response},
+    routing::{get, post},
+    Json, Router,
+};
+use rusqlite::{params, Connection, OptionalExtension, Row};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::{path::PathBuf, sync::Arc, time::Duration};
+use tokio::{fs, process::Command, time::timeout};
+use tokio_util::io::ReaderStream;
+use uuid::Uuid;
+
+const MAX_BOOK: usize = 2_000_000;
+const MAX_UPLOAD: usize = 16 * 1024 * 1024;
+const SEGMENT_COLS: &str = "s.id,s.chapter_id,s.ordinal,s.text,s.speaker,s.engine,s.voice,s.style,s.speed,s.state,s.duration,s.seconds,s.error,s.job_id";
+
+pub fn init(conn: &Connection) -> Result<()> {
+    conn.execute_batch("CREATE TABLE IF NOT EXISTS studio_projects (
+        id TEXT PRIMARY KEY, title TEXT NOT NULL, author TEXT NOT NULL, created INTEGER NOT NULL,
+        export_state TEXT NOT NULL DEFAULT 'draft', export_error TEXT, updated INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS studio_chapters (
+        id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES studio_projects(id),
+        ordinal INTEGER NOT NULL, title TEXT NOT NULL, UNIQUE(project_id,ordinal)
+    );
+    CREATE TABLE IF NOT EXISTS studio_segments (
+        id TEXT PRIMARY KEY, chapter_id TEXT NOT NULL REFERENCES studio_chapters(id),
+        ordinal INTEGER NOT NULL, text TEXT NOT NULL, speaker TEXT NOT NULL DEFAULT 'Narrator',
+        engine TEXT NOT NULL, voice TEXT NOT NULL, style TEXT NOT NULL, speed REAL NOT NULL,
+        state TEXT NOT NULL DEFAULT 'draft', job_id TEXT UNIQUE, duration REAL, seconds REAL, error TEXT,
+        UNIQUE(chapter_id,ordinal)
+    );
+    CREATE INDEX IF NOT EXISTS studio_segment_queue ON studio_segments(state);
+    UPDATE studio_projects SET export_state='queued' WHERE export_state='exporting';")?;
+    Ok(())
+}
+
+pub fn routes() -> Router<Arc<App>> {
+    Router::new()
+        .route(
+            "/studio",
+            get(|| async { Html(include_str!("../web/studio.html")) }),
+        )
+        .route(
+            "/studio.css",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
+                    include_str!("../web/studio.css"),
+                )
+            }),
+        )
+        .route(
+            "/studio.js",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+                    include_str!("../web/studio.js"),
+                )
+            }),
+        )
+        .route("/api/studio/projects", get(library).post(create))
+        .route("/api/studio/import", post(import))
+        .route("/api/studio/projects/{id}", get(project))
+        .route("/api/studio/segments/{id}", post(edit))
+        .route("/api/studio/projects/{id}/render", post(render))
+        .route("/api/studio/projects/{id}/suggest", post(suggest))
+        .route("/api/studio/projects/{id}/cancel", post(cancel))
+        .route("/api/studio/projects/{id}/export", post(export))
+        .route("/api/studio/projects/{id}/audio", get(book_audio))
+        .route("/api/studio/segments/{id}/audio", get(segment_audio))
+}
+
+#[derive(Deserialize)]
+struct Book {
+    title: String,
+    #[serde(default)]
+    author: String,
+    chapters: Vec<ChapterInput>,
+}
+#[derive(Deserialize)]
+struct ChapterInput {
+    title: String,
+    text: String,
+}
+
+#[derive(Serialize)]
+struct Segment {
+    id: String,
+    chapter_id: String,
+    ordinal: i64,
+    text: String,
+    speaker: String,
+    prefs: Prefs,
+    state: String,
+    duration: Option<f64>,
+    seconds: Option<f64>,
+    error: Option<String>,
+    job_id: Option<String>,
+}
+
+fn segment(row: &Row) -> rusqlite::Result<Segment> {
+    Ok(Segment {
+        id: row.get(0)?,
+        chapter_id: row.get(1)?,
+        ordinal: row.get(2)?,
+        text: row.get(3)?,
+        speaker: row.get(4)?,
+        prefs: Prefs {
+            engine: row.get(5)?,
+            voice: row.get(6)?,
+            style: row.get(7)?,
+            speed: row.get(8)?,
+            format: "wav".into(),
+        },
+        state: row.get(9)?,
+        duration: row.get(10)?,
+        seconds: row.get(11)?,
+        error: row.get(12)?,
+        job_id: row.get(13)?,
+    })
+}
+
+fn uid() -> String {
+    Uuid::new_v4().simple().to_string()
+}
+fn folder(app: &App, id: &str) -> PathBuf {
+    app.cfg.data.join("studio").join(id)
+}
+fn missing() -> ApiError {
+    ApiError(StatusCode::NOT_FOUND, "Studio item not found".into())
+}
+fn conflict(message: &str) -> ApiError {
+    ApiError(StatusCode::CONFLICT, message.into())
+}
+
+// Keep clips short and preserve the original order, including dialogue at paragraph boundaries.
+fn split(text: &str, limit: usize) -> Vec<String> {
+    let mut result = Vec::new();
+    for line in text.lines().map(str::trim).filter(|s| !s.is_empty()) {
+        let mut current = String::new();
+        let mut count = 0;
+        for word in line.split_whitespace() {
+            let chars = word.chars().count();
+            if count > 0 && count + chars + 1 > limit {
+                result.push(std::mem::take(&mut current));
+                count = 0;
+            }
+            if chars > limit {
+                let letters: Vec<_> = word.chars().collect();
+                for piece in letters.chunks(limit) {
+                    result.push(piece.iter().collect());
+                }
+                continue;
+            }
+            if !current.is_empty() {
+                current.push(' ');
+                count += 1;
+            }
+            current.push_str(word);
+            count += chars;
+        }
+        if !current.is_empty() {
+            result.push(current);
+        }
+    }
+    result
+}
+
+fn character_name(value: &str) -> bool {
+    let mut words = value.split_whitespace();
+    let Some(first) = words.next() else {
+        return false;
+    };
+    first.chars().next().is_some_and(char::is_uppercase)
+        && value.chars().count() <= 45
+        && value
+            .chars()
+            .all(|c| c.is_alphabetic() || matches!(c, ' ' | '-' | '\'' | '’'))
+        && words.count() <= 2
+}
+
+fn suggest_direction(text: &str) -> (String, &'static str, &'static str) {
+    let mut speaker = "Narrator".to_owned();
+    if let Some((name, _)) = text.split_once(':') {
+        if character_name(name.trim()) {
+            speaker = name.trim().to_owned();
+        }
+    }
+    if speaker == "Narrator" && text.starts_with(['—', '–', '«', '"', '“']) {
+        speaker = "Dialogue".to_owned();
+        let tokens: Vec<_> = text
+            .split_whitespace()
+            .map(|word| word.trim_matches(|c: char| !c.is_alphabetic() && c != '\'' && c != '’'))
+            .collect();
+        for (index, word) in tokens.iter().enumerate() {
+            if matches!(
+                word.to_lowercase().as_str(),
+                "сказав"
+                    | "сказала"
+                    | "запитав"
+                    | "запитала"
+                    | "відповів"
+                    | "відповіла"
+                    | "прошепотів"
+                    | "прошепотіла"
+                    | "said"
+                    | "asked"
+                    | "replied"
+                    | "whispered"
+            ) {
+                if let Some(name) = tokens
+                    .get(index + 1)
+                    .filter(|name| character_name(name))
+                    .or_else(|| {
+                        index
+                            .checked_sub(1)
+                            .and_then(|i| tokens.get(i))
+                            .filter(|name| character_name(name))
+                    })
+                {
+                    speaker = (*name).to_owned();
+                    break;
+                }
+            }
+        }
+    }
+    let lower = text.to_lowercase();
+    let style = if speaker == "Narrator" {
+        "neutral"
+    } else if ["прошепот", "пошепки", "whisper"]
+        .iter()
+        .any(|cue| lower.contains(cue))
+    {
+        "whispers"
+    } else if ["закрич", "крикнув", "shouted", "screamed"]
+        .iter()
+        .any(|cue| lower.contains(cue))
+    {
+        "shouting"
+    } else if ["сердито", "angrily"].iter().any(|cue| lower.contains(cue)) {
+        "angry"
+    } else if ["сумно", "sadly"].iter().any(|cue| lower.contains(cue)) {
+        "sad"
+    } else if ["засмія", "розсмія", "laughed"]
+        .iter()
+        .any(|cue| lower.contains(cue))
+    {
+        "laughing"
+    } else if text.contains('?') {
+        "curious"
+    } else if text.contains('!') {
+        "excited"
+    } else {
+        "neutral"
+    };
+    let voice = if speaker == "Narrator" {
+        "Siren"
+    } else if speaker == "Dialogue" || speaker.chars().map(|c| c as u32).sum::<u32>() % 2 == 0 {
+        "Boyd"
+    } else {
+        "Siren"
+    };
+    (speaker, voice, style)
+}
+
+async fn suggest(State(app): State<Arc<App>>, Path(id): Path<String>) -> ApiResult<Json<Value>> {
+    let mut conn = app.db.lock()?;
+    let tx = conn.transaction().context("Suggesting voice direction")?;
+    let locked: bool = tx
+        .query_row(
+            "SELECT export_state IN ('queued','exporting') FROM studio_projects WHERE id=?1",
+            [&id],
+            |row| row.get(0),
+        )
+        .optional()
+        .context("Reading project")?
+        .ok_or_else(missing)?;
+    if locked {
+        return Err(conflict("Wait for the book export"));
+    }
+    let clips = {
+        let mut query = tx.prepare("SELECT s.id,s.text FROM studio_segments s JOIN studio_chapters c ON c.id=s.chapter_id WHERE c.project_id=?1 AND s.state='draft' AND s.engine='liltts-gpu' AND s.speaker='Narrator' AND s.voice='Siren' AND s.style='neutral'").context("Reading undirected clips")?;
+        let rows = query
+            .query_map([&id], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })
+            .context("Reading undirected clips")?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .context("Reading undirected clips")?;
+        rows
+    };
+    let mut changed = 0;
+    for (clip, text) in clips {
+        let (speaker, voice, style) = suggest_direction(&text);
+        if speaker != "Narrator" {
+            changed += tx
+                .execute(
+                    "UPDATE studio_segments SET speaker=?2,voice=?3,style=?4 WHERE id=?1",
+                    params![clip, speaker, voice, style],
+                )
+                .context("Saving suggested direction")?;
+        }
+    }
+    tx.commit().context("Saving suggested direction")?;
+    Ok(Json(json!({"suggested":changed})))
+}
+
+fn add_book(app: &App, book: Book) -> Result<String> {
+    if book.title.trim().is_empty()
+        || book.title.chars().count() > 300
+        || book.author.chars().count() > 300
+    {
+        bail!("Enter a title and author of at most 300 characters");
+    }
+    let size: usize = book
+        .chapters
+        .iter()
+        .map(|chapter| chapter.text.chars().count())
+        .sum();
+    if size == 0 || size > MAX_BOOK || book.chapters.is_empty() || book.chapters.len() > 1000 {
+        bail!("A book must contain text with at most 2,000,000 characters and 1,000 chapters");
+    }
+    let id = uid();
+    let mut conn = app.db.lock()?;
+    let tx = conn.transaction()?;
+    tx.execute(
+        "INSERT INTO studio_projects(id,title,author,created,updated) VALUES(?1,?2,?3,?4,?4)",
+        params![id, book.title.trim(), book.author.trim(), now()],
+    )?;
+    let prefs = Prefs::default();
+    let mut count = 0;
+    for (ordinal, chapter) in book.chapters.into_iter().enumerate() {
+        let segments = split(&chapter.text, app.cfg.max_chars.min(600));
+        if segments.is_empty() {
+            continue;
+        }
+        let chapter_id = uid();
+        let title: String = chapter.title.trim().chars().take(300).collect();
+        tx.execute(
+            "INSERT INTO studio_chapters(id,project_id,ordinal,title) VALUES(?1,?2,?3,?4)",
+            params![chapter_id, id, ordinal, title],
+        )?;
+        for (index, text) in segments.into_iter().enumerate() {
+            count += 1;
+            if count > 25000 {
+                bail!("Book exceeds 25,000 clips");
+            }
+            tx.execute("INSERT INTO studio_segments(id,chapter_id,ordinal,text,engine,voice,style,speed) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)",
+                params![uid(),chapter_id,index,text,prefs.engine,prefs.voice,prefs.style,prefs.speed])?;
+        }
+    }
+    if count == 0 {
+        bail!("Book contains no readable text");
+    }
+    tx.commit()?;
+    Ok(id)
+}
+
+async fn create(State(app): State<Arc<App>>, Json(book): Json<Book>) -> ApiResult<Json<Value>> {
+    Ok(Json(json!({"id":add_book(&app,book)?})))
+}
+
+#[derive(Deserialize)]
+struct Filename {
+    filename: String,
+}
+async fn import(
+    State(app): State<Arc<App>>,
+    Query(query): Query<Filename>,
+    request: Request,
+) -> ApiResult<Json<Value>> {
+    let bytes = to_bytes(request.into_body(), MAX_UPLOAD)
+        .await
+        .map_err(|_| ApiError(StatusCode::PAYLOAD_TOO_LARGE, "File exceeds 16 MiB".into()))?;
+    let dir = app.cfg.data.join("studio");
+    fs::create_dir_all(&dir)
+        .await
+        .context("Creating Studio storage")?;
+    let path = dir.join(format!("import-{}", uid()));
+    fs::write(&path, bytes).await.context("Saving upload")?;
+    let script = app
+        .cfg
+        .worker
+        .parent()
+        .context("Worker directory unavailable")?
+        .join("studio_import.py");
+    let result = timeout(
+        Duration::from_secs(40),
+        Command::new(&app.cfg.python)
+            .arg(script)
+            .arg(&path)
+            .arg(&query.filename)
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await;
+    let _ = fs::remove_file(&path).await;
+    let output = result
+        .context("Book parsing timed out")?
+        .context("Starting book parser")?;
+    if !output.status.success() {
+        return Err(ApiError(
+            StatusCode::BAD_REQUEST,
+            String::from_utf8_lossy(&output.stderr)
+                .lines()
+                .last()
+                .unwrap_or("Cannot read book")
+                .chars()
+                .take(250)
+                .collect(),
+        ));
+    }
+    let book: Book = serde_json::from_slice(&output.stdout).context("Reading parsed book")?;
+    Ok(Json(json!({"id":add_book(&app,book)?})))
+}
+
+async fn library(State(app): State<Arc<App>>) -> ApiResult<Json<Value>> {
+    let conn = app.db.lock()?;
+    let mut query = conn.prepare("SELECT p.id,p.title,p.author,p.export_state,COUNT(s.id),SUM(s.state='completed'),COALESCE(SUM(s.duration),0),SUM(s.state IN ('queued','rendering'))
+        FROM studio_projects p JOIN studio_chapters c ON c.project_id=p.id JOIN studio_segments s ON s.chapter_id=c.id GROUP BY p.id ORDER BY p.updated DESC").context("Library query")?;
+    let projects = query.query_map([], |r| Ok(json!({"id":r.get::<_,String>(0)?,"title":r.get::<_,String>(1)?,
+        "author":r.get::<_,String>(2)?,"export_state":r.get::<_,String>(3)?,"total":r.get::<_,i64>(4)?,"completed":r.get::<_,i64>(5)?,"duration":r.get::<_,f64>(6)?,"queued":r.get::<_,i64>(7)?})))
+        .context("Reading library")?.collect::<rusqlite::Result<Vec<_>>>().context("Reading projects")?;
+    Ok(Json(
+        json!({"projects":projects,"engines":app.cfg.engines(),"speeds":SPEEDS,
+            "cm5_online":app.cm5_online.load(std::sync::atomic::Ordering::Relaxed)}),
+    ))
+}
+
+async fn project(State(app): State<Arc<App>>, Path(id): Path<String>) -> ApiResult<Json<Value>> {
+    let (mut value, segments) = {
+        let conn = app.db.lock()?;
+        let p = conn.query_row("SELECT title,author,export_state,export_error FROM studio_projects WHERE id=?1", [&id], |r|
+            Ok(json!({"id":id,"title":r.get::<_,String>(0)?,"author":r.get::<_,String>(1)?,"export_state":r.get::<_,String>(2)?,"export_error":r.get::<_,Option<String>>(3)?})))
+            .optional().context("Reading project")?.ok_or_else(missing)?;
+        let mut chapters = conn
+            .prepare(
+                "SELECT id,title,ordinal FROM studio_chapters WHERE project_id=?1 ORDER BY ordinal",
+            )
+            .context("Reading chapters")?;
+        let list = chapters.query_map([&id], |r| Ok(json!({"id":r.get::<_,String>(0)?,"title":r.get::<_,String>(1)?,"ordinal":r.get::<_,i64>(2)?})))
+            .context("Reading chapters")?.collect::<rusqlite::Result<Vec<_>>>().context("Reading chapters")?;
+        let mut query = conn.prepare(&format!("SELECT {SEGMENT_COLS} FROM studio_segments s JOIN studio_chapters c ON c.id=s.chapter_id WHERE c.project_id=?1 ORDER BY c.ordinal,s.ordinal")).context("Reading clips")?;
+        let segments = query
+            .query_map([&id], segment)
+            .context("Reading clips")?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .context("Reading clips")?;
+        let mut value = p;
+        value["chapters"] = json!(list);
+        (value, segments)
+    };
+    let snapshot = app.db.progress_snapshot()?;
+    let mut remaining = [0.0_f64; 2];
+    let mut queued = [0; 2];
+    let mut active_ids = Vec::new();
+    let mut clips = Vec::with_capacity(segments.len());
+    for clip in segments {
+        let lane = usize::from(remote_engine(&clip.prefs.engine));
+        let mut item = json!(clip);
+        if clip.state == "queued" {
+            queued[lane] += 1;
+            remaining[lane] += crate::progress::estimate_synthesis(
+                &clip.prefs,
+                clip.text.chars().count(),
+                &snapshot.engine_rates,
+            ) + 1.5;
+        }
+        if clip.state == "rendering" {
+            queued[lane] += 1;
+            if let Some(job) = clip
+                .job_id
+                .as_deref()
+                .map(|job_id| app.db.get_job(job_id))
+                .transpose()?
+                .flatten()
+            {
+                item["progress"] = json!(if job.work_total > 0 {
+                    100 * job.work_completed / job.work_total
+                } else {
+                    0
+                });
+                item["phase"] = json!(job.phase);
+                active_ids.push(job.id.clone());
+                if matches!(job.state.as_str(), "queued" | "running") {
+                    remaining[lane] +=
+                        crate::progress::processing_remaining(&job, &snapshot.engine_rates, now());
+                }
+            }
+        }
+        clips.push(item);
+    }
+    for job in &snapshot.jobs {
+        let lane = usize::from(remote_engine(&job.prefs.engine));
+        if queued[lane] > 0
+            && matches!(job.state.as_str(), "queued" | "running")
+            && !active_ids.contains(&job.id)
+        {
+            remaining[lane] +=
+                crate::progress::processing_remaining(job, &snapshot.engine_rates, now());
+        }
+    }
+    value["paused"] = json!(snapshot.paused);
+    let cm5_waiting = queued[1] > 0 && !app.cm5_online.load(std::sync::atomic::Ordering::Relaxed);
+    value["cm5_waiting"] = json!(cm5_waiting);
+    value["eta_seconds"] = json!((queued.iter().sum::<i32>() > 0
+        && !snapshot.paused
+        && !cm5_waiting)
+        .then_some(remaining[0].max(remaining[1])));
+    value["segments"] = json!(clips);
+    Ok(Json(value))
+}
+
+#[derive(Deserialize)]
+struct Edit {
+    text: String,
+    speaker: String,
+    prefs: Prefs,
+}
+async fn edit(
+    State(app): State<Arc<App>>,
+    Path(id): Path<String>,
+    Json(mut request): Json<Edit>,
+) -> ApiResult<Json<Value>> {
+    request.prefs.format = "wav".into();
+    request.prefs.validate()?;
+    app.cfg.validate_engine(&request.prefs.engine)?;
+    if request.text.trim().is_empty()
+        || request.text.chars().count() > app.cfg.max_chars.min(1200)
+        || request.speaker.chars().count() > 100
+    {
+        return Err(ApiError(
+            StatusCode::BAD_REQUEST,
+            "Invalid clip text or speaker label".into(),
+        ));
+    }
+    let mut conn = app.db.lock()?;
+    let tx = conn.transaction().context("Editing clip")?;
+    let project: String = tx.query_row("SELECT c.project_id FROM studio_segments s JOIN studio_chapters c ON c.id=s.chapter_id WHERE s.id=?1", [&id], |r| r.get(0)).optional().context("Reading clip")?.ok_or_else(missing)?;
+    let locked: bool = tx
+        .query_row(
+            "SELECT export_state IN ('queued','exporting') FROM studio_projects WHERE id=?1",
+            [&project],
+            |r| r.get(0),
+        )
+        .context("Checking export")?;
+    if locked {
+        return Err(conflict("Wait for the book export"));
+    }
+    let changed = tx.execute("UPDATE studio_segments SET text=?2,speaker=?3,engine=?4,voice=?5,style=?6,speed=?7,state='draft',duration=NULL,seconds=NULL,error=NULL,job_id=NULL
+        WHERE id=?1 AND state NOT IN ('queued','rendering')",
+        params![id,request.text.trim(),request.speaker.trim(),request.prefs.engine,request.prefs.voice,request.prefs.style,request.prefs.speed]).context("Updating clip")?;
+    if changed == 0 {
+        return Err(conflict("Cancel a queued or rendering clip before editing"));
+    }
+    tx.execute(
+        "UPDATE studio_projects SET export_state='draft',export_error=NULL,updated=?2 WHERE id=?1",
+        params![project, now()],
+    )
+    .context("Invalidating export")?;
+    tx.commit().context("Saving clip")?;
+    Ok(Json(json!({"ok":true})))
+}
+
+#[derive(Deserialize)]
+struct Scope {
+    chapter_id: Option<String>,
+    segment_id: Option<String>,
+}
+async fn render(
+    State(app): State<Arc<App>>,
+    Path(id): Path<String>,
+    Json(scope): Json<Scope>,
+) -> ApiResult<Json<Value>> {
+    let mut conn = app.db.lock()?;
+    let tx = conn.transaction().context("Queueing clips")?;
+    let state: String = tx
+        .query_row(
+            "SELECT export_state FROM studio_projects WHERE id=?1",
+            [&id],
+            |r| r.get(0),
+        )
+        .optional()
+        .context("Reading project")?
+        .ok_or_else(missing)?;
+    if state == "exporting" || state == "queued" {
+        return Err(conflict("Wait for the book export"));
+    }
+    let changed = tx.execute("UPDATE studio_segments SET state='queued',job_id=NULL,error=NULL
+        WHERE chapter_id IN (SELECT id FROM studio_chapters WHERE project_id=?1 AND (?2 IS NULL OR id=?2))
+        AND (?3 IS NULL OR id=?3) AND state IN ('draft','failed','cancelled')",
+        params![id,scope.chapter_id,scope.segment_id]).context("Queueing clips")?;
+    if changed > 0 {
+        tx.execute("UPDATE studio_projects SET export_state='draft',export_error=NULL,updated=?2 WHERE id=?1",params![id,now()]).context("Updating project")?;
+    }
+    tx.commit().context("Saving queue")?;
+    Ok(Json(json!({"queued":changed})))
+}
+
+async fn cancel(State(app): State<Arc<App>>, Path(id): Path<String>) -> ApiResult<Json<Value>> {
+    let mut conn = app.db.lock()?;
+    let tx = conn.transaction().context("Cancelling clips")?;
+    tx.execute("UPDATE jobs SET cancel_requested=1,state=CASE WHEN state='queued' THEN 'cancelled' ELSE state END,
+        phase=CASE WHEN state='queued' THEN 'cancelled' ELSE 'cancelling' END,finished=CASE WHEN state='queued' THEN ?2 ELSE finished END
+        WHERE state IN ('queued','running') AND id IN (SELECT s.job_id FROM studio_segments s JOIN studio_chapters c ON c.id=s.chapter_id WHERE c.project_id=?1 AND s.state='rendering')",params![id,now()]).context("Cancelling active job")?;
+    tx.execute("UPDATE studio_segments SET state='cancelled',job_id=NULL WHERE state IN ('queued','rendering')
+        AND chapter_id IN (SELECT id FROM studio_chapters WHERE project_id=?1)",[&id]).context("Cancelling remaining clips")?;
+    tx.execute("UPDATE studio_projects SET export_state='draft' WHERE id=?1 AND export_state IN ('queued','exporting')",[&id]).context("Cancelling export")?;
+    tx.commit().context("Saving cancellation")?;
+    Ok(Json(json!({"ok":true})))
+}
+
+async fn export(State(app): State<Arc<App>>, Path(id): Path<String>) -> ApiResult<Json<Value>> {
+    let conn = app.db.lock()?;
+    let changed = conn.execute("UPDATE studio_projects SET export_state='queued',export_error=NULL WHERE id=?1 AND export_state IN ('draft','failed') AND
+        NOT EXISTS(SELECT 1 FROM studio_segments s JOIN studio_chapters c ON c.id=s.chapter_id WHERE c.project_id=?1 AND s.state<>'completed')",[&id]).context("Queueing export")?;
+    if changed == 0 {
+        return Err(conflict("Complete every clip before exporting"));
+    }
+    Ok(Json(json!({"ok":true})))
+}
+
+async fn stream_file(
+    path: PathBuf,
+    mime: &'static str,
+    filename: &'static str,
+) -> ApiResult<Response> {
+    let file = fs::File::open(path).await.map_err(|_| missing())?;
+    let len = file.metadata().await.context("Reading audio")?.len();
+    Ok(Response::builder()
+        .header(header::CONTENT_TYPE, mime)
+        .header(header::CONTENT_LENGTH, len.to_string())
+        .header(header::CONTENT_DISPOSITION, filename)
+        .body(Body::from_stream(ReaderStream::new(file)))
+        .context("Streaming audio")?)
+}
+
+async fn segment_audio(State(app): State<Arc<App>>, Path(id): Path<String>) -> ApiResult<Response> {
+    let project: String = app.db.lock()?.query_row("SELECT c.project_id FROM studio_segments s JOIN studio_chapters c ON c.id=s.chapter_id WHERE s.id=?1 AND s.state='completed'", [&id], |r| r.get(0)).optional().context("Reading clip")?.ok_or_else(missing)?;
+    stream_file(
+        folder(&app, &project).join(format!("{id}.wav")),
+        "audio/wav",
+        "inline",
+    )
+    .await
+}
+async fn book_audio(State(app): State<Arc<App>>, Path(id): Path<String>) -> ApiResult<Response> {
+    let exists: bool = app
+        .db
+        .lock()?
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM studio_projects WHERE id=?1 AND export_state='ready')",
+            [&id],
+            |r| r.get(0),
+        )
+        .context("Reading export")?;
+    if !exists {
+        return Err(missing());
+    }
+    stream_file(
+        folder(&app, &id).join("book.m4b"),
+        "audio/mp4",
+        "attachment; filename=audiobook.m4b",
+    )
+    .await
+}
+
+fn dispatch(app: &App, remote: bool) -> Result<bool> {
+    if remote && !app.cm5_online.load(std::sync::atomic::Ordering::Relaxed) {
+        return Ok(false);
+    }
+    let mut conn = app.db.lock()?;
+    let tx = conn.transaction()?;
+    let busy: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM jobs WHERE state IN ('queued','running') AND (engine LIKE 'piper-rknn-%')=?1) OR EXISTS(SELECT 1 FROM studio_segments WHERE state='rendering' AND (engine LIKE 'piper-rknn-%')=?1) OR EXISTS(SELECT 1 FROM settings WHERE key='paused' AND value='1')",[remote], |r|r.get(0))?;
+    if busy {
+        return Ok(false);
+    }
+    let next = tx.query_row(&format!("SELECT {SEGMENT_COLS} FROM studio_segments s JOIN studio_chapters c ON c.id=s.chapter_id
+        JOIN studio_projects p ON p.id=c.project_id WHERE s.state='queued' AND (s.engine LIKE 'piper-rknn-%')=?1 ORDER BY p.created,c.ordinal,s.ordinal LIMIT 1"),[remote],segment).optional()?;
+    let Some(clip) = next else { return Ok(false) };
+    let id = uid();
+    tx.execute("INSERT INTO jobs(id,user_id,source_key,text,chars,engine,voice,style,format,speed,created) VALUES(?1,0,?2,?3,?4,?5,?6,?7,'wav',?8,?9)",
+        params![id,format!("studio:{}:{id}",clip.id),clip.text,clip.text.chars().count(),clip.prefs.engine,clip.prefs.voice,clip.prefs.style,clip.prefs.speed,now()])?;
+    tx.execute(
+        "UPDATE studio_segments SET state='rendering',job_id=?2 WHERE id=?1",
+        params![clip.id, id],
+    )?;
+    tx.commit()?;
+    Ok(true)
+}
+
+async fn ffmpeg(command: &mut Command, seconds: u64) -> Result<()> {
+    let output = timeout(
+        Duration::from_secs(seconds),
+        command.kill_on_drop(true).output(),
+    )
+    .await??;
+    if !output.status.success() {
+        bail!(
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+                .chars()
+                .take(350)
+                .collect::<String>()
+        );
+    }
+    Ok(())
+}
+
+async fn collect(app: &App) -> Result<()> {
+    let pending = {
+        let conn = app.db.lock()?;
+        conn.query_row("SELECT s.id,c.project_id,s.job_id FROM studio_segments s JOIN studio_chapters c ON c.id=s.chapter_id JOIN jobs j ON j.id=s.job_id WHERE s.state='rendering' AND j.state NOT IN ('queued','running') LIMIT 1",[], |r|
+            Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?))).optional()?
+    };
+    let Some((id, project, job_id)) = pending else {
+        return Ok(());
+    };
+    let job = app.db.get_job(&job_id)?.context("Studio job missing")?;
+    if job.state == "queued" || job.state == "running" {
+        return Ok(());
+    }
+    let mut state = job.state.clone();
+    let mut error = job.error.clone();
+    if state == "completed" {
+        let dir = folder(app, &project);
+        let copied = async {
+            fs::create_dir_all(&dir).await?;
+            let tmp = dir.join(format!("{id}.tmp.wav"));
+            ffmpeg(
+                Command::new(&app.cfg.ffmpeg)
+                    .args(["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i"])
+                    .arg(app.cfg.audio_path(&job.id, "wav"))
+                    .args(["-ac", "1", "-ar", "24000", "-c:a", "pcm_s16le"])
+                    .arg(&tmp),
+                120,
+            )
+            .await?;
+            fs::rename(tmp, dir.join(format!("{id}.wav"))).await?;
+            Ok::<(), anyhow::Error>(())
+        }
+        .await;
+        if let Err(e) = copied {
+            state = "failed".into();
+            error = Some(e.to_string());
+        }
+    } else if state != "cancelled" && state != "failed" {
+        state = "failed".into();
+        error = Some("Rendered audio is unavailable".into());
+    }
+    app.db.lock()?.execute("UPDATE studio_segments SET state=?3,duration=?4,seconds=?5,error=?6 WHERE id=?1 AND job_id=?2 AND state='rendering'",
+        params![id,job_id,state,job.duration,job.synthesis_seconds,error])?;
+    Ok(())
+}
+
+fn metadata(value: &str) -> String {
+    value
+        .replace('\\', "\\\\")
+        .replace('=', "\\=")
+        .replace(';', "\\;")
+        .replace('#', "\\#")
+        .replace(['\r', '\n'], " ")
+}
+
+async fn assemble(app: &App, id: &str) -> Result<()> {
+    let (title, author, clips) = {
+        let conn = app.db.lock()?;
+        let (title, author) = conn.query_row(
+            "SELECT title,author FROM studio_projects WHERE id=?1",
+            [id],
+            |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+        )?;
+        let mut query = conn.prepare("SELECT s.id,c.id,c.title,s.duration FROM studio_segments s JOIN studio_chapters c ON c.id=s.chapter_id
+            WHERE c.project_id=?1 AND s.state='completed' ORDER BY c.ordinal,s.ordinal")?;
+        let clips = query
+            .query_map([id], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, f64>(3)?,
+                ))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        (title, author, clips)
+    };
+    if clips.is_empty() {
+        bail!("No completed clips");
+    }
+    let dir = folder(app, id);
+    let mut list = String::new();
+    let mut tags = format!(
+        ";FFMETADATA1\ntitle={}\nartist={}\n",
+        metadata(&title),
+        metadata(&author)
+    );
+    let mut elapsed = 0.0;
+    let mut start = 0.0;
+    let mut chapter = (&clips[0].1, &clips[0].2);
+    for (clip, chapter_id, name, seconds) in &clips {
+        if chapter.0 != chapter_id {
+            tags.push_str(&format!(
+                "[CHAPTER]\nTIMEBASE=1/1000\nSTART={}\nEND={}\ntitle={}\n",
+                (start * 1000.0_f64).round() as u64,
+                (elapsed * 1000.0_f64).round() as u64,
+                metadata(chapter.1)
+            ));
+            chapter = (chapter_id, name);
+            start = elapsed;
+        }
+        list.push_str(&format!("file '{clip}.wav'\n"));
+        elapsed += seconds;
+    }
+    tags.push_str(&format!(
+        "[CHAPTER]\nTIMEBASE=1/1000\nSTART={}\nEND={}\ntitle={}\n",
+        (start * 1000.0_f64).round() as u64,
+        (elapsed * 1000.0_f64).round() as u64,
+        metadata(chapter.1)
+    ));
+    fs::write(dir.join("concat.txt"), list).await?;
+    fs::write(dir.join("chapters.txt"), tags).await?;
+    ffmpeg(
+        Command::new(&app.cfg.ffmpeg).current_dir(&dir).args([
+            "-nostdin",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-y",
+            "-f",
+            "concat",
+            "-safe",
+            "1",
+            "-i",
+            "concat.txt",
+            "-f",
+            "ffmetadata",
+            "-i",
+            "chapters.txt",
+            "-map",
+            "0:a",
+            "-map_metadata",
+            "1",
+            "-map_chapters",
+            "1",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "64k",
+            "-movflags",
+            "+faststart",
+            "-f",
+            "mp4",
+            "book.tmp.mp4",
+        ]),
+        3600,
+    )
+    .await?;
+    fs::rename(dir.join("book.tmp.mp4"), dir.join("book.m4b")).await?;
+    Ok(())
+}
+
+async fn next_export(app: &App) -> Result<()> {
+    let id = {
+        let conn = app.db.lock()?;
+        let id: Option<String> = conn.query_row("SELECT id FROM studio_projects WHERE export_state='queued' AND NOT EXISTS(SELECT 1 FROM jobs WHERE state IN ('queued','running')) ORDER BY updated LIMIT 1",[],|r|r.get(0)).optional()?;
+        if let Some(id) = &id {
+            conn.execute(
+                "UPDATE studio_projects SET export_state='exporting' WHERE id=?1",
+                [id],
+            )?;
+        }
+        id
+    };
+    if let Some(id) = id {
+        let result = assemble(app, &id).await;
+        let (state, error) = match result {
+            Ok(()) => ("ready", None),
+            Err(error) => ("failed", Some(error.to_string())),
+        };
+        app.db.lock()?.execute("UPDATE studio_projects SET export_state=?2,export_error=?3 WHERE id=?1 AND export_state='exporting'",params![id,state,error])?;
+    }
+    Ok(())
+}
+
+pub async fn run(app: Arc<App>) {
+    loop {
+        if let Err(error) = collect(&app).await {
+            tracing::warn!(%error,"Studio clip collection failed");
+        }
+        let mut dispatched = false;
+        for remote in [false, true] {
+            match dispatch(&app, remote) {
+                Ok(true) => {
+                    app.wake.notify_waiters();
+                    dispatched = true;
+                }
+                Ok(false) => {}
+                Err(error) => tracing::warn!(%error,"Studio dispatch failed"),
+            }
+        }
+        if !dispatched {
+            if let Err(error) = next_export(&app).await {
+                tracing::warn!(%error,"Studio export failed");
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(1200)).await;
+    }
+}

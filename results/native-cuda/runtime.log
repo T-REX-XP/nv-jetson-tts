@@ -1,0 +1,8 @@
+load_seconds=14.7962
+2026-12-22 15:24:58.636080002 [E:onnxruntime:liltts-probe, cuda_call.cc:118 CudaCall] CUDNN failure 4: CUDNN_STATUS_INTERNAL_ERROR ; GPU=0 ; hostname=jetson-desktop ; expr=cudnnFindConvolutionBackwardDataAlgorithmEx( CudnnHandle(), s_.w_desc, w_data, s_.x_tensor, x_data, s_.conv_desc, s_.y_tensor, y_data, 1, &algo_count, &perf, algo_search_workspace.get(), AlgoSearchWorkspaceSize); 
+2026-12-22 15:24:58.636169899 [E:onnxruntime:, sequential_executor.cc:364 Execute] Non-zero status code returned while running ConvTranspose node. Name:'/ConvTranspose' Status Message: CUDNN error executing cudnnFindConvolutionBackwardDataAlgorithmEx( CudnnHandle(), s_.w_desc, w_data, s_.x_tensor, x_data, s_.conv_desc, s_.y_tensor, y_data, 1, &algo_count, &perf, algo_search_workspace.get(), AlgoSearchWorkspaceSize)
+terminate called after throwing an instance of 'onnxruntime::OnnxRuntimeException'
+  what():  /media/nvidia/8c9249d6-0ce4-40a6-bd5a-0fad354db986/yxh/audio/onnxruntime/onnxruntime/core/providers/cuda/cuda_call.cc:122 bool onnxruntime::CudaCall(ERRTYPE, const char*, const char*, ERRTYPE, const char*) [with ERRTYPE = cudaError; bool THRW = true] /media/nvidia/8c9249d6-0ce4-40a6-bd5a-0fad354db986/yxh/audio/onnxruntime/onnxruntime/core/providers/cuda/cuda_call.cc:116 bool onnxruntime::CudaCall(ERRTYPE, const char*, const char*, ERRTYPE, const char*) [with ERRTYPE = cudaError; bool THRW = true] CUDA failure 702: the launch timed out and was terminated ; GPU=0 ; hostname=jetson-desktop ; expr=cudaEventDestroy(read_event_); 
+
+
+timeout: the monitored command dumped core

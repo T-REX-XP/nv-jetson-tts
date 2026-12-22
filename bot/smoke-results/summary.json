@@ -1,0 +1,95 @@
+{
+  "passed": true,
+  "jobs": [
+    {
+      "engine": "piper-medium",
+      "voice": "tetiana",
+      "style": "neutral",
+      "format": "wav",
+      "codec": "pcm_s16le",
+      "seconds": 3.4133333333333336,
+      "delivery": "local",
+      "synthesis_seconds": 6.181728959999873
+    },
+    {
+      "engine": "liltts-gpu",
+      "voice": "Siren",
+      "style": "neutral",
+      "format": "mp3",
+      "codec": "mp3",
+      "seconds": 3.530666666666667,
+      "delivery": "sent",
+      "synthesis_seconds": 0.8116118160000951
+    },
+    {
+      "engine": "piper-english",
+      "voice": "lessac",
+      "style": "neutral",
+      "format": "m4b",
+      "codec": "aac",
+      "seconds": 4.531791383219955,
+      "delivery": "sent",
+      "synthesis_seconds": 6.421154443999967
+    },
+    {
+      "engine": "piper-lada",
+      "voice": "lada",
+      "style": "neutral",
+      "format": "opus",
+      "codec": "opus",
+      "seconds": 1.944,
+      "delivery": "sent",
+      "synthesis_seconds": 4.508410354999796
+    },
+    {
+      "engine": "liltts-gpu",
+      "voice": "Boyd",
+      "style": "happy",
+      "format": "mp3",
+      "codec": "mp3",
+      "seconds": 3.576,
+      "delivery": "sent",
+      "synthesis_seconds": 0.5739791880000666
+    }
+  ],
+  "public_users": 5,
+  "gpu_remained_warm": true,
+  "deduplication": true,
+  "per_user_limit": true,
+  "block_cancels_queued": true,
+  "queue_pause_resume": true,
+  "restart_persistence": true,
+  "admin_auth": true,
+  "csrf_guard": true,
+  "admin_download": true,
+  "mock_uploads": [
+    {
+      "method": "sendAudio",
+      "size": 30032,
+      "mp3": true,
+      "ogg": false,
+      "mp4": false
+    },
+    {
+      "method": "sendVoice",
+      "size": 12461,
+      "mp3": false,
+      "ogg": true,
+      "mp4": false
+    },
+    {
+      "method": "sendDocument",
+      "size": 41639,
+      "mp3": false,
+      "ogg": false,
+      "mp4": true
+    },
+    {
+      "method": "sendAudio",
+      "size": 29841,
+      "mp3": true,
+      "ogg": false,
+      "mp4": false
+    }
+  ]
+}

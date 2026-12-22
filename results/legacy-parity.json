@@ -1,0 +1,56 @@
+[
+  {
+    "case": "alert",
+    "samples": [
+      60928,
+      60928,
+      60928
+    ],
+    "ort120_converted": {
+      "max_absolute_difference": 6.103701895199438e-05,
+      "correlation": 0.9999999984417742,
+      "rmse": 4.268673965740833e-06
+    },
+    "ort111_converted": {
+      "max_absolute_difference": 6.103701895199438e-05,
+      "correlation": 0.9999999984417742,
+      "rmse": 4.268673965740833e-06
+    }
+  },
+  {
+    "case": "status",
+    "samples": [
+      168704,
+      168704,
+      168704
+    ],
+    "ort120_converted": {
+      "max_absolute_difference": 9.155552842804449e-05,
+      "correlation": 0.9999999980532472,
+      "rmse": 3.964554226907159e-06
+    },
+    "ort111_converted": {
+      "max_absolute_difference": 9.155552842804449e-05,
+      "correlation": 0.9999999980532472,
+      "rmse": 3.964554226907159e-06
+    }
+  },
+  {
+    "case": "narration",
+    "samples": [
+      495104,
+      495104,
+      495104
+    ],
+    "ort120_converted": {
+      "max_absolute_difference": 0.003448591570787682,
+      "correlation": 0.9999997723883403,
+      "rmse": 3.7763533219773176e-05
+    },
+    "ort111_converted": {
+      "max_absolute_difference": 0.003448591570787682,
+      "correlation": 0.9999997723883403,
+      "rmse": 3.7763533219773176e-05
+    }
+  }
+]

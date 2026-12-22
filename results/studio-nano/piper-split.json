@@ -1,0 +1,58 @@
+[
+  {
+    "voice": "uk_UA-lada-x_low",
+    "onnx_opset": 15,
+    "boundary_name": "/dec/LeakyRelu_output_0",
+    "channels": 256,
+    "hop_samples": 256,
+    "window_frames": 128,
+    "context_frames": 24,
+    "stride_frames": 80,
+    "test_latent_frames": 472,
+    "audio_samples": 120832,
+    "full_vs_split_max_error": 0.0,
+    "stream_vs_full_max_error": 0.0,
+    "stream_vs_full_correlation": 1.0,
+    "decoder_operators": [
+      "Add",
+      "Conv",
+      "ConvTranspose",
+      "Div",
+      "LeakyRelu",
+      "Tanh",
+      "Unsqueeze"
+    ],
+    "encoder_seconds_cpu_including_session_load": 1.1099999999860302,
+    "first_decoder_chunk_seconds_cpu": 0.0779999999795109,
+    "decoder_device": "desktop ONNX Runtime CPU",
+    "rknn_conversion_tested": false
+  },
+  {
+    "voice": "uk_UA-ukrainian_tts-medium",
+    "onnx_opset": 15,
+    "boundary_name": "/dec/LeakyRelu_output_0",
+    "channels": 256,
+    "hop_samples": 256,
+    "window_frames": 128,
+    "context_frames": 24,
+    "stride_frames": 80,
+    "test_latent_frames": 875,
+    "audio_samples": 224000,
+    "full_vs_split_max_error": 0.0,
+    "stream_vs_full_max_error": 0.0,
+    "stream_vs_full_correlation": 1.0,
+    "decoder_operators": [
+      "Add",
+      "Conv",
+      "ConvTranspose",
+      "Div",
+      "LeakyRelu",
+      "Tanh",
+      "Unsqueeze"
+    ],
+    "encoder_seconds_cpu_including_session_load": 1.3439999999827705,
+    "first_decoder_chunk_seconds_cpu": 0.0779999999795109,
+    "decoder_device": "desktop ONNX Runtime CPU",
+    "rknn_conversion_tested": false
+  }
+]

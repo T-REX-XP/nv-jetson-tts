@@ -1,0 +1,32 @@
+[
+  {
+    "case": "alert",
+    "samples": [
+      60928,
+      60928
+    ],
+    "correlation": 0.9999999984535508,
+    "max_abs_difference": 6.103701895199438e-05,
+    "rmse": 4.252528471580824e-06
+  },
+  {
+    "case": "status",
+    "samples": [
+      168704,
+      168704
+    ],
+    "correlation": 0.9999999980553101,
+    "max_abs_difference": 9.155552842804449e-05,
+    "rmse": 3.9624648701207255e-06
+  },
+  {
+    "case": "narration",
+    "samples": [
+      495104,
+      495104
+    ],
+    "correlation": 0.9999997724085348,
+    "max_abs_difference": 0.003448591570787682,
+    "rmse": 3.776186439020852e-05
+  }
+]

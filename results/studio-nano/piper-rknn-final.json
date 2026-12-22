@@ -1,0 +1,38 @@
+[
+  {
+    "onnx": ".cache/models/piper-split/uk_UA-lada-x_low/decoder-30.onnx",
+    "input": "/dec/LeakyRelu_output_0",
+    "shape": [
+      1,
+      256,
+      30
+    ],
+    "target": "rk3588",
+    "load_status": 0,
+    "build_status": 0,
+    "export_status": 0,
+    "rknn_bytes": 3722190,
+    "simulator_status": 0,
+    "output_samples": 7680,
+    "simulator_max_error": 4.434306174516678e-05,
+    "simulator_correlation": 0.9999272374894458
+  },
+  {
+    "onnx": ".cache/models/piper-split/uk_UA-ukrainian_tts-medium/decoder-30.onnx",
+    "input": "/dec/LeakyRelu_output_0",
+    "shape": [
+      1,
+      256,
+      30
+    ],
+    "target": "rk3588",
+    "load_status": 0,
+    "build_status": 0,
+    "export_status": 0,
+    "rknn_bytes": 3722190,
+    "simulator_status": 0,
+    "output_samples": 7680,
+    "simulator_max_error": 6.734952330589294e-05,
+    "simulator_correlation": 0.9999779048532849
+  }
+]

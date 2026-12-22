@@ -1,0 +1,21 @@
+{
+  "long_forward": [
+    "Jetson TTS · Job ddfd2621\n⏸ Waiting (queue paused)\n\n░░░░░░░░░░ 0%\n📋 Queue position: 1 (0 ahead)\n⏳ Estimated time remaining: Queue paused\n\n🎧 Est. audio duration: ~1m 11s\n\n🔊 liltts · CUDA · Boyd\n🎚 MP3 · 1× · happy",
+    "Jetson TTS · Job ddfd2621\n⏳ Queued\n\n░░░░░░░░░░ 0%\n📋 Queue position: 1 (0 ahead)\n⏳ Estimated time remaining: ~15s\n\n🎧 Est. audio duration: ~1m 11s\n\n🔊 liltts · CUDA · Boyd\n🎚 MP3 · 1× · happy",
+    "Jetson TTS · Job ddfd2621\n🎙 Synthesizing speech\n\n░░░░░░░░░░ 0% · 0/50 segments\n📋 Queue position: 1 (processing now)\n⏳ Estimated time remaining: ~15s\n⏱ Elapsed: 0s\n\n🎧 Est. audio duration: ~1m 11s\n\n🔊 liltts · CUDA · Boyd\n🎚 MP3 · 1× · happy",
+    "Jetson TTS · Job ddfd2621\n🎙 Synthesizing speech\n\n██░░░░░░░░ 28% · 14/50 segments\n📋 Queue position: 1 (processing now)\n⏳ Estimated time remaining: ~15s\n⏱ Elapsed: 4s\n\n🎧 Audio rendered: 26s / ~1m 32s\n\n🔊 liltts · CUDA · Boyd\n🎚 MP3 · 1× · happy",
+    "Jetson TTS · Job ddfd2621\n🎙 Synthesizing speech\n\n█████░░░░░ 57% · 29/50 segments\n📋 Queue position: 1 (processing now)\n⏳ Estimated time remaining: ~15s\n⏱ Elapsed: 8s\n\n🎧 Audio rendered: 53s / ~1m 32s\n\n🔊 liltts · CUDA · Boyd\n🎚 MP3 · 1× · happy",
+    "Jetson TTS · Job ddfd2621\n🎙 Synthesizing speech\n\n████████░░ 88% · 44/50 segments\n📋 Queue position: 1 (processing now)\n⏳ Estimated time remaining: ~7s\n⏱ Elapsed: 12s\n\n🎧 Audio rendered: 1m 21s / ~1m 32s\n\n🔊 liltts · CUDA · Boyd\n🎚 MP3 · 1× · happy",
+    "Jetson TTS · Job ddfd2621\n✅ Audio delivered\n\n██████████ 100% · 50/50 segments\n📋 Queue position: — (left queue)\n⏳ Estimated time remaining: 0s\n⏱ Render time: 16s\n\n🎧 Audio duration: 1m 32s\n⚡ Generated in 13.8s · 6.7× real time\n\n🔊 liltts · CUDA · Boyd\n🎚 MP3 · 1× · happy"
+  ],
+  "queued_job": [
+    "Jetson TTS · Job 6e513416\n⏸ Waiting (queue paused)\n\n░░░░░░░░░░ 0%\n📋 Queue position: 2 (1 ahead)\n⏳ Estimated time remaining: Queue paused\n\n🎧 Est. audio duration: ~2s\n\n🔊 Piper Lada · CPU · lada\n🎚 OPUS · 1.2× · neutral",
+    "Jetson TTS · Job 6e513416\n⏳ Queued\n\n░░░░░░░░░░ 0%\n📋 Queue position: 2 (1 ahead)\n⏳ Estimated time remaining: ~20s\n\n🎧 Est. audio duration: ~2s\n\n🔊 Piper Lada · CPU · lada\n🎚 OPUS · 1.2× · neutral",
+    "Jetson TTS · Job 6e513416\n⏳ Queued\n\n░░░░░░░░░░ 0%\n📋 Queue position: 2 (1 ahead)\n⏳ Estimated time remaining: ~25s\n\n🎧 Est. audio duration: ~2s\n\n🔊 Piper Lada · CPU · lada\n🎚 OPUS · 1.2× · neutral",
+    "Jetson TTS · Job 6e513416\n⏳ Queued\n\n░░░░░░░░░░ 0%\n📋 Queue position: 2 (1 ahead)\n⏳ Estimated time remaining: ~20s\n\n🎧 Est. audio duration: ~2s\n\n🔊 Piper Lada · CPU · lada\n🎚 OPUS · 1.2× · neutral",
+    "Jetson TTS · Job 6e513416\n⏳ Queued\n\n░░░░░░░░░░ 0%\n📋 Queue position: 2 (1 ahead)\n⏳ Estimated time remaining: ~15s\n\n🎧 Est. audio duration: ~2s\n\n🔊 Piper Lada · CPU · lada\n🎚 OPUS · 1.2× · neutral",
+    "Jetson TTS · Job 6e513416\n⏳ Queued\n\n░░░░░░░░░░ 0%\n📋 Queue position: 2 (1 ahead)\n⏳ Estimated time remaining: ~10s\n\n🎧 Est. audio duration: ~2s\n\n🔊 Piper Lada · CPU · lada\n🎚 OPUS · 1.2× · neutral",
+    "Jetson TTS · Job 6e513416\n⚙️ Starting synthesis\n\n░░░░░░░░░░ 0%\n📋 Queue position: 1 (processing now)\n⏳ Estimated time remaining: ~7s\n⏱ Elapsed: 2s\n\n🎧 Est. audio duration: ~2s\n\n🔊 Piper Lada · CPU · lada\n🎚 OPUS · 1.2× · neutral",
+    "Jetson TTS · Job 6e513416\n✅ Audio delivered\n\n██████████ 100% · 2/2 segments\n📋 Queue position: — (left queue)\n⏳ Estimated time remaining: 0s\n⏱ Render time: 5s\n\n🎧 Audio duration: 3s\n⚡ Generated in 5.0s · 0.6× real time\n\n🔊 Piper Lada · CPU · lada\n🎚 OPUS · 1.2× · neutral"
+  ]
+}

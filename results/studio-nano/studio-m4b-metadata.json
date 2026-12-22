@@ -1,0 +1,33 @@
+{
+    "chapters": [
+        {
+            "id": 0,
+            "time_base": "1/1000",
+            "start": 0,
+            "start_time": "0.000000",
+            "end": 6349,
+            "end_time": "6.349000",
+            "tags": {
+                "title": "Повернення"
+            }
+        },
+        {
+            "id": 1,
+            "time_base": "1/1000",
+            "start": 6349,
+            "start_time": "6.349000",
+            "end": 10971,
+            "end_time": "10.971000",
+            "tags": {
+                "title": "Вогонь"
+            }
+        }
+    ],
+    "format": {
+        "duration": "11.014000",
+        "tags": {
+            "title": "Зимовий вечір · Studio demo",
+            "artist": "Тестова оповідь"
+        }
+    }
+}

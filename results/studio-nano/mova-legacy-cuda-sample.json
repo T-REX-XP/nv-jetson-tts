@@ -1,0 +1,15 @@
+{
+  "sample": "Привіт! Як твої справи?",
+  "ipa": "prɪʋʲi´t! jɐk twɔji´ sprɐ´ʋɪ?",
+  "speech_codes": 140,
+  "end_token_seen": false,
+  "gpu_tokens_per_second": 8.686463053472993,
+  "generation_seconds_including_model_load": null,
+  "decoder_load_seconds": 9.87833135800065,
+  "decoder_seconds": 2.3417641059986636,
+  "audio_seconds": 2.78,
+  "generator": "llama.cpp b5050 CUDA",
+  "decoder": "NeuCodec ONNX CPU",
+  "decoder_input": "['s0', 1, 's1']",
+  "sampling": "legacy llama.cpp CLI, not official Mova Python sampler"
+}

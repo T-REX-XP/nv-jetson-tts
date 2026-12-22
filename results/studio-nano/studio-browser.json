@@ -1,0 +1,17 @@
+{
+  "desktop": {
+    "overflow": false,
+    "title": "Зимовий вечір · Studio demo",
+    "clips": "5 / 5",
+    "previewVisible": true,
+    "castButton": true
+  },
+  "mobile": {
+    "overflow": false,
+    "title": "Зимовий вечір · Studio demo",
+    "clips": "5 / 5",
+    "previewVisible": true,
+    "castButton": true
+  },
+  "errors": []
+}

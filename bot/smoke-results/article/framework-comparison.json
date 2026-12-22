@@ -1,0 +1,61 @@
+{
+  "input": "Korrespondent article shared by user",
+  "html_bytes": 101424,
+  "reference_blocks": 8,
+  "reference_body_chars": 1569,
+  "title_chars": 68,
+  "desktop_python_results": [
+    {
+      "framework": "trafilatura",
+      "version": "2.4.0",
+      "characters_normalized": 1648,
+      "reference_blocks_found": 8,
+      "reference_blocks": 8,
+      "desktop_median_ms": 24.49
+    },
+    {
+      "framework": "readability-lxml",
+      "version": "0.9",
+      "characters_normalized": 1665,
+      "reference_blocks_found": 8,
+      "reference_blocks": 8,
+      "desktop_median_ms": 15.37
+    }
+  ],
+  "main_article_blocks": 7,
+  "publisher_promotion_blocks": 1,
+  "jetson_results": [
+    {
+      "framework": "dom_smoothie",
+      "version": "0.20.0",
+      "mode": "default Readability",
+      "title_found": true,
+      "main_article_blocks_found": 6,
+      "publisher_promotion_included": true,
+      "normalized_characters": 1334
+    },
+    {
+      "framework": "dom_smoothie",
+      "version": "0.20.0",
+      "mode": "structured article body with Readability fallback",
+      "title_found": true,
+      "main_article_blocks_found": 7,
+      "publisher_promotion_included": false,
+      "normalized_characters": 1515
+    }
+  ],
+  "selected_mode": "structured article body with Readability fallback",
+  "end_to_end": {
+    "article_url": "https://ua.korrespondent.net/world/4939538-u-hruzii-za-shpyhunstvo-zasudyly-zasnovnyka-prorosiiskoi-orhanizatsii",
+    "extracted_characters": 1524,
+    "audio_seconds": 103.21333333333334,
+    "synthesis_seconds": 12.915885639000408,
+    "extraction_notice_to_progress_seconds": 0.64,
+    "forwarded_url_to_audio": true,
+    "article_status_message_reused": true,
+    "article_duplicate_ignored": true,
+    "article_reply_to_source": true,
+    "private_url_blocked": true,
+    "embedded_private_url_blocked": true
+  }
+}

@@ -1,0 +1,164 @@
+{
+  "passed": true,
+  "jobs": [
+    {
+      "engine": "piper-medium",
+      "voice": "tetiana",
+      "style": "neutral",
+      "format": "wav",
+      "codec": "pcm_s16le",
+      "seconds": 3.4017233560090703,
+      "delivery": "local",
+      "synthesis_seconds": 6.144489362999593
+    },
+    {
+      "engine": "liltts-gpu",
+      "voice": "Siren",
+      "style": "neutral",
+      "format": "wav",
+      "codec": "pcm_s16le",
+      "seconds": 3.530666666666667,
+      "delivery": "sent",
+      "synthesis_seconds": 0.8266157709986146
+    },
+    {
+      "engine": "piper-english",
+      "voice": "lessac",
+      "style": "neutral",
+      "format": "m4b",
+      "codec": "aac",
+      "seconds": 4.1718820861678,
+      "delivery": "sent",
+      "synthesis_seconds": 6.250009276000128
+    },
+    {
+      "engine": "piper-lada",
+      "voice": "lada",
+      "style": "neutral",
+      "format": "opus",
+      "codec": "opus",
+      "seconds": 3.032,
+      "delivery": "sent",
+      "synthesis_seconds": 5.2506569270008185
+    },
+    {
+      "engine": "liltts-gpu",
+      "voice": "Boyd",
+      "style": "happy",
+      "format": "mp3",
+      "codec": "mp3",
+      "seconds": 92.28,
+      "delivery": "sent",
+      "synthesis_seconds": 13.756605155000216
+    }
+  ],
+  "public_users": 5,
+  "gpu_remained_warm": true,
+  "deduplication": true,
+  "forwarded_channel_text": true,
+  "forwarded_hidden_user_text": true,
+  "forwarded_command_read_as_text": true,
+  "forwarding_user_preferences": true,
+  "typing_during_processing": true,
+  "typing_refreshes": 5,
+  "typing_refresh_gaps_seconds": [
+    4.0,
+    4.0,
+    4.5,
+    4.0
+  ],
+  "typing_stops_after_delivery": true,
+  "live_progress_in_place": true,
+  "progress_percentages": [
+    0,
+    0,
+    0,
+    28,
+    57,
+    88,
+    100,
+    100
+  ],
+  "queue_position_updates": true,
+  "estimated_remaining_time": true,
+  "progress_message_persists_after_restart": true,
+  "per_user_limit": true,
+  "block_cancels_queued": true,
+  "queue_pause_resume": true,
+  "restart_persistence": true,
+  "admin_auth": true,
+  "csrf_guard": true,
+  "admin_download": true,
+  "mock_uploads": [
+    {
+      "method": "sendAudio",
+      "chat": 101,
+      "reply": {
+        "allow_sending_without_reply": true,
+        "message_id": 2
+      },
+      "caption": "\ud83c\udfa7 1m 32s \u00b7 MP3\n\u26a1 Generated in 13.8s \u00b7 6.7\u00d7 real time\n\ud83d\udd0a liltts \u00b7 CUDA \u00b7 Boyd \u00b7 Job ae97424b",
+      "size": 739924,
+      "mp3": true,
+      "ogg": false,
+      "mp4": false
+    },
+    {
+      "method": "sendVoice",
+      "chat": 202,
+      "reply": {
+        "allow_sending_without_reply": true,
+        "message_id": 2
+      },
+      "caption": "\ud83c\udfa7 3s \u00b7 OPUS\n\u26a1 Generated in 5.3s \u00b7 0.6\u00d7 real time\n\ud83d\udd0a Piper Lada \u00b7 CPU \u00b7 lada \u00b7 Job b84ccc30",
+      "size": 18945,
+      "mp3": false,
+      "ogg": true,
+      "mp4": false
+    },
+    {
+      "method": "sendDocument",
+      "chat": 303,
+      "reply": {
+        "allow_sending_without_reply": true,
+        "message_id": 2
+      },
+      "caption": "\ud83c\udfa7 4s \u00b7 M4B\n\u26a1 Generated in 6.3s \u00b7 0.7\u00d7 real time\n\ud83d\udd0a Piper English \u00b7 CPU \u00b7 lessac \u00b7 Job 24ea42f9",
+      "size": 37623,
+      "mp3": false,
+      "ogg": false,
+      "mp4": true
+    },
+    {
+      "method": "sendDocument",
+      "chat": 505,
+      "reply": {
+        "allow_sending_without_reply": true,
+        "message_id": 1
+      },
+      "caption": "\ud83c\udfa7 4s \u00b7 WAV\n\u26a1 Generated in 0.8s \u00b7 4.3\u00d7 real time\n\ud83d\udd0a liltts \u00b7 CUDA \u00b7 Siren \u00b7 Job d385b594",
+      "size": 170302,
+      "mp3": false,
+      "ogg": false,
+      "mp4": false
+    }
+  ],
+  "formatted_progress": true,
+  "live_audio_duration": true,
+  "generation_timing_and_speed": true,
+  "audio_replies_to_original": true,
+  "status_replies_to_original": true,
+  "article": {
+    "article_url": "https://ua.korrespondent.net/world/4939538-u-hruzii-za-shpyhunstvo-zasudyly-zasnovnyka-prorosiiskoi-orhanizatsii",
+    "extracted_characters": 1524,
+    "audio_seconds": 103.21333333333334,
+    "synthesis_seconds": 12.915885639000408,
+    "extraction_notice_to_progress_seconds": 0.64,
+    "forwarded_url_to_audio": true,
+    "article_status_message_reused": true,
+    "article_duplicate_ignored": true,
+    "article_reply_to_source": true,
+    "private_url_blocked": true,
+    "embedded_private_url_blocked": true
+  }
+}

@@ -1,0 +1,190 @@
+{
+  "engine": "holos-int8",
+  "device": "aarch64",
+  "threads": 4,
+  "sample_rate": 24000,
+  "scene_characters": 332,
+  "voices": {
+    "narrator": "male-baritone-mature-warm",
+    "woman": "female-mezzo-young-light",
+    "man": "male-bass-adult-ringing"
+  },
+  "load_seconds": 6.724961014000655,
+  "cold_scene": {
+    "seconds": 33.36115238000093,
+    "audio_seconds": 30.805,
+    "rtf": 1.0829784898555732,
+    "turns": [
+      {
+        "role": "narrator",
+        "voice": "male-baritone-mature-warm",
+        "seconds": 6.9470223739990615,
+        "audio_seconds": 6.125
+      },
+      {
+        "role": "woman",
+        "voice": "female-mezzo-young-light",
+        "seconds": 5.480904367999756,
+        "audio_seconds": 4.85
+      },
+      {
+        "role": "man",
+        "voice": "male-bass-adult-ringing",
+        "seconds": 4.935303850999844,
+        "audio_seconds": 4.475
+      },
+      {
+        "role": "narrator",
+        "voice": "male-baritone-mature-warm",
+        "seconds": 6.317801244000293,
+        "audio_seconds": 5.625
+      },
+      {
+        "role": "woman",
+        "voice": "female-mezzo-young-light",
+        "seconds": 4.3828392650011665,
+        "audio_seconds": 3.875
+      },
+      {
+        "role": "man",
+        "voice": "male-bass-adult-ringing",
+        "seconds": 5.296152402999724,
+        "audio_seconds": 4.775
+      }
+    ]
+  },
+  "warm_trials": [
+    {
+      "seconds": 33.41693087100066,
+      "audio_seconds": 30.805,
+      "rtf": 1.0847891858789371,
+      "turns": [
+        {
+          "role": "narrator",
+          "voice": "male-baritone-mature-warm",
+          "seconds": 6.927516584000841,
+          "audio_seconds": 6.125
+        },
+        {
+          "role": "woman",
+          "voice": "female-mezzo-young-light",
+          "seconds": 5.485597685999892,
+          "audio_seconds": 4.85
+        },
+        {
+          "role": "man",
+          "voice": "male-bass-adult-ringing",
+          "seconds": 4.95530634899842,
+          "audio_seconds": 4.475
+        },
+        {
+          "role": "narrator",
+          "voice": "male-baritone-mature-warm",
+          "seconds": 6.297571648001394,
+          "audio_seconds": 5.625
+        },
+        {
+          "role": "woman",
+          "voice": "female-mezzo-young-light",
+          "seconds": 4.378072718000112,
+          "audio_seconds": 3.875
+        },
+        {
+          "role": "man",
+          "voice": "male-bass-adult-ringing",
+          "seconds": 5.3717170110012376,
+          "audio_seconds": 4.775
+        }
+      ]
+    },
+    {
+      "seconds": 33.25604257899977,
+      "audio_seconds": 30.805,
+      "rtf": 1.0795663878915684,
+      "turns": [
+        {
+          "role": "narrator",
+          "voice": "male-baritone-mature-warm",
+          "seconds": 6.824283534000642,
+          "audio_seconds": 6.125
+        },
+        {
+          "role": "woman",
+          "voice": "female-mezzo-young-light",
+          "seconds": 5.440537194001081,
+          "audio_seconds": 4.85
+        },
+        {
+          "role": "man",
+          "voice": "male-bass-adult-ringing",
+          "seconds": 4.940071941000497,
+          "audio_seconds": 4.475
+        },
+        {
+          "role": "narrator",
+          "voice": "male-baritone-mature-warm",
+          "seconds": 6.323663850998855,
+          "audio_seconds": 5.625
+        },
+        {
+          "role": "woman",
+          "voice": "female-mezzo-young-light",
+          "seconds": 4.435038580000764,
+          "audio_seconds": 3.875
+        },
+        {
+          "role": "man",
+          "voice": "male-bass-adult-ringing",
+          "seconds": 5.291350270999828,
+          "audio_seconds": 4.775
+        }
+      ]
+    },
+    {
+      "seconds": 33.51458184399962,
+      "audio_seconds": 30.805,
+      "rtf": 1.0879591574094991,
+      "turns": [
+        {
+          "role": "narrator",
+          "voice": "male-baritone-mature-warm",
+          "seconds": 6.785170447001292,
+          "audio_seconds": 6.125
+        },
+        {
+          "role": "woman",
+          "voice": "female-mezzo-young-light",
+          "seconds": 5.462763145998906,
+          "audio_seconds": 4.85
+        },
+        {
+          "role": "man",
+          "voice": "male-bass-adult-ringing",
+          "seconds": 4.934481378000783,
+          "audio_seconds": 4.475
+        },
+        {
+          "role": "narrator",
+          "voice": "male-baritone-mature-warm",
+          "seconds": 6.66847107600006,
+          "audio_seconds": 5.625
+        },
+        {
+          "role": "woman",
+          "voice": "female-mezzo-young-light",
+          "seconds": 4.355283197000972,
+          "audio_seconds": 3.875
+        },
+        {
+          "role": "man",
+          "voice": "male-bass-adult-ringing",
+          "seconds": 5.307317684000736,
+          "audio_seconds": 4.775
+        }
+      ]
+    }
+  ],
+  "warm_median_rtf": 1.0847891858789371,
+  "peak_process_mib": 827.3203125,
+  "minimum_system_available_mib": 1377.62890625
+}

@@ -1,0 +1,374 @@
+use crate::{
+    model::{remote_engine, stream_rate, Prefs, FORMATS, SPEEDS},
+    App,
+};
+use axum::{
+    body::Body,
+    extract::{DefaultBodyLimit, Path, Request, State},
+    http::{header, StatusCode},
+    middleware::{self, Next},
+    response::{Html, IntoResponse, Response},
+    routing::{get, post},
+    Json, Router,
+};
+use base64::{engine::general_purpose::STANDARD, Engine as _};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::{
+    path::Path as FsPath,
+    sync::{atomic::Ordering, Arc},
+};
+use subtle::ConstantTimeEq;
+use tokio_util::io::ReaderStream;
+
+pub(crate) struct ApiError(pub StatusCode, pub String);
+impl From<anyhow::Error> for ApiError {
+    fn from(error: anyhow::Error) -> Self {
+        Self(StatusCode::BAD_REQUEST, error.to_string())
+    }
+}
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        (self.0, Json(json!({"error":self.1}))).into_response()
+    }
+}
+pub(crate) type ApiResult<T> = Result<T, ApiError>;
+
+pub fn router(app: Arc<App>) -> Router {
+    Router::new()
+        .route("/", get(index))
+        .route("/style.css", get(css))
+        .route("/app.js", get(js))
+        .route("/favicon.svg", get(favicon))
+        .route("/fonts/{name}", get(font))
+        .route("/api/state", get(state))
+        .route("/api/jobs", post(submit))
+        .route("/api/speech/stream", post(speech_stream))
+        .route("/api/jobs/{id}/cancel", post(cancel))
+        .route("/api/jobs/{id}/retry", post(retry))
+        .route("/api/jobs/{id}/resend", post(resend))
+        .route("/api/jobs/{id}/audio", get(audio))
+        .route("/api/users/{id}/block", post(block))
+        .route("/api/queue", post(queue))
+        .merge(crate::studio::routes())
+        .layer(DefaultBodyLimit::max(1_000_000))
+        .route_layer(middleware::from_fn_with_state(app.clone(), auth))
+        .with_state(app)
+}
+
+async fn auth(State(app): State<Arc<App>>, request: Request, next: Next) -> Response {
+    let expected = format!("admin:{}", app.cfg.admin_password);
+    let valid = request
+        .headers()
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Basic "))
+        .and_then(|v| STANDARD.decode(v).ok())
+        .is_some_and(|v| v.as_slice().ct_eq(expected.as_bytes()).into());
+    if !valid {
+        return (
+            StatusCode::UNAUTHORIZED,
+            [(
+                header::WWW_AUTHENTICATE,
+                "Basic realm=\"Jetson TTS\", charset=\"UTF-8\"",
+            )],
+            "Administrator authentication required",
+        )
+            .into_response();
+    }
+    if request.method() != axum::http::Method::GET
+        && request.method() != axum::http::Method::HEAD
+        && request
+            .headers()
+            .get("x-tts-admin")
+            .and_then(|v| v.to_str().ok())
+            != Some("1")
+    {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(json!({"error":"Missing administrator request header"})),
+        )
+            .into_response();
+    }
+    let mut response = next.run(request).await;
+    let headers = response.headers_mut();
+    headers.insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
+    headers.insert(header::X_CONTENT_TYPE_OPTIONS, "nosniff".parse().unwrap());
+    headers.insert(header::CONTENT_SECURITY_POLICY,"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'".parse().unwrap());
+    headers.insert(header::REFERRER_POLICY, "no-referrer".parse().unwrap());
+    response
+}
+
+async fn index() -> Html<&'static str> {
+    Html(include_str!("../web/index.html"))
+}
+async fn favicon() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "image/svg+xml")],
+        include_str!("../web/favicon.svg"),
+    )
+}
+async fn font(Path(name): Path<String>) -> Response {
+    let bytes: &'static [u8] = match name.as_str() {
+        "latin.woff2" => include_bytes!("../web/fonts/latin.woff2"),
+        "latin-ext.woff2" => include_bytes!("../web/fonts/latin-ext.woff2"),
+        "cyrillic.woff2" => include_bytes!("../web/fonts/cyrillic.woff2"),
+        "cyrillic-ext.woff2" => include_bytes!("../web/fonts/cyrillic-ext.woff2"),
+        _ => return StatusCode::NOT_FOUND.into_response(),
+    };
+    ([(header::CONTENT_TYPE, "font/woff2")], bytes).into_response()
+}
+async fn css() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
+        include_str!("../web/style.css"),
+    )
+}
+async fn js() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        include_str!("../web/app.js"),
+    )
+}
+
+fn hardware() -> Value {
+    let mem = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
+    let lookup = |key: &str| {
+        mem.lines()
+            .find(|line| line.starts_with(key))
+            .and_then(|line| line.split_whitespace().nth(1))
+            .and_then(|n| n.parse::<u64>().ok())
+            .map(|kb| kb / 1024)
+    };
+    let total = lookup("MemTotal:");
+    let available = lookup("MemAvailable:");
+    let load = [
+        "/sys/devices/gpu.0/load",
+        "/sys/devices/57000000.gpu/load",
+        "/sys/devices/platform/57000000.gpu/load",
+    ]
+    .iter()
+    .find_map(|p| {
+        std::fs::read_to_string(p)
+            .ok()
+            .and_then(|s| s.trim().parse::<f64>().ok())
+    })
+    .map(|n| n / 10.0);
+    let mut cpu_temp = None;
+    if let Ok(entries) = std::fs::read_dir("/sys/class/thermal") {
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if std::fs::read_to_string(p.join("type"))
+                .ok()
+                .is_some_and(|s| s.trim().to_lowercase().contains("cpu"))
+            {
+                cpu_temp = std::fs::read_to_string(p.join("temp"))
+                    .ok()
+                    .and_then(|s| s.trim().parse::<f64>().ok())
+                    .map(|n| n / 1000.0);
+                break;
+            }
+        }
+    }
+    json!({"ram_total_mib":total,"ram_used_mib":total.zip(available).map(|(t,a)|t.saturating_sub(a)),"gpu_percent":load,"cpu_temp_c":cpu_temp})
+}
+
+async fn state(State(app): State<Arc<App>>) -> ApiResult<Json<Value>> {
+    let paused = app.db.setting("paused")?.as_deref() == Some("1");
+    Ok(Json(
+        json!({"counts":app.db.counts()?,"jobs":app.db.jobs(None,100)?,"users":app.db.users()?,"engines":app.cfg.engines(),"formats":FORMATS,"speeds":SPEEDS,
+        "paused":paused,"worker_ready":app.worker_ready.load(Ordering::Relaxed),"telegram_configured":app.cfg.telegram_token.is_some(),
+        "telegram_online":app.telegram_online.load(Ordering::Relaxed),"started":app.started,"hardware":hardware(),
+        "cm5_configured":app.cfg.cm5_url.is_some(),"cm5_online":app.cm5_online.load(Ordering::Relaxed),
+        "cm5":app.cm5_status.lock().map(|value|value.clone()).unwrap_or_default(),
+        "limits":{"max_chars":app.cfg.max_chars,"daily_chars":app.cfg.daily_chars,"queue_limit":app.cfg.queue_limit,"per_user_limit":app.cfg.per_user_limit,"retention_hours":app.cfg.retention_hours}}),
+    ))
+}
+
+#[derive(Deserialize)]
+struct Submission {
+    text: String,
+    prefs: Prefs,
+}
+async fn submit(
+    State(app): State<Arc<App>>,
+    Json(request): Json<Submission>,
+) -> ApiResult<Json<Value>> {
+    let id = app
+        .db
+        .enqueue(0, None, None, None, &request.text, &request.prefs, &app.cfg)?;
+    let position = app.db.position(&id)?;
+    app.wake.notify_waiters();
+    Ok(Json(json!({"id":id,"position":position})))
+}
+
+// The native liltts worker emits 24 kHz mono PCM incrementally. Tail the same
+// job's WAV data rather than launching a second GPU session or bypassing the queue.
+async fn speech_stream(
+    State(app): State<Arc<App>>,
+    Json(mut request): Json<Submission>,
+) -> ApiResult<Response> {
+    let rate = stream_rate(&request.prefs.engine).ok_or_else(|| {
+        ApiError(
+            StatusCode::BAD_REQUEST,
+            "Live PCM streaming requires a CUDA or RK3588 NPU engine".into(),
+        )
+    })?;
+    if remote_engine(&request.prefs.engine) && !app.cm5_online.load(Ordering::Relaxed) {
+        return Err(ApiError(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Orange Pi worker is offline".into(),
+        ));
+    }
+    request.prefs.format = "wav".into();
+    let id = app
+        .db
+        .enqueue(0, None, None, None, &request.text, &request.prefs, &app.cfg)?;
+    app.wake.notify_waiters();
+    let (reader, writer) = tokio::io::duplex(64 * 1024);
+    tokio::spawn(stream_pcm(app, id.clone(), writer));
+    Ok(Response::builder()
+        .header(header::CONTENT_TYPE, "application/octet-stream")
+        .header("x-audio-format", "pcm_s16le")
+        .header("x-audio-sample-rate", rate.to_string())
+        .header("x-audio-channels", "1")
+        .header("x-tts-job-id", id)
+        .body(Body::from_stream(ReaderStream::new(reader)))
+        .map_err(|error| ApiError(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?)
+}
+
+async fn stream_pcm(app: Arc<App>, id: String, mut output: tokio::io::DuplexStream) {
+    use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
+    use tokio::time::{sleep, Duration};
+    let dir = app.cfg.job_dir(&id);
+    let mut input = None;
+    let mut buffer = vec![0_u8; 32 * 1024];
+    loop {
+        let job = match app.db.get_job(&id) {
+            Ok(Some(job)) => job,
+            _ => return,
+        };
+        if matches!(job.state.as_str(), "failed" | "cancelled") {
+            return;
+        }
+        if input.is_none() {
+            for name in ["source.wav.partial", "source.wav", "audio.wav"] {
+                if let Ok(mut file) = tokio::fs::File::open(dir.join(name)).await {
+                    if file.metadata().await.map(|meta| meta.len()).unwrap_or(0) >= 44 {
+                        // The worker writes a 44-byte PCM WAV header at a fixed format.
+                        if file.seek(std::io::SeekFrom::Start(44)).await.is_err() {
+                            return;
+                        }
+                        input = Some(file);
+                        break;
+                    }
+                }
+            }
+        }
+        if let Some(file) = &mut input {
+            match file.read(&mut buffer).await {
+                Ok(n) if n > 0 => {
+                    if output.write_all(&buffer[..n]).await.is_err() {
+                        return;
+                    }
+                    continue;
+                }
+                Ok(_) => {}
+                Err(_) => return,
+            }
+        }
+        if job.state == "completed" {
+            return;
+        }
+        sleep(Duration::from_millis(35)).await;
+    }
+}
+fn check(changed: bool) -> ApiResult<Json<Value>> {
+    if changed {
+        Ok(Json(json!({"ok":true})))
+    } else {
+        Err(ApiError(
+            StatusCode::CONFLICT,
+            "Operation is unavailable for this state".into(),
+        ))
+    }
+}
+async fn cancel(State(app): State<Arc<App>>, Path(id): Path<String>) -> ApiResult<Json<Value>> {
+    let changed = app.db.cancel(&id, None)?;
+    app.wake.notify_waiters();
+    app.delivery_wake.notify_one();
+    check(changed)
+}
+async fn retry(State(app): State<Arc<App>>, Path(id): Path<String>) -> ApiResult<Json<Value>> {
+    let changed = app.db.retry(&id, None, &app.cfg)?;
+    app.wake.notify_waiters();
+    check(changed)
+}
+async fn resend(State(app): State<Arc<App>>, Path(id): Path<String>) -> ApiResult<Json<Value>> {
+    let changed = app.db.resend(&id, None)?;
+    app.delivery_wake.notify_one();
+    check(changed)
+}
+#[derive(Deserialize)]
+struct Block {
+    blocked: bool,
+}
+async fn block(
+    State(app): State<Arc<App>>,
+    Path(id): Path<i64>,
+    Json(request): Json<Block>,
+) -> ApiResult<Json<Value>> {
+    let changed = app.db.block(id, request.blocked)?;
+    app.wake.notify_waiters();
+    check(changed)
+}
+#[derive(Deserialize)]
+struct Queue {
+    paused: bool,
+}
+async fn queue(State(app): State<Arc<App>>, Json(request): Json<Queue>) -> ApiResult<Json<Value>> {
+    app.db
+        .set_setting("paused", if request.paused { "1" } else { "0" })?;
+    app.wake.notify_waiters();
+    Ok(Json(json!({"ok":true})))
+}
+async fn audio(State(app): State<Arc<App>>, Path(id): Path<String>) -> ApiResult<Response> {
+    let item = app
+        .db
+        .get_job(&id)?
+        .filter(|j| j.state == "completed" && j.bytes.is_some())
+        .ok_or_else(|| {
+            ApiError(
+                StatusCode::NOT_FOUND,
+                "Audio is unavailable or expired".into(),
+            )
+        })?;
+    let path = app.cfg.audio_path(&item.id, &item.prefs.format);
+    let file = tokio::fs::File::open(&path)
+        .await
+        .map_err(|_| ApiError(StatusCode::NOT_FOUND, "Audio is unavailable".into()))?;
+    let len = file
+        .metadata()
+        .await
+        .map_err(|_| ApiError(StatusCode::NOT_FOUND, "Audio is unavailable".into()))?
+        .len();
+    let mime = match item.prefs.format.as_str() {
+        "mp3" => "audio/mpeg",
+        "opus" => "audio/ogg",
+        "m4b" => "audio/mp4",
+        _ => "audio/wav",
+    };
+    let ext = FsPath::new(&path)
+        .extension()
+        .and_then(|x| x.to_str())
+        .unwrap_or("wav");
+    Ok(Response::builder()
+        .header(header::CONTENT_TYPE, mime)
+        .header(header::CONTENT_LENGTH, len.to_string())
+        .header(
+            header::CONTENT_DISPOSITION,
+            format!("attachment; filename=jetson-{}.{}", &item.id[..8], ext),
+        )
+        .body(Body::from_stream(ReaderStream::new(file)))
+        .map_err(|e| ApiError(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?)
+}

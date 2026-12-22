@@ -1,0 +1,6 @@
+{
+  "status": "timed_out",
+  "timeout_seconds": 130,
+  "runtime": "llama.cpp b5050 (CUDA 10.2, Maxwell)",
+  "notes": "Initial llama-bench timed out during first-time CUDA initialization. A subsequent llama-cli run completed 140 speech-code generations on CUDA; see mova-legacy-cuda-sample.json and mova-cli.log."
+}

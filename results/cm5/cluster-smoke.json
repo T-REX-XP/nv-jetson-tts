@@ -1,0 +1,659 @@
+{
+  "simultaneous_jobs_observed": true,
+  "wall_seconds": 12.186999999976251,
+  "streams": [
+    {
+      "engine": "liltts-gpu",
+      "job_id": "0c10e40dc816416ca44cdf6e0de8fc11",
+      "sample_rate": 24000,
+      "audio_seconds": 77.752,
+      "first_pcm_seconds": 1.25,
+      "elapsed_seconds": 9.71799999999348,
+      "pcm_matches_wav": true
+    },
+    {
+      "engine": "piper-rknn-medium",
+      "job_id": "24e0bc5b7f304b419e41fb7428e2daab",
+      "sample_rate": 22050,
+      "audio_seconds": 94.90820861678004,
+      "first_pcm_seconds": 0.4529999999795109,
+      "elapsed_seconds": 11.827999999979511,
+      "pcm_matches_wav": true
+    }
+  ],
+  "observations": [
+    {
+      "seconds": 0.061999999976251274,
+      "running": [],
+      "npu": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 0.29599999997299165,
+      "running": [
+        "liltts-gpu",
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 0.5150000000139698,
+      "running": [
+        "liltts-gpu",
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 0.7339999999967404,
+      "running": [
+        "liltts-gpu",
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 0.9529999999795109,
+      "running": [
+        "liltts-gpu",
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 1.1709999999729916,
+      "running": [
+        "liltts-gpu",
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 1.3900000000139698,
+      "running": [
+        "liltts-gpu",
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 1.625,
+      "running": [
+        "liltts-gpu",
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        28,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 1.8589999999967404,
+      "running": [
+        "liltts-gpu",
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        28,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 2.0929999999934807,
+      "running": [
+        "liltts-gpu",
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        28,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 2.3589999999967404,
+      "running": [
+        "liltts-gpu",
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        28,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 2.5619999999762513,
+      "running": [
+        "liltts-gpu",
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        28,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 2.7959999999729916,
+      "running": [
+        "liltts-gpu",
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        28,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 3.0310000000172295,
+      "running": [
+        "liltts-gpu",
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        28,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 3.2339999999967404,
+      "running": [
+        "liltts-gpu",
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        28,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 3.4679999999934807,
+      "running": [
+        "liltts-gpu",
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        28,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 3.6869999999762513,
+      "running": [
+        "liltts-gpu",
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        25,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 3.89000000001397,
+      "running": [
+        "liltts-gpu",
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        25,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 4.10899999999674,
+      "running": [
+        "liltts-gpu",
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        25,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 4.342999999993481,
+      "running": [
+        "liltts-gpu",
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        25,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 4.577999999979511,
+      "running": [
+        "liltts-gpu",
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        25,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 4.795999999972992,
+      "running": [
+        "liltts-gpu",
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        25,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 5.0,
+      "running": [
+        "liltts-gpu",
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        25,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 5.23399999999674,
+      "running": [
+        "liltts-gpu",
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        25,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 5.467999999993481,
+      "running": [
+        "liltts-gpu",
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        25,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 5.686999999976251,
+      "running": [
+        "liltts-gpu",
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        24,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 5.9060000000172295,
+      "running": [
+        "liltts-gpu",
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        24,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 6.125,
+      "running": [
+        "liltts-gpu",
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        24,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 6.342999999993481,
+      "running": [
+        "liltts-gpu",
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        24,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 6.561999999976251,
+      "running": [
+        "liltts-gpu",
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        24,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 6.7810000000172295,
+      "running": [
+        "liltts-gpu",
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        24,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 7.01500000001397,
+      "running": [
+        "liltts-gpu",
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        24,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 7.25,
+      "running": [
+        "liltts-gpu",
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        24,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 7.48399999999674,
+      "running": [
+        "liltts-gpu",
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        24,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 7.717999999993481,
+      "running": [
+        "liltts-gpu",
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        23,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 7.952999999979511,
+      "running": [
+        "liltts-gpu",
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        23,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 8.15600000001723,
+      "running": [
+        "liltts-gpu",
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        23,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 8.375,
+      "running": [
+        "liltts-gpu",
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        23,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 8.577999999979511,
+      "running": [
+        "liltts-gpu",
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        23,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 8.795999999972992,
+      "running": [
+        "liltts-gpu",
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        23,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 9.01500000001397,
+      "running": [
+        "liltts-gpu",
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        23,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 9.25,
+      "running": [
+        "liltts-gpu",
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        23,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 9.48399999999674,
+      "running": [
+        "liltts-gpu",
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        23,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 9.686999999976251,
+      "running": [
+        "liltts-gpu",
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        30,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 9.90600000001723,
+      "running": [
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        30,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 10.14000000001397,
+      "running": [
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        30,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 10.375,
+      "running": [
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        30,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 10.59299999999348,
+      "running": [
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        30,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 10.827999999979511,
+      "running": [
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        30,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 11.061999999976251,
+      "running": [
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        30,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 11.295999999972992,
+      "running": [
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        30,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 11.53100000001723,
+      "running": [
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        30,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 11.75,
+      "running": [
+        "piper-rknn-medium"
+      ],
+      "npu": [
+        35,
+        0,
+        0
+      ]
+    },
+    {
+      "seconds": 11.98399999999674,
+      "running": [],
+      "npu": [
+        35,
+        0,
+        0
+      ]
+    }
+  ]
+}

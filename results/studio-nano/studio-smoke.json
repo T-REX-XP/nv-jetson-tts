@@ -1,0 +1,14 @@
+{
+  "project_id": "d29d4a3776104e9c9cd9535b155e0d6e",
+  "clips": 5,
+  "suggested": 2,
+  "duration_seconds": 10.971,
+  "synthesis_seconds": 13.638257302998682,
+  "m4b_bytes": 99665,
+  "stream_job": "151d2dd18acf47f194e20e306d9018ae",
+  "stream_bytes": 2070400,
+  "stream_audio_seconds": 43.13333333333333,
+  "stream_first_audio_seconds": 0.7660000000032596,
+  "stream_completion_seconds": 5.60899999999674,
+  "stream_pcm_matches_wav": true
+}

@@ -1,0 +1,2 @@
+Load model from .cache/models/mova/neucodec-decoder.onnx failed:/media/nvidia/8c9249d6-0ce4-40a6-bd5a-0fad354db986/yxh/audio/onnxruntime/onnxruntime/core/graph/model.cc:130 onnxruntime::Model::Model(onnx::ModelProto&&, const PathString&, const IOnnxRuntimeOpSchemaRegistryList*, const onnxruntime::logging::Logger&, bool) Unsupported model IR version: 10, max supported IR version: 8
+

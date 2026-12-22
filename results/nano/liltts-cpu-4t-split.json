@@ -1,0 +1,95 @@
+{
+  "host": "jetson-desktop",
+  "platform": "Linux-4.9.337-tegra-aarch64-with-glibc2.27",
+  "arch": "aarch64",
+  "cpu": "aarch64",
+  "timestamp_utc": "2026-12-22T14:29:59.584717+00:00",
+  "ort_version": "1.20.1",
+  "requested_provider": "cpu",
+  "registered_providers": [
+    "CPUExecutionProvider"
+  ],
+  "model": "liltts",
+  "voice": "Siren",
+  "liltts_onnx": null,
+  "split_announcements": true,
+  "style": null,
+  "threads": 4,
+  "sample_rate": 24000,
+  "load_seconds": 4.556925038999907,
+  "first_cold_request": {
+    "seconds": 1.2138573269999142,
+    "first_audio_seconds": 0.5173303970000234,
+    "audio_seconds": 2.784,
+    "rtf": 0.43601197090514165
+  },
+  "peak_sampled_rss_mib": 375.65625,
+  "results": [
+    {
+      "case": "alert",
+      "text": [
+        "Увага!",
+        "Вхідні двері відчинені."
+      ],
+      "median": {
+        "seconds": 1.092715920000046,
+        "first_audio_seconds": 0.39561044199990647,
+        "audio_seconds": 2.784,
+        "rtf": 0.39249853448277516
+      },
+      "runs": [
+        {
+          "seconds": 1.0916118449999885,
+          "first_audio_seconds": 0.39561044199990647,
+          "audio_seconds": 2.784,
+          "rtf": 0.3921019558189614
+        },
+        {
+          "seconds": 1.092715920000046,
+          "first_audio_seconds": 0.39554002399995625,
+          "audio_seconds": 2.784,
+          "rtf": 0.39249853448277516
+        },
+        {
+          "seconds": 1.1007674239999687,
+          "first_audio_seconds": 0.3959082579999631,
+          "audio_seconds": 2.784,
+          "rtf": 0.3953905977011382
+        }
+      ]
+    },
+    {
+      "case": "status",
+      "text": [
+        "Доброго ранку!",
+        "Температура на кухні 21 градус, а заряд батареї 85%."
+      ],
+      "median": {
+        "seconds": 2.757400392000136,
+        "first_audio_seconds": 0.5290689759999623,
+        "audio_seconds": 7.029333333333334,
+        "rtf": 0.39227054135055045
+      },
+      "runs": [
+        {
+          "seconds": 2.775279255999976,
+          "first_audio_seconds": 0.5290689759999623,
+          "audio_seconds": 7.029333333333334,
+          "rtf": 0.394814006449162
+        },
+        {
+          "seconds": 2.690884331999996,
+          "first_audio_seconds": 0.5258041970000704,
+          "audio_seconds": 7.029333333333334,
+          "rtf": 0.3828079000379357
+        },
+        {
+          "seconds": 2.757400392000136,
+          "first_audio_seconds": 0.5930795900001158,
+          "audio_seconds": 7.029333333333334,
+          "rtf": 0.39227054135055045
+        }
+      ]
+    }
+  ]
+}

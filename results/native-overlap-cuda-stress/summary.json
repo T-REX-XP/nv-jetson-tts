@@ -1,0 +1,13 @@
+{
+  "warm_calls": 40,
+  "audio_seconds": 162.50666500000005,
+  "warm_inference_seconds": 18.862539000000005,
+  "narration_rtf": 0.10843447046979166,
+  "alert_first_phrase_seconds_median": 0.200286,
+  "status_first_phrase_seconds_median": 0.211401,
+  "peak_system_ram_mb": 1672,
+  "max_gpu_percent": 99,
+  "max_cpu_temperature_c": 43.5,
+  "max_gpu_temperature_c": 44.0,
+  "max_swap_mb": 0
+}

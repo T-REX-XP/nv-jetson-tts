@@ -1,0 +1,62 @@
+[
+  {
+    "sample": "alert.wav",
+    "frames": [
+      60928,
+      60928
+    ],
+    "correlation": 0.9999999982310978,
+    "max_abs_difference": 3.0518509476051836e-05,
+    "rmse": 4.547825117892622e-06
+  },
+  {
+    "sample": "narration-1.wav",
+    "frames": [
+      129024,
+      129024
+    ],
+    "correlation": 0.9999999969536535,
+    "max_abs_difference": 9.155552842798897e-05,
+    "rmse": 4.114333496589811e-06
+  },
+  {
+    "sample": "narration-2.wav",
+    "frames": [
+      117248,
+      117248
+    ],
+    "correlation": 0.9999999976296527,
+    "max_abs_difference": 3.051850947602408e-05,
+    "rmse": 3.904344085477013e-06
+  },
+  {
+    "sample": "narration-3.wav",
+    "frames": [
+      120320,
+      120320
+    ],
+    "correlation": 0.9999999368432447,
+    "max_abs_difference": 0.0008850367748039212,
+    "rmse": 2.13459556850966e-05
+  },
+  {
+    "sample": "narration-4.wav",
+    "frames": [
+      128512,
+      128512
+    ],
+    "correlation": 0.9999999967008288,
+    "max_abs_difference": 0.0001220740379039853,
+    "rmse": 4.426031500098437e-06
+  },
+  {
+    "sample": "status.wav",
+    "frames": [
+      168704,
+      168704
+    ],
+    "correlation": 0.999999998049807,
+    "max_abs_difference": 9.155552842804449e-05,
+    "rmse": 3.968034043452547e-06
+  }
+]

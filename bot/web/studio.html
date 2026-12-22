@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Audiobook Studio — Jetson TTS</title>
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/studio.css">
+  <script src="/studio.js" defer></script>
+</head>
+<body class="studio">
+  <aside class="sidebar">
+    <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span>Jetson TTS<small>Administration</small></span></a>
+    <nav aria-label="Dashboard navigation">
+      <a class="nav-link" href="/">Overview</a>
+      <a class="nav-link active" href="/studio">Audiobook Studio</a>
+    </nav>
+    <div class="library-heading"><span>LIBRARY</span><button class="library-new" id="new" title="New audiobook" aria-label="New audiobook">+</button></div>
+    <div id="library" class="library"><p>Loading books…</p></div>
+    <div class="sidebar-footer"><div class="device-dot"></div><div>Jetson Nano<small>CUDA synthesis node</small></div></div>
+  </aside>
+  <main>
+    <header class="topbar"><div><h1>Audiobook Studio</h1><p>Build chaptered audiobooks, direct the voices and review each clip.</p></div><div class="header-actions"><button class="outline" id="import-button">Import book</button><button class="primary" id="new-book">+ New audiobook</button></div></header>
+    <p id="notice" class="notice" role="status" hidden></p>
+    <input id="book-file" type="file" accept=".epub,.fb2,.txt,.md" hidden>
+    <section id="empty" class="panel studio-empty">
+      <div class="empty-mark" aria-hidden="true">▤</div><h2>Your audiobook library</h2>
+      <p>Import an EPUB, FB2, TXT or Markdown book, or create a project from your own text.</p>
+      <button class="primary" id="empty-create">Create audiobook</button>
+    </section>
+    <section id="workbench" hidden>
+      <div class="book-overview panel">
+        <div class="book-details"><div class="book-icon" aria-hidden="true">▤</div><div><h2 id="book-title"></h2><p id="book-author"></p></div></div>
+        <div class="book-metrics"><div><span>Clips ready</span><strong id="book-clips">—</strong></div><div><span>Audio duration</span><strong id="book-duration">—</strong></div><div><span>Generation time</span><strong id="book-time">—</strong></div></div>
+        <div class="book-progress"><div class="progress-label"><span id="book-status">Draft</span><strong id="book-percent">0%</strong></div><progress id="book-progress" max="100" value="0"></progress></div>
+        <div class="book-actions"><button id="suggest" class="outline" title="Suggest voices and emotions for undirected dialogue">Suggest cast</button><button id="render-all" class="primary">Render all</button><button id="cancel" class="outline">Cancel queue</button><button id="export" class="outline">Export M4B</button><a id="download" class="download" hidden>Download M4B ↓</a></div>
+      </div>
+      <div class="studio-layout">
+        <section class="panel chapter-panel"><div class="studio-panel-header"><h2>Chapters</h2><span id="chapter-count"></span></div><div class="chapter-list" id="chapters"></div></section>
+        <section class="panel clip-panel"><div class="studio-panel-header"><div><h2 id="chapter-title">Chapter</h2><p id="chapter-summary"></p></div><button id="render-chapter" class="outline">Render chapter</button></div><div id="clips" class="clip-list"></div></section>
+        <section class="panel inspector"><div class="studio-panel-header"><div><h2>Voice direction</h2><p id="clip-position">Select a clip</p></div></div>
+          <form id="clip-form">
+            <label for="speaker">Character or narrator</label><input id="speaker" maxlength="100">
+            <label for="clip-text">Script</label><textarea id="clip-text" rows="6" maxlength="1200" required></textarea>
+            <label for="engine">Engine</label><select id="engine"></select><p class="engine-hint" id="engine-hint"></p>
+            <label for="voice">Voice</label><select id="voice"></select>
+            <div class="studio-fields"><div><label for="style">Emotion</label><select id="style"></select></div><div><label for="speed">Speed</label><select id="speed"></select></div></div>
+            <div class="inspector-actions"><button class="outline" type="submit" id="save">Save changes</button><button type="button" class="primary" id="render-clip">Render clip</button></div>
+            <p class="clip-feedback" id="clip-feedback" aria-live="polite"></p>
+          </form>
+          <div class="preview" id="preview" hidden><h3>Clip preview</h3><audio id="clip-audio" controls preload="metadata"></audio><p id="preview-meta"></p></div>
+        </section>
+      </div>
+    </section>
+  </main>
+  <dialog id="new-dialog">
+    <form id="new-form"><div class="dialog-heading"><div><h2>New audiobook</h2><p>Start from a script or paste the first chapters of your book.</p></div><button type="button" class="outline" id="close-dialog" aria-label="Close">✕</button></div>
+      <label for="title">Book title</label><input id="title" maxlength="300" required placeholder="Book title">
+      <label for="author">Author <span class="optional">(optional)</span></label><input id="author" maxlength="300">
+      <label for="book-text">Book text</label><textarea id="book-text" rows="9" required placeholder="Chapter 1&#10;&#10;Once upon a time…"></textarea>
+      <div class="dialog-footer"><button class="outline" type="button" id="dialog-import">Import file instead</button><button class="primary" type="submit" id="create">Create project</button></div>
+    </form>
+  </dialog>
+</body>
+</html>

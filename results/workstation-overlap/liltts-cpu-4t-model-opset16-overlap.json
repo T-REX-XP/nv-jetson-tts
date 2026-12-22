@@ -1,0 +1,92 @@
+{
+  "host": "yoga",
+  "platform": "Windows-10-10.0.26300-SP0",
+  "arch": "AMD64",
+  "cpu": "Intel64 Family 6 Model 189 Stepping 1, GenuineIntel",
+  "timestamp_utc": "2026-12-22T14:26:35.853183+00:00",
+  "ort_version": "1.20.1",
+  "requested_provider": "cpu",
+  "registered_providers": [
+    "CPUExecutionProvider"
+  ],
+  "model": "liltts",
+  "voice": "Siren",
+  "liltts_onnx": ".cache\\models\\liltts\\model-opset16-overlap.onnx",
+  "split_announcements": false,
+  "style": null,
+  "threads": 4,
+  "sample_rate": 24000,
+  "load_seconds": 1.2509704999974929,
+  "first_cold_request": {
+    "seconds": 0.10394990001805127,
+    "first_audio_seconds": 0.10394080000696704,
+    "audio_seconds": 2.538666666666667,
+    "rtf": 0.04094665179282481
+  },
+  "peak_sampled_rss_mib": 370.67578125,
+  "results": [
+    {
+      "case": "alert",
+      "text": [
+        "Увага! Вхідні двері відчинені."
+      ],
+      "median": {
+        "seconds": 0.09546479996060953,
+        "first_audio_seconds": 0.09545209998032078,
+        "audio_seconds": 2.538666666666667,
+        "rtf": 0.037604306707172866
+      },
+      "runs": [
+        {
+          "seconds": 0.09546479996060953,
+          "first_audio_seconds": 0.09545209998032078,
+          "audio_seconds": 2.538666666666667,
+          "rtf": 0.037604306707172866
+        }
+      ]
+    },
+    {
+      "case": "status",
+      "text": [
+        "Доброго ранку! Температура на кухні 21 градус, а заряд батареї 85%."
+      ],
+      "median": {
+        "seconds": 0.3476405999972485,
+        "first_audio_seconds": 0.3476226999773644,
+        "audio_seconds": 7.029333333333334,
+        "rtf": 0.04945569992373603
+      },
+      "runs": [
+        {
+          "seconds": 0.3476405999972485,
+          "first_audio_seconds": 0.3476226999773644,
+          "audio_seconds": 7.029333333333334,
+          "rtf": 0.04945569992373603
+        }
+      ]
+    },
+    {
+      "case": "narration",
+      "text": [
+        "За вікном було тихо, і лише вітер час від часу ворушив гілки старої груші.",
+        "Олена відклала книжку й прислухалася до кроків, що наближалися коридором.",
+        "Нарешті двері відчинилися, і вона впізнала голос, якого чекала весь день.",
+        "Невже ти повернувся так рано? Вона усміхнулася і запросила гостя до кімнати."
+      ],
+      "median": {
+        "seconds": 0.6937181000248529,
+        "first_audio_seconds": 0.18305789999431,
+        "audio_seconds": 20.629333333333335,
+        "rtf": 0.033627751746292636
+      },
+      "runs": [
+        {
+          "seconds": 0.6937181000248529,
+          "first_audio_seconds": 0.18305789999431,
+          "audio_seconds": 20.629333333333335,
+          "rtf": 0.033627751746292636
+        }
+      ]
+    }
+  ]
+}

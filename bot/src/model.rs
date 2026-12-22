@@ -1,0 +1,303 @@
+use anyhow::{bail, Context, Result};
+use serde::{Deserialize, Serialize};
+use std::{
+    env,
+    net::SocketAddr,
+    path::PathBuf,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+pub const FORMATS: &[&str] = &["mp3", "opus", "wav", "m4b"];
+pub const SPEEDS: &[f64] = &[0.8, 1.0, 1.2, 1.5];
+pub const STYLES: &[&str] = &[
+    "neutral",
+    "excited",
+    "angry",
+    "happy",
+    "annoyed",
+    "sad",
+    "surprised",
+    "thoughtful",
+    "curious",
+    "whispers",
+    "shouting",
+    "sarcastic",
+    "laughing",
+];
+
+#[derive(Clone, Copy, Serialize)]
+pub struct Engine {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub language: &'static str,
+    pub voices: &'static [&'static str],
+    pub styles: &'static [&'static str],
+    pub backend: &'static str,
+}
+
+pub const ENGINES: &[Engine] = &[
+    Engine {
+        id: "liltts-gpu",
+        name: "liltts",
+        language: "Ukrainian",
+        voices: &["Siren", "Boyd"],
+        styles: STYLES,
+        backend: "CUDA",
+    },
+    Engine {
+        id: "liltts-cpu",
+        name: "liltts",
+        language: "Ukrainian",
+        voices: &["Siren", "Boyd"],
+        styles: STYLES,
+        backend: "CPU",
+    },
+    Engine {
+        id: "piper-lada",
+        name: "Piper Lada",
+        language: "Ukrainian",
+        voices: &["lada"],
+        styles: &["neutral"],
+        backend: "CPU",
+    },
+    Engine {
+        id: "piper-medium",
+        name: "Piper Medium",
+        language: "Ukrainian",
+        voices: &["lada", "mykyta", "tetiana"],
+        styles: &["neutral"],
+        backend: "CPU",
+    },
+    Engine {
+        id: "piper-rknn-lada",
+        name: "Piper Lada",
+        language: "Ukrainian",
+        voices: &["lada"],
+        styles: &["neutral"],
+        backend: "RK3588 NPU",
+    },
+    Engine {
+        id: "piper-rknn-medium",
+        name: "Piper Medium",
+        language: "Ukrainian",
+        voices: &["lada", "mykyta", "tetiana"],
+        styles: &["neutral"],
+        backend: "RK3588 NPU",
+    },
+    Engine {
+        id: "piper-english",
+        name: "Piper English",
+        language: "English",
+        voices: &["lessac"],
+        styles: &["neutral"],
+        backend: "CPU",
+    },
+    Engine {
+        id: "holos-int8",
+        name: "HolosTTS INT8",
+        language: "Ukrainian",
+        voices: &[
+            "male-baritone-mature-warm",
+            "female-mezzo-young-light",
+            "male-bass-adult-ringing",
+        ],
+        styles: &["neutral"],
+        backend: "CPU",
+    },
+];
+
+pub fn engine(id: &str) -> Option<&'static Engine> {
+    ENGINES.iter().find(|e| e.id == id)
+}
+pub fn remote_engine(id: &str) -> bool {
+    id.starts_with("piper-rknn-")
+}
+pub fn stream_rate(id: &str) -> Option<u32> {
+    match id {
+        "liltts-gpu" => Some(24000),
+        "piper-rknn-lada" => Some(16000),
+        "piper-rknn-medium" => Some(22050),
+        _ => None,
+    }
+}
+pub fn extension(format: &str) -> &str {
+    if format == "opus" {
+        "ogg"
+    } else {
+        format
+    }
+}
+pub fn now() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs() as i64
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Prefs {
+    pub engine: String,
+    pub voice: String,
+    pub style: String,
+    pub format: String,
+    pub speed: f64,
+}
+
+impl Default for Prefs {
+    fn default() -> Self {
+        Self {
+            engine: "liltts-gpu".into(),
+            voice: "Siren".into(),
+            style: "neutral".into(),
+            format: "mp3".into(),
+            speed: 1.0,
+        }
+    }
+}
+
+impl Prefs {
+    pub fn validate(&self) -> Result<()> {
+        let e = engine(&self.engine).context("Unknown engine")?;
+        if !e.voices.contains(&self.voice.as_str()) {
+            bail!("Voice is unavailable for this engine");
+        }
+        if !e.styles.contains(&self.style.as_str()) {
+            bail!("Style is unavailable for this engine");
+        }
+        if !FORMATS.contains(&self.format.as_str()) {
+            bail!("Unknown audio format");
+        }
+        if !SPEEDS.contains(&self.speed) {
+            bail!("Unsupported speech speed");
+        }
+        Ok(())
+    }
+    pub fn set(&mut self, field: &str, value: &str) -> Result<()> {
+        match field {
+            "engine" => {
+                let e = engine(value).context("Unknown engine")?;
+                self.engine = value.into();
+                if !e.voices.contains(&self.voice.as_str()) {
+                    self.voice = e.voices[0].into();
+                }
+                if !e.styles.contains(&self.style.as_str()) {
+                    self.style = "neutral".into();
+                }
+            }
+            "voice" => self.voice = value.into(),
+            "style" => self.style = value.into(),
+            "format" => self.format = value.into(),
+            "speed" => self.speed = value.parse().context("Invalid speed")?,
+            _ => bail!("Unknown preference"),
+        }
+        self.validate()
+    }
+}
+
+#[derive(Clone)]
+pub struct Config {
+    pub data: PathBuf,
+    pub research: PathBuf,
+    pub python: PathBuf,
+    pub worker: PathBuf,
+    pub bind: SocketAddr,
+    pub admin_password: String,
+    pub telegram_token: Option<String>,
+    pub telegram_base: String,
+    pub ffmpeg: String,
+    pub max_chars: usize,
+    pub daily_chars: usize,
+    pub queue_limit: i64,
+    pub per_user_limit: i64,
+    pub retention_hours: i64,
+    pub prewarm: bool,
+    pub cm5_url: Option<String>,
+    pub cm5_token: Option<String>,
+}
+
+impl Config {
+    pub fn from_env() -> Result<Self> {
+        let cwd = env::current_dir()?;
+        let research = env::var_os("TTS_RESEARCH_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| cwd.join(".."));
+        let data = env::var_os("TTS_DATA_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| cwd.join("data"));
+        let admin_password =
+            env::var("TTS_ADMIN_PASSWORD").context("TTS_ADMIN_PASSWORD is required")?;
+        if admin_password.len() < 16 {
+            bail!("TTS_ADMIN_PASSWORD must contain at least 16 characters");
+        }
+        let value = |name, default: &str| env::var(name).unwrap_or_else(|_| default.into());
+        let token = env::var("TTS_BOT_TOKEN")
+            .ok()
+            .filter(|s| !s.trim().is_empty());
+        let cm5_url = env::var("TTS_CM5_URL")
+            .ok()
+            .filter(|s| !s.trim().is_empty());
+        let cm5_token = env::var("TTS_CM5_TOKEN").ok().filter(|s| s.len() >= 32);
+        if cm5_url.is_some() != cm5_token.is_some() {
+            bail!("Configure both TTS_CM5_URL and TTS_CM5_TOKEN");
+        }
+        std::fs::create_dir_all(&data)?;
+        let data = data.canonicalize()?;
+        let cfg = Self {
+            python: env::var_os("TTS_PYTHON")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| research.join(".venv/bin/python")),
+            worker: env::var_os("TTS_WORKER")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| cwd.join("tts_worker.py")),
+            data,
+            research,
+            admin_password,
+            bind: value("TTS_ADMIN_BIND", "127.0.0.1:8098")
+                .parse()
+                .context("Invalid TTS_ADMIN_BIND")?,
+            telegram_token: token,
+            telegram_base: value("TTS_TELEGRAM_BASE", "https://api.telegram.org")
+                .trim_end_matches('/')
+                .into(),
+            ffmpeg: value("TTS_FFMPEG", "ffmpeg"),
+            max_chars: value("TTS_MAX_CHARS", "50000").parse()?,
+            daily_chars: value("TTS_DAILY_CHARS", "100000").parse()?,
+            queue_limit: value("TTS_QUEUE_LIMIT", "50").parse()?,
+            per_user_limit: value("TTS_PER_USER_LIMIT", "3").parse()?,
+            retention_hours: value("TTS_RETENTION_HOURS", "24").parse()?,
+            prewarm: value("TTS_PREWARM_GPU", "1") == "1",
+            cm5_url: cm5_url.map(|url| url.trim_end_matches('/').to_owned()),
+            cm5_token,
+        };
+        if !(100..=200000).contains(&cfg.max_chars)
+            || cfg.daily_chars < cfg.max_chars
+            || cfg.queue_limit < 1
+            || cfg.per_user_limit < 1
+            || cfg.retention_hours < 1
+        {
+            bail!("Invalid queue, text or retention limits");
+        }
+        std::fs::create_dir_all(&cfg.data)?;
+        Ok(cfg)
+    }
+
+    pub fn job_dir(&self, id: &str) -> PathBuf {
+        self.data.join("jobs").join(id)
+    }
+    pub fn engines(&self) -> Vec<&'static Engine> {
+        ENGINES
+            .iter()
+            .filter(|engine| !remote_engine(engine.id) || self.cm5_url.is_some())
+            .collect()
+    }
+    pub fn validate_engine(&self, id: &str) -> Result<()> {
+        if remote_engine(id) && self.cm5_url.is_none() {
+            bail!("Orange Pi worker is not configured");
+        }
+        Ok(())
+    }
+    pub fn audio_path(&self, id: &str, format: &str) -> PathBuf {
+        self.job_dir(id)
+            .join(format!("audio.{}", extension(format)))
+    }
+}

@@ -1,0 +1,72 @@
+{
+  "reference_project": "draca-glitch/Audiobooker",
+  "segments": 6,
+  "roles": [
+    "narrator",
+    "Олена",
+    "Андрій"
+  ],
+  "render_seconds": 2.8295802560000993,
+  "mix_seconds": 0.05147212400015633,
+  "audio_seconds": 32.2405,
+  "cached_rerender_seconds": 0.004047126999921602,
+  "cached_rerender_calls": 0,
+  "parallel_nodes_observed": true,
+  "test_cue_assets": "original procedural music, fire crackle and cup chime; mixer validation",
+  "tts_jobs": [
+    {
+      "job_id": "dfde818c4e2a40ab82428ef380b5e5cf",
+      "engine": "piper-rknn-medium",
+      "voice": "mykyta",
+      "style": "neutral",
+      "audio_seconds": 6.048798185941043,
+      "first_pcm_seconds": 0.42748892700001306,
+      "elapsed_seconds": 0.7877210149999883
+    },
+    {
+      "job_id": "58d343041dd8427e807f5c127f428185",
+      "engine": "liltts-gpu",
+      "voice": "Siren",
+      "style": "happy",
+      "audio_seconds": 4.568,
+      "first_pcm_seconds": 0.676035652000337,
+      "elapsed_seconds": 1.0231543760000932
+    },
+    {
+      "job_id": "b34e2dcf3978482290304249ef11bd96",
+      "engine": "piper-rknn-medium",
+      "voice": "mykyta",
+      "style": "neutral",
+      "audio_seconds": 5.50312925170068,
+      "first_pcm_seconds": 0.4631901310003741,
+      "elapsed_seconds": 0.8790830580001057
+    },
+    {
+      "job_id": "5945b9f866e644a49c9c510ec29e0dd8",
+      "engine": "liltts-gpu",
+      "voice": "Boyd",
+      "style": "thoughtful",
+      "audio_seconds": 4.088,
+      "first_pcm_seconds": 1.2213063939998392,
+      "elapsed_seconds": 1.6652544630001103
+    },
+    {
+      "job_id": "9fef25ebbed34ba6840d214fc18a8752",
+      "engine": "liltts-gpu",
+      "voice": "Siren",
+      "style": "happy",
+      "audio_seconds": 3.8746666666666667,
+      "first_pcm_seconds": 0.9300003550001747,
+      "elapsed_seconds": 1.286492373999863
+    },
+    {
+      "job_id": "7422c4b831a24756b45e9df2da63a2ee",
+      "engine": "liltts-gpu",
+      "voice": "Boyd",
+      "style": "thoughtful",
+      "audio_seconds": 3.808,
+      "first_pcm_seconds": 1.7063688990001538,
+      "elapsed_seconds": 1.739612158
+    }
+  ]
+}

@@ -1,0 +1,127 @@
+{
+  "host": "yoga",
+  "platform": "Windows-10-10.0.26300-SP0",
+  "arch": "AMD64",
+  "cpu": "Intel64 Family 6 Model 189 Stepping 1, GenuineIntel",
+  "timestamp_utc": "2026-12-22T14:13:47.210312+00:00",
+  "ort_version": "1.20.1",
+  "requested_provider": "cpu",
+  "registered_providers": [
+    "CPUExecutionProvider"
+  ],
+  "model": "liltts",
+  "voice": "Siren",
+  "liltts_onnx": ".cache\\models\\liltts\\model-int8-matmul.onnx",
+  "style": null,
+  "threads": 4,
+  "sample_rate": 24000,
+  "load_seconds": 1.850236100028269,
+  "first_cold_request": {
+    "seconds": 0.14286429999629036,
+    "first_audio_seconds": 0.1428518999600783,
+    "audio_seconds": 2.538666666666667,
+    "rtf": 0.05627532825484126
+  },
+  "peak_sampled_rss_mib": 295.48046875,
+  "results": [
+    {
+      "case": "alert",
+      "text": [
+        "Увага! Вхідні двері відчинені."
+      ],
+      "median": {
+        "seconds": 0.10429460002342239,
+        "first_audio_seconds": 0.10428179998416454,
+        "audio_seconds": 2.538666666666667,
+        "rtf": 0.04108243173191533
+      },
+      "runs": [
+        {
+          "seconds": 0.10429460002342239,
+          "first_audio_seconds": 0.10428179998416454,
+          "audio_seconds": 2.538666666666667,
+          "rtf": 0.04108243173191533
+        },
+        {
+          "seconds": 0.1005272000329569,
+          "first_audio_seconds": 0.10049829998752102,
+          "audio_seconds": 2.538666666666667,
+          "rtf": 0.03959842438272987
+        },
+        {
+          "seconds": 0.1203395999618806,
+          "first_audio_seconds": 0.12031849997583777,
+          "audio_seconds": 2.538666666666667,
+          "rtf": 0.047402678556413044
+        }
+      ]
+    },
+    {
+      "case": "status",
+      "text": [
+        "Доброго ранку! Температура на кухні 21 градус, а заряд батареї 85%."
+      ],
+      "median": {
+        "seconds": 0.24621459998888895,
+        "first_audio_seconds": 0.2462009000009857,
+        "audio_seconds": 7.093333333333334,
+        "rtf": 0.03471070488565164
+      },
+      "runs": [
+        {
+          "seconds": 0.45434840000234544,
+          "first_audio_seconds": 0.4543351999600418,
+          "audio_seconds": 7.093333333333334,
+          "rtf": 0.06405287594018028
+        },
+        {
+          "seconds": 0.22850389999803156,
+          "first_audio_seconds": 0.22848829999566078,
+          "audio_seconds": 7.093333333333334,
+          "rtf": 0.03221389567641422
+        },
+        {
+          "seconds": 0.24621459998888895,
+          "first_audio_seconds": 0.2462009000009857,
+          "audio_seconds": 7.093333333333334,
+          "rtf": 0.03471070488565164
+        }
+      ]
+    },
+    {
+      "case": "narration",
+      "text": [
+        "За вікном було тихо, і лише вітер час від часу ворушив гілки старої груші.",
+        "Олена відклала книжку й прислухалася до кроків, що наближалися коридором.",
+        "Нарешті двері відчинилися, і вона впізнала голос, якого чекала весь день.",
+        "Невже ти повернувся так рано? Вона усміхнулася і запросила гостя до кімнати."
+      ],
+      "median": {
+        "seconds": 0.6203235000139102,
+        "first_audio_seconds": 0.16606830002274364,
+        "audio_seconds": 20.661333333333335,
+        "rtf": 0.030023401200983003
+      },
+      "runs": [
+        {
+          "seconds": 0.5905875000171363,
+          "first_audio_seconds": 0.16606830002274364,
+          "audio_seconds": 20.661333333333335,
+          "rtf": 0.028584191082398826
+        },
+        {
+          "seconds": 0.6515497000073083,
+          "first_audio_seconds": 0.16755069995997474,
+          "audio_seconds": 20.661333333333335,
+          "rtf": 0.03153473638393658
+        },
+        {
+          "seconds": 0.6203235000139102,
+          "first_audio_seconds": 0.1544999000034295,
+          "audio_seconds": 20.661333333333335,
+          "rtf": 0.030023401200983003
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,200 @@
+"""Authenticated Orange Pi streaming Piper worker, one persistent NPU slot."""
+
+import argparse
+import base64
+import hmac
+import json
+import os
+import re
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import numpy as np
+import psutil
+
+from rk_piper import StreamingPiper
+
+
+ENGINES = {"piper-rknn-lada": ("lada", {"lada": 0}),
+           "piper-rknn-medium": ("medium", {"lada": 0, "mykyta": 1, "tetiana": 2})}
+
+
+def parts(text, limit=240):
+    """Bound each latent-encoder inference while preserving every spoken word."""
+    for sentence in re.split(r"(?<=[.!?…])\s+|\n+", text.strip()):
+        words = sentence.split()
+        current = ""
+        for word in words:
+            if current and len(current) + len(word) + 1 > limit:
+                yield current
+                current = ""
+            while len(word) > limit:
+                yield word[:limit]
+                word = word[limit:]
+            if word:
+                current = (current + " " + word).strip()
+        if current:
+            yield current
+
+
+def telemetry():
+    memory = psutil.virtual_memory()
+    temperatures = {}
+    for path in Path("/sys/class/thermal").glob("thermal_zone*"):
+        try:
+            temperatures[(path / "type").read_text().strip()] = int((path / "temp").read_text()) / 1000
+        except (ValueError, OSError):
+            pass
+    try:
+        npu = [int(x) for x in re.findall(r"Core\d+:\s*(\d+)%", Path("/sys/kernel/debug/rknpu/load").read_text())]
+    except OSError:
+        npu = []
+    return {"ram_total_mib": memory.total // 1024**2, "ram_used_mib": memory.used // 1024**2,
+            "npu_percent": npu, "temperatures_c": temperatures}
+
+
+class Runtime:
+    def __init__(self, models):
+        self.lock = threading.Lock()
+        self.models = {}
+        self.started = time.time()
+        for name, (directory, voices) in ENGINES.items():
+            path = models / directory
+            engine = StreamingPiper(path / "encoder.onnx", path / "decoder-30.rknn",
+                                    next(path.glob("*.onnx.json")), path / "decoder.onnx")
+            # Validate real output and keep the encoder and NPU context resident.
+            samples = list(engine.stream("Доброго ранку! Вітаємо вас із новим днем.", deterministic=True))
+            if not samples or not np.isfinite(np.concatenate(samples)).all():
+                raise RuntimeError(f"Unable to warm {name}")
+            self.models[name] = engine
+
+    def health(self):
+        return {"ready": True, "busy": self.lock.locked(), "node": "orange-pi-cm5",
+                "engines": list(self.models), "uptime_seconds": int(time.time() - self.started),
+                "hardware": telemetry()}
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.0"
+
+    def authorized(self):
+        expected = "Bearer " + self.server.token
+        allowed = self.client_address[0] in self.server.allowed
+        if not allowed or not hmac.compare_digest(self.headers.get("Authorization", ""), expected):
+            self.send_error(403)
+            return False
+        return True
+
+    def do_GET(self):
+        if not self.authorized():
+            return
+        if self.path != "/health":
+            self.send_error(404)
+            return
+        payload = json.dumps(self.server.runtime.health()).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def do_POST(self):
+        if not self.authorized():
+            return
+        if self.path != "/render":
+            self.send_error(404)
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= 1_000_000:
+                raise ValueError("Invalid request length")
+            req = json.loads(self.rfile.read(length))
+            text = req["text"]
+            if not isinstance(text, str) or not text.strip() or len(text) > 200000:
+                raise ValueError("Invalid text")
+            engine = self.server.runtime.models[req["engine"]]
+            voice = ENGINES[req["engine"]][1][req["voice"]]
+            speed = float(req["speed"])
+            if speed not in (0.8, 1.0, 1.2, 1.5) or req.get("style") != "neutral":
+                raise ValueError("Unsupported speed or style")
+            sections = list(parts(text))
+            if not sections:
+                raise ValueError("Empty text")
+        except (ValueError, KeyError, TypeError):
+            self.send_error(400)
+            return
+        if not self.server.runtime.lock.acquire(blocking=False):
+            self.send_error(409, "Worker busy")
+            return
+        try:
+            self.connection.settimeout(20)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-ndjson")
+            self.send_header("X-Audio-Sample-Rate", str(engine.rate))
+            self.end_headers()
+            start = time.monotonic()
+            total = sum(len(part) for part in sections)
+            work = 0
+            samples = 0
+            self.event({"type": "progress", "completed": 0, "total": len(sections),
+                        "work_completed": 0, "work_total": total, "rendered_seconds": 0})
+            for index, part in enumerate(sections):
+                if index:
+                    silence = bytes(int(engine.rate * 0.12) * 2)
+                    self.event({"type": "audio", "pcm": base64.b64encode(silence).decode()})
+                    samples += len(silence) // 2
+                for audio in engine.stream(part, speaker=voice, speed=speed):
+                    if not audio.size or not np.isfinite(audio).all():
+                        raise RuntimeError("Invalid audio chunk")
+                    pcm = (np.clip(audio, -1, 1) * 32767).astype("<i2").tobytes()
+                    self.event({"type": "audio", "pcm": base64.b64encode(pcm).decode()})
+                    samples += len(audio)
+                work += len(part)
+                self.event({"type": "progress", "completed": index + 1, "total": len(sections),
+                            "work_completed": work, "work_total": total, "rendered_seconds": samples / engine.rate})
+            if not samples:
+                raise RuntimeError("No audio produced")
+            self.event({"type": "done", "samples": samples, "synthesis_seconds": time.monotonic() - start})
+        except (BrokenPipeError, ConnectionResetError, TimeoutError):
+            pass
+        except Exception as error:
+            try:
+                self.event({"type": "error", "message": str(error)[:300]})
+            except OSError:
+                pass
+        finally:
+            self.server.runtime.lock.release()
+
+    def event(self, event):
+        self.wfile.write(json.dumps(event, separators=(",", ":")).encode() + b"\n")
+        self.wfile.flush()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--models", type=Path, default=Path("models"))
+    parser.add_argument("--bind", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8099)
+    parser.add_argument("--coordinator", required=True, help="Permitted coordinator IP")
+    args = parser.parse_args()
+    token = os.environ.get("TTS_CM5_TOKEN", "")
+    if len(token) < 32:
+        raise SystemExit("Set TTS_CM5_TOKEN to a random secret of at least 32 characters")
+    runtime = Runtime(args.models)
+    server = ThreadingHTTPServer((args.bind, args.port), Handler)
+    server.runtime = runtime
+    server.token = token
+    server.allowed = {args.coordinator, "127.0.0.1", "::1"}
+    print("Orange Pi NPU worker ready", flush=True)
+    try:
+        server.serve_forever()
+    finally:
+        server.server_close()
+        for engine in runtime.models.values():
+            engine.close()
+
+
+if __name__ == "__main__":
+    main()

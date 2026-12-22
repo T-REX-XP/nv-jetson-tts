@@ -1,0 +1,17 @@
+{
+  "project_persisted_after_restart": true,
+  "eta_seconds": 2.5,
+  "cancel_then_retry": true,
+  "export_invalidated_and_regenerated": true,
+  "counts": {
+    "audio_seconds": 1015.7976666666667,
+    "cancelled": 0,
+    "completed": 13,
+    "failed": 0,
+    "queued": 0,
+    "running": 0,
+    "users": 2
+  },
+  "telegram_online": true,
+  "worker_ready": true
+}

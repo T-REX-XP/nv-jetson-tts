@@ -1,0 +1,125 @@
+{
+  "node_events": {
+    "CUDAExecutionProvider": 8128,
+    "CPUExecutionProvider": 1078
+  },
+  "node_event_duration_us": {
+    "CUDAExecutionProvider": 2670819,
+    "CPUExecutionProvider": 45865
+  },
+  "top_ops_by_provider": {
+    "CUDAExecutionProvider": [
+      [
+        "Add",
+        1500
+      ],
+      [
+        "Mul",
+        1272
+      ],
+      [
+        "MatMul",
+        534
+      ],
+      [
+        "ReduceMean",
+        520
+      ],
+      [
+        "Transpose",
+        478
+      ],
+      [
+        "Unsqueeze",
+        420
+      ],
+      [
+        "Shape",
+        372
+      ],
+      [
+        "Sub",
+        366
+      ],
+      [
+        "Squeeze",
+        344
+      ],
+      [
+        "Reshape",
+        296
+      ],
+      [
+        "Div",
+        280
+      ],
+      [
+        "Sqrt",
+        260
+      ],
+      [
+        "Conv",
+        176
+      ],
+      [
+        "Gelu",
+        176
+      ],
+      [
+        "Concat",
+        160
+      ]
+    ],
+    "CPUExecutionProvider": [
+      [
+        "Slice",
+        460
+      ],
+      [
+        "Concat",
+        300
+      ],
+      [
+        "Sqrt",
+        92
+      ],
+      [
+        "Gather",
+        86
+      ],
+      [
+        "Cast",
+        52
+      ],
+      [
+        "Div",
+        46
+      ],
+      [
+        "Unsqueeze",
+        30
+      ],
+      [
+        "Mod",
+        4
+      ],
+      [
+        "Pad",
+        2
+      ],
+      [
+        "Reshape",
+        2
+      ],
+      [
+        "Equal",
+        2
+      ],
+      [
+        "Where",
+        2
+      ]
+    ]
+  },
+  "profile_repaired_trailing_commas": true
+}

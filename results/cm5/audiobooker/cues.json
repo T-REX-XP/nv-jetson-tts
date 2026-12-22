@@ -1,0 +1,24 @@
+{
+  "ambients": [
+    {
+      "file": "test-fire.wav",
+      "start_seg": 0,
+      "end_seg": 5,
+      "volume": 0.18
+    },
+    {
+      "file": "test-music.wav",
+      "start_seg": 0,
+      "end_seg": 5,
+      "volume": 0.14
+    }
+  ],
+  "oneshots": [
+    {
+      "file": "test-cup.wav",
+      "segment": 3,
+      "offset_ms": 1000,
+      "volume": 0.22
+    }
+  ]
+}

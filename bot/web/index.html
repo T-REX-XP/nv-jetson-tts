@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Jetson TTS — Administration</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="#overview"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span>Jetson TTS<small>Administration</small></span></a>
+    <nav aria-label="Dashboard navigation">
+      <a href="#overview" class="nav-link active">Overview</a>
+      <a href="#queue" class="nav-link">Job queue <span id="nav-count">—</span></a>
+      <a href="#compose" class="nav-link">New synthesis</a>
+      <a href="/studio" class="nav-link">Audiobook Studio</a>
+      <a href="#users" class="nav-link">Users</a>
+      <a href="#engines" class="nav-link">Engines &amp; limits</a>
+    </nav>
+    <div class="sidebar-footer"><div class="device-dot"></div><div>Jetson Nano<small>Local synthesis node</small></div></div>
+  </aside>
+  <main id="overview">
+    <header class="topbar">
+      <div><h1>Synthesis console</h1><p>Manage speech generation and Telegram delivery.</p></div>
+      <div class="header-actions"><span class="status-pill" id="worker-status"><span class="dot"></span>Connecting</span><button class="outline" id="refresh">Refresh</button></div>
+    </header>
+    <p id="notice" class="notice" role="status" hidden></p>
+    <section class="device-strip" aria-label="Service status">
+      <div><span class="metric-label">Telegram</span><strong id="telegram-status">Checking…</strong><small id="telegram-detail">Bot connection</small></div>
+      <div><span class="metric-label">System memory</span><strong id="ram-value">—</strong><div class="track" aria-hidden="true"><span id="ram-bar"></span></div></div>
+      <div><span class="metric-label">GPU utilization</span><strong id="gpu-value">—</strong><div class="track" aria-hidden="true"><span id="gpu-bar"></span></div></div>
+      <div><span class="metric-label">CPU temperature</span><strong id="temp-value">—</strong><small id="updated">Waiting for telemetry</small></div>
+    </section>
+    <section id="node-strip" class="device-strip" aria-label="Distributed synthesis nodes" hidden>
+      <div><span class="metric-label">Jetson Nano</span><strong id="jetson-node">—</strong><small>CUDA · expressive narration</small></div>
+      <div><span class="metric-label">Orange Pi CM5</span><strong id="cm5-node">—</strong><small id="cm5-queue">RK3588 NPU</small></div>
+      <div><span class="metric-label">CM5 NPU utilization</span><strong id="cm5-load">—</strong><small>Three NPU cores</small></div>
+      <div><span class="metric-label">CM5 NPU temperature</span><strong id="cm5-temp">—</strong><small id="cm5-memory">System memory</small></div>
+    </section>
+    <div class="stats" aria-label="Queue statistics">
+      <div><span>Queued</span><strong id="count-queued">—</strong></div>
+      <div><span>In progress</span><strong id="count-running">—</strong></div>
+      <div><span>Completed</span><strong id="count-completed">—</strong></div>
+      <div><span>Audio generated</span><strong id="count-audio">—</strong></div>
+      <div><span>Registered users</span><strong id="count-users">—</strong></div>
+    </div>
+    <div class="workspace">
+      <section id="queue" class="panel queue-panel">
+        <div class="panel-heading"><div><h2>Job queue</h2><p id="queue-summary">Loading synthesis jobs…</p></div><button id="pause" class="outline">Pause queue</button></div>
+        <div class="toolbar"><input id="job-search" type="search" placeholder="Search jobs, users or text" aria-label="Search jobs"><select id="job-filter" aria-label="Filter jobs"><option value="all">All states</option><option value="queued">Queued</option><option value="running">Running</option><option value="completed">Completed</option><option value="failed">Failed</option><option value="cancelled">Cancelled</option></select></div>
+        <div class="table-scroll"><table><thead><tr><th>Job</th><th>Status</th><th>Output</th><th>Actions</th></tr></thead><tbody id="job-rows"><tr><td colspan="4" class="empty">Connecting to the queue…</td></tr></tbody></table></div>
+        <footer class="panel-footer"><span id="job-total">—</span><span>Updates automatically</span></footer>
+      </section>
+      <section id="compose" class="panel compose-panel">
+        <div class="panel-heading"><div><h2>New synthesis</h2><p>Generate and download audio locally.</p></div></div>
+        <form id="synthesis-form">
+          <label for="text">Text to read</label><textarea id="text" rows="8" placeholder="Доброго ранку! Вітаю вас…" required></textarea><div class="char-count" id="chars">0 characters</div>
+          <label for="engine">Engine</label><select id="engine" required><option>Loading engines…</option></select>
+          <div class="fields"><div><label for="voice">Voice</label><select id="voice" required></select></div><div><label for="style">Emotion</label><select id="style" required></select></div></div>
+          <div class="fields"><div><label for="format">Output</label><select id="format"><option value="mp3">MP3</option><option value="opus">Opus voice</option><option value="wav">WAV</option><option value="m4b">M4B audiobook</option></select></div><div><label for="speed">Speed</label><select id="speed"><option value="0.8">0.8×</option><option value="1" selected>1.0×</option><option value="1.2">1.2×</option><option value="1.5">1.5×</option></select></div></div>
+          <button type="submit" class="primary" id="submit">Queue synthesis <span aria-hidden="true">→</span></button>
+          <p class="form-feedback" id="form-feedback" aria-live="polite"></p>
+        </form>
+      </section>
+    </div>
+    <section id="users" class="panel users-panel">
+      <div class="panel-heading"><div><h2>Telegram users</h2><p>Open access with per-user limits and account controls.</p></div><input id="user-search" type="search" placeholder="Search users" aria-label="Search users"></div>
+      <div class="table-scroll"><table><thead><tr><th>User</th><th>Preferred engine</th><th>Format</th><th>Last seen</th><th>Access</th></tr></thead><tbody id="user-rows"><tr><td colspan="5" class="empty">Waiting for Telegram users.</td></tr></tbody></table></div>
+    </section>
+    <section id="engines" class="panel engines-panel">
+      <div class="panel-heading"><div><h2>Engines &amp; limits</h2><p>Available voices and capacity controls for this device.</p></div></div>
+      <div class="settings-grid"><div id="engine-list" class="engine-list"></div><dl class="limit-list" id="limit-list"></dl></div>
+    </section>
+    <footer class="main-footer"><span>Jetson TTS console</span><span>Local inference · Persistent queue</span></footer>
+  </main>
+</body>
+</html>

@@ -1,0 +1,3 @@
+case,trial,seconds,audio_seconds,rtf,peak
+alert,0,2.541534,2.538667,1.001129,0.868781
+alert,1,0.611200,2.538667,0.240756,0.868781

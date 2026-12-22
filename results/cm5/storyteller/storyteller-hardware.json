@@ -1,0 +1,64 @@
+{
+  "reference_project": "Ahmad1765/ai-storyteller",
+  "render_seconds": 7.267373527000018,
+  "duration_seconds": 33.3390022675737,
+  "segments": 6,
+  "roles": 3,
+  "adapter": "local distributed TTS, manually attributed scene",
+  "tts_jobs": [
+    {
+      "job_id": "55a5ffd0fbd64869b9d00d80bfdd63c5",
+      "engine": "piper-rknn-medium",
+      "voice": "mykyta",
+      "style": "neutral",
+      "audio_seconds": 6.246167800453515,
+      "first_pcm_seconds": 0.4054963600001429,
+      "elapsed_seconds": 0.8868029049999677
+    },
+    {
+      "job_id": "78f9cdc60f95406db163bf5eb0e162f4",
+      "engine": "liltts-gpu",
+      "voice": "Siren",
+      "style": "happy",
+      "audio_seconds": 4.568,
+      "first_pcm_seconds": 0.6282172119999814,
+      "elapsed_seconds": 0.986538315999951
+    },
+    {
+      "job_id": "d93070e4f78441c79ad476ded1379be3",
+      "engine": "liltts-gpu",
+      "voice": "Boyd",
+      "style": "thoughtful",
+      "audio_seconds": 3.9066666666666667,
+      "first_pcm_seconds": 0.27404861800005165,
+      "elapsed_seconds": 0.6919042209997315
+    },
+    {
+      "job_id": "ddf929449d1c48e986446913718b047d",
+      "engine": "piper-rknn-medium",
+      "voice": "mykyta",
+      "style": "neutral",
+      "audio_seconds": 5.642448979591837,
+      "first_pcm_seconds": 0.3671798269997453,
+      "elapsed_seconds": 0.7866522969998186
+    },
+    {
+      "job_id": "4f03fc8e892046aa83f433b55ff4bbba",
+      "engine": "liltts-gpu",
+      "voice": "Siren",
+      "style": "happy",
+      "audio_seconds": 3.768,
+      "first_pcm_seconds": 0.5783324530002574,
+      "elapsed_seconds": 0.9570248610002636
+    },
+    {
+      "job_id": "302f3b780ce14d35885d883bb37b1b1c",
+      "engine": "liltts-gpu",
+      "voice": "Boyd",
+      "style": "thoughtful",
+      "audio_seconds": 3.808,
+      "first_pcm_seconds": 0.5052373329999682,
+      "elapsed_seconds": 0.5586430879998261
+    }
+  ]
+}

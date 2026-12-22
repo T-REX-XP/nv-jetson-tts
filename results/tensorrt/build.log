@@ -1,0 +1,117 @@
+&&&& RUNNING TensorRT.trtexec [TensorRT v8201] # /usr/src/tensorrt/bin/trtexec --onnx=.cache/models/liltts/model-opset16-overlap.onnx --fp16 --workspace=256 --minShapes=tokens:1x8,stress:1x8,speed:1 --optShapes=tokens:1x64,stress:1x64,speed:1 --maxShapes=tokens:1x160,stress:1x160,speed:1 --buildOnly
+[12/22/2026-15:31:25] [I] === Model Options ===
+[12/22/2026-15:31:25] [I] Format: ONNX
+[12/22/2026-15:31:25] [I] Model: .cache/models/liltts/model-opset16-overlap.onnx
+[12/22/2026-15:31:25] [I] Output:
+[12/22/2026-15:31:25] [I] === Build Options ===
+[12/22/2026-15:31:25] [I] Max batch: explicit batch
+[12/22/2026-15:31:25] [I] Workspace: 256 MiB
+[12/22/2026-15:31:25] [I] minTiming: 1
+[12/22/2026-15:31:25] [I] avgTiming: 8
+[12/22/2026-15:31:25] [I] Precision: FP32+FP16
+[12/22/2026-15:31:25] [I] Calibration: 
+[12/22/2026-15:31:25] [I] Refit: Disabled
+[12/22/2026-15:31:25] [I] Sparsity: Disabled
+[12/22/2026-15:31:25] [I] Safe mode: Disabled
+[12/22/2026-15:31:25] [I] DirectIO mode: Disabled
+[12/22/2026-15:31:25] [I] Restricted mode: Disabled
+[12/22/2026-15:31:25] [I] Save engine: 
+[12/22/2026-15:31:25] [I] Load engine: 
+[12/22/2026-15:31:25] [I] Profiling verbosity: 0
+[12/22/2026-15:31:25] [I] Tactic sources: Using default tactic sources
+[12/22/2026-15:31:25] [I] timingCacheMode: local
+[12/22/2026-15:31:25] [I] timingCacheFile: 
+[12/22/2026-15:31:25] [I] Input(s)s format: fp32:CHW
+[12/22/2026-15:31:25] [I] Output(s)s format: fp32:CHW
+[12/22/2026-15:31:25] [I] Input build shape: tokens=1x8+1x64+1x160
+[12/22/2026-15:31:25] [I] Input build shape: speed=1+1+1
+[12/22/2026-15:31:25] [I] Input build shape: stress=1x8+1x64+1x160
+[12/22/2026-15:31:25] [I] Input calibration shapes: model
+[12/22/2026-15:31:25] [I] === System Options ===
+[12/22/2026-15:31:25] [I] Device: 0
+[12/22/2026-15:31:25] [I] DLACore: 
+[12/22/2026-15:31:25] [I] Plugins:
+[12/22/2026-15:31:25] [I] === Inference Options ===
+[12/22/2026-15:31:25] [I] Batch: Explicit
+[12/22/2026-15:31:25] [I] Input inference shape: tokens=1x64
+[12/22/2026-15:31:25] [I] Input inference shape: stress=1x64
+[12/22/2026-15:31:25] [I] Input inference shape: speed=1
+[12/22/2026-15:31:25] [I] Iterations: 10
+[12/22/2026-15:31:25] [I] Duration: 3s (+ 200ms warm up)
+[12/22/2026-15:31:25] [I] Sleep time: 0ms
+[12/22/2026-15:31:25] [I] Idle time: 0ms
+[12/22/2026-15:31:25] [I] Streams: 1
+[12/22/2026-15:31:25] [I] ExposeDMA: Disabled
+[12/22/2026-15:31:25] [I] Data transfers: Enabled
+[12/22/2026-15:31:25] [I] Spin-wait: Disabled
+[12/22/2026-15:31:25] [I] Multithreading: Disabled
+[12/22/2026-15:31:25] [I] CUDA Graph: Disabled
+[12/22/2026-15:31:25] [I] Separate profiling: Disabled
+[12/22/2026-15:31:25] [I] Time Deserialize: Disabled
+[12/22/2026-15:31:25] [I] Time Refit: Disabled
+[12/22/2026-15:31:25] [I] Skip inference: Enabled
+[12/22/2026-15:31:25] [I] Inputs:
+[12/22/2026-15:31:25] [I] === Reporting Options ===
+[12/22/2026-15:31:25] [I] Verbose: Disabled
+[12/22/2026-15:31:25] [I] Averages: 10 inferences
+[12/22/2026-15:31:25] [I] Percentile: 99
+[12/22/2026-15:31:25] [I] Dump refittable layers:Disabled
+[12/22/2026-15:31:25] [I] Dump output: Disabled
+[12/22/2026-15:31:25] [I] Profile: Disabled
+[12/22/2026-15:31:25] [I] Export timing to JSON file: 
+[12/22/2026-15:31:25] [I] Export output to JSON file: 
+[12/22/2026-15:31:25] [I] Export profile to JSON file: 
+[12/22/2026-15:31:25] [I] 
+[12/22/2026-15:31:25] [I] === Device Information ===
+[12/22/2026-15:31:25] [I] Selected Device: NVIDIA Tegra X1
+[12/22/2026-15:31:25] [I] Compute Capability: 5.3
+[12/22/2026-15:31:25] [I] SMs: 1
+[12/22/2026-15:31:25] [I] Compute Clock Rate: 0.9216 GHz
+[12/22/2026-15:31:25] [I] Device Global Memory: 3963 MiB
+[12/22/2026-15:31:25] [I] Shared Memory per SM: 64 KiB
+[12/22/2026-15:31:25] [I] Memory Bus Width: 64 bits (ECC disabled)
+[12/22/2026-15:31:25] [I] Memory Clock Rate: 0.01275 GHz
+[12/22/2026-15:31:25] [I] 
+[12/22/2026-15:31:25] [I] TensorRT version: 8.2.1
+[12/22/2026-15:31:29] [I] [TRT] [MemUsageChange] Init CUDA: CPU +229, GPU +0, now: CPU 248, GPU 3300 (MiB)
+[12/22/2026-15:31:29] [I] [TRT] [MemUsageSnapshot] Begin constructing builder kernel library: CPU 248 MiB, GPU 3328 MiB
+[12/22/2026-15:31:29] [I] [TRT] [MemUsageSnapshot] End constructing builder kernel library: CPU 278 MiB, GPU 3359 MiB
+[12/22/2026-15:31:29] [I] Start parsing network model
+[12/22/2026-15:31:29] [I] [TRT] ----------------------------------------------------------------
+[12/22/2026-15:31:29] [I] [TRT] Input filename:   .cache/models/liltts/model-opset16-overlap.onnx
+[12/22/2026-15:31:29] [I] [TRT] ONNX IR version:  0.0.8
+[12/22/2026-15:31:29] [I] [TRT] Opset version:    16
+[12/22/2026-15:31:29] [I] [TRT] Producer name:    pytorch
+[12/22/2026-15:31:29] [I] [TRT] Producer version: 2.11.0
+[12/22/2026-15:31:29] [I] [TRT] Domain:           
+[12/22/2026-15:31:29] [I] [TRT] Model version:    0
+[12/22/2026-15:31:29] [I] [TRT] Doc string:       
+[12/22/2026-15:31:29] [I] [TRT] ----------------------------------------------------------------
+[12/22/2026-15:31:30] [W] [TRT] onnx2trt_utils.cpp:366: Your ONNX model has been generated with INT64 weights, while TensorRT does not natively support INT64. Attempting to cast down to INT32.
+[12/22/2026-15:31:30] [W] [TRT] onnx2trt_utils.cpp:392: One or more weights outside the range of INT32 was clamped
+[12/22/2026-15:31:30] [I] [TRT] No importer registered for op: OneHot. Attempting to import as plugin.
+[12/22/2026-15:31:30] [I] [TRT] Searching for plugin: OneHot, plugin_version: 1, plugin_namespace: 
+[12/22/2026-15:31:30] [E] [TRT] ModelImporter.cpp:773: While parsing node number 170 [OneHot -> "/OneHot_output_0"]:
+[12/22/2026-15:31:30] [E] [TRT] ModelImporter.cpp:774: --- Begin node ---
+[12/22/2026-15:31:30] [E] [TRT] ModelImporter.cpp:775: input: "style"
+input: "/Constant_7_output_0"
+input: "/Constant_8_output_0"
+output: "/OneHot_output_0"
+name: "/OneHot"
+op_type: "OneHot"
+attribute {
+  name: "axis"
+  i: -1
+  type: INT
+}
+
+[12/22/2026-15:31:30] [E] [TRT] ModelImporter.cpp:776: --- End node ---
+[12/22/2026-15:31:30] [E] [TRT] ModelImporter.cpp:779: ERROR: builtin_op_importers.cpp:4870 In function importFallbackPluginImporter:
+[8] Assertion failed: creator && "Plugin not found, are the plugin name, version, and namespace correct?"
+[12/22/2026-15:31:30] [E] Failed to parse onnx file
+[12/22/2026-15:31:30] [I] Finish parsing network model
+[12/22/2026-15:31:30] [E] Parsing model failed
+[12/22/2026-15:31:30] [E] Failed to create engine from model.
+[12/22/2026-15:31:30] [E] Engine set up failed
+&&&& FAILED TensorRT.trtexec [TensorRT v8201] # /usr/src/tensorrt/bin/trtexec --onnx=.cache/models/liltts/model-opset16-overlap.onnx --fp16 --workspace=256 --minShapes=tokens:1x8,stress:1x8,speed:1 --optShapes=tokens:1x64,stress:1x64,speed:1 --maxShapes=tokens:1x160,stress:1x160,speed:1 --buildOnly
+exit=1

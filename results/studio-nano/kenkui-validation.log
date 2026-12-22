@@ -1,0 +1,10 @@
+ImportError while loading conftest 'C:\Users\nazar\OneDrive\Documents\ChatGPT\nv-jetson-tts\.cache\studio-references\kenkui\tests\conftest.py'.
+tests\conftest.py:16: in <module>
+    import kenkui as kk
+src\kenkui\__init__.py:58: in <module>
+    from .voices.provision import (
+src\kenkui\voices\provision.py:23: in <module>
+    from kenkui.voices.manifest import (
+src\kenkui\voices\manifest.py:5: in <module>
+    import fcntl
+E   ModuleNotFoundError: No module named 'fcntl'

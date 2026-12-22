@@ -1,0 +1,121 @@
+{
+  "passed": true,
+  "jobs": [
+    {
+      "engine": "piper-medium",
+      "voice": "tetiana",
+      "style": "neutral",
+      "format": "wav",
+      "codec": "pcm_s16le",
+      "seconds": 3.599092970521542,
+      "delivery": "local",
+      "synthesis_seconds": 6.251725768000142
+    },
+    {
+      "engine": "liltts-gpu",
+      "voice": "Siren",
+      "style": "neutral",
+      "format": "mp3",
+      "codec": "mp3",
+      "seconds": 3.530666666666667,
+      "delivery": "sent",
+      "synthesis_seconds": 0.8360848570000599
+    },
+    {
+      "engine": "piper-english",
+      "voice": "lessac",
+      "style": "neutral",
+      "format": "m4b",
+      "codec": "aac",
+      "seconds": 4.601451247165532,
+      "delivery": "sent",
+      "synthesis_seconds": 6.621264805999999
+    },
+    {
+      "engine": "piper-lada",
+      "voice": "lada",
+      "style": "neutral",
+      "format": "opus",
+      "codec": "opus",
+      "seconds": 2.984,
+      "delivery": "sent",
+      "synthesis_seconds": 5.262769734000358
+    },
+    {
+      "engine": "liltts-gpu",
+      "voice": "Boyd",
+      "style": "happy",
+      "format": "mp3",
+      "codec": "mp3",
+      "seconds": 92.28,
+      "delivery": "sent",
+      "synthesis_seconds": 13.912322625999876
+    }
+  ],
+  "public_users": 5,
+  "gpu_remained_warm": true,
+  "deduplication": true,
+  "forwarded_channel_text": true,
+  "forwarded_hidden_user_text": true,
+  "forwarded_command_read_as_text": true,
+  "forwarding_user_preferences": true,
+  "typing_during_processing": true,
+  "typing_refreshes": 4,
+  "typing_refresh_gaps_seconds": [
+    4.0,
+    4.5,
+    4.0
+  ],
+  "typing_stops_after_delivery": true,
+  "live_progress_in_place": true,
+  "progress_percentages": [
+    0,
+    0,
+    0,
+    28,
+    57,
+    88,
+    100,
+    100
+  ],
+  "queue_position_updates": true,
+  "estimated_remaining_time": true,
+  "progress_message_persists_after_restart": true,
+  "per_user_limit": true,
+  "block_cancels_queued": true,
+  "queue_pause_resume": true,
+  "restart_persistence": true,
+  "admin_auth": true,
+  "csrf_guard": true,
+  "admin_download": true,
+  "mock_uploads": [
+    {
+      "method": "sendAudio",
+      "size": 739664,
+      "mp3": true,
+      "ogg": false,
+      "mp4": false
+    },
+    {
+      "method": "sendVoice",
+      "size": 18695,
+      "mp3": false,
+      "ogg": true,
+      "mp4": false
+    },
+    {
+      "method": "sendDocument",
+      "size": 42278,
+      "mp3": false,
+      "ogg": false,
+      "mp4": true
+    },
+    {
+      "method": "sendAudio",
+      "size": 29841,
+      "mp3": true,
+      "ogg": false,
+      "mp4": false
+    }
+  ]
+}

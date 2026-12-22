@@ -1,0 +1,35 @@
+{
+  "native-cpu": {
+    "peak_system_ram_mb": 811,
+    "max_gpu_percent": 0,
+    "max_cpu_temperature_c": 48.0,
+    "max_swap_mb": 0,
+    "alert_seconds": 0.973769,
+    "status_seconds": 2.730049,
+    "narration_rtf": 0.3882431390292648
+  },
+  "native-cuda": {
+    "peak_system_ram_mb": 1669,
+    "max_gpu_percent": 99,
+    "max_cpu_temperature_c": 46.0,
+    "max_swap_mb": 0
+  },
+  "native-overlap-cpu": {
+    "peak_system_ram_mb": 1111,
+    "max_gpu_percent": 0,
+    "max_cpu_temperature_c": 43.5,
+    "max_swap_mb": 0,
+    "alert_seconds": 0.9670285000000001,
+    "status_seconds": 2.7007744999999996,
+    "narration_rtf": 0.38507590138760184
+  },
+  "native-overlap-cuda": {
+    "peak_system_ram_mb": 1678,
+    "max_gpu_percent": 99,
+    "max_cpu_temperature_c": 43.0,
+    "max_swap_mb": 0,
+    "alert_seconds": 0.3191065,
+    "status_seconds": 0.745897,
+    "narration_rtf": 0.10654137484716546
+  }
+}

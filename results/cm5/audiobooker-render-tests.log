@@ -1,0 +1,223 @@
+.................................F....                                   [100%]
+================================== FAILURES ===================================
+______________ test_whole_book_run_resumes_and_fails_per_chapter ______________
+
+tmp_path = WindowsPath('C:/Users/nazar/AppData/Local/Temp/pytest-of-nazar/pytest-4/test_whole_book_run_resumes_an0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001C3A2F1B950>
+
+    def test_whole_book_run_resumes_and_fails_per_chapter(tmp_path, monkeypatch):
+        clients = []
+    
+        def fake_client(cfg, model=None):
+            c = CastClient() if not clients else EchoClient()
+            clients.append(c)
+            return c
+    
+        monkeypatch.setattr(book_mod, "make_llm_client", fake_client)
+        monkeypatch.setattr(book_mod, "make_engines", lambda cfg, engine, threads=None: (FakeKokoro(), None))
+        work = tmp_path / "work"
+    
+        assert book_mod.run(_args(tmp_path, dry_run=True)) == 0
+        assert not (work / "cast.yaml").exists()
+    
+        assert book_mod.run(_args(tmp_path, stop_after="parse")) == 0
+        assert (work / "cast.yaml").is_file() and (work / "qa-report.md").is_file()
+        assert sorted(p.name for p in (work / "segments").glob("*.json")) == ["001.json", "002.json", "003.json"]
+        assert not (work / "audio").exists()
+    
+        calls_before = sum(c.usage["calls"] for c in clients)
+>       assert book_mod.run(_args(tmp_path)) == 0
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_book.py:249: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+audiobooker\book.py:572: in run
+    assemble_book(str(manifest_path), str(output), ffmpeg=cfg.output["ffmpeg"],
+audiobooker\assemble.py:180: in assemble_book
+    ch["duration_ms"] = probe_duration_ms(ch["resolved_path"], ffprobe=ffprobe)
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+audiobooker\assemble.py:48: in probe_duration_ms
+    result = subprocess.run(
+C:\Users\nazar\AppData\Roaming\uv\python\cpython-3.11-windows-x86_64-none\Lib\subprocess.py:548: in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\nazar\AppData\Roaming\uv\python\cpython-3.11-windows-x86_64-none\Lib\subprocess.py:1026: in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <Popen: returncode: None args: ['ffprobe', '-v', 'quiet', '-show_entries', '...>
+args = 'ffprobe -v quiet -show_entries format=duration -of json C:\\Users\\nazar\\AppData\\Local\\Temp\\pytest-of-nazar\\pytest-4\\test_whole_book_run_resumes_an0\\work\\audio\\001.m4b'
+executable = None, preexec_fn = None, close_fds = False, pass_fds = ()
+cwd = None, env = None
+startupinfo = <subprocess.STARTUPINFO object at 0x000001C3A2F37190>
+creationflags = 0, shell = False, p2cread = Handle(1080), p2cwrite = -1
+c2pread = 11, c2pwrite = Handle(1120), errread = 12, errwrite = Handle(456)
+unused_restore_signals = True, unused_gid = None, unused_gids = None
+unused_uid = None, unused_umask = -1, unused_start_new_session = False
+unused_process_group = -1
+
+    def _execute_child(self, args, executable, preexec_fn, close_fds,
+                       pass_fds, cwd, env,
+                       startupinfo, creationflags, shell,
+                       p2cread, p2cwrite,
+                       c2pread, c2pwrite,
+                       errread, errwrite,
+                       unused_restore_signals,
+                       unused_gid, unused_gids, unused_uid,
+                       unused_umask,
+                       unused_start_new_session, unused_process_group):
+        """Execute program (MS Windows version)"""
+    
+        assert not pass_fds, "pass_fds not supported on Windows."
+    
+        if isinstance(args, str):
+            pass
+        elif isinstance(args, bytes):
+            if shell:
+                raise TypeError('bytes args is not allowed on Windows')
+            args = list2cmdline([args])
+        elif isinstance(args, os.PathLike):
+            if shell:
+                raise TypeError('path-like args is not allowed when '
+                                'shell is true')
+            args = list2cmdline([args])
+        else:
+            args = list2cmdline(args)
+    
+        if executable is not None:
+            executable = os.fsdecode(executable)
+    
+        # Process startup details
+        if startupinfo is None:
+            startupinfo = STARTUPINFO()
+        else:
+            # bpo-34044: Copy STARTUPINFO since it is modified above,
+            # so the caller can reuse it multiple times.
+            startupinfo = startupinfo.copy()
+    
+        use_std_handles = -1 not in (p2cread, c2pwrite, errwrite)
+        if use_std_handles:
+            startupinfo.dwFlags |= _winapi.STARTF_USESTDHANDLES
+            startupinfo.hStdInput = p2cread
+            startupinfo.hStdOutput = c2pwrite
+            startupinfo.hStdError = errwrite
+    
+        attribute_list = startupinfo.lpAttributeList
+        have_handle_list = bool(attribute_list and
+                                "handle_list" in attribute_list and
+                                attribute_list["handle_list"])
+    
+        # If we were given an handle_list or need to create one
+        if have_handle_list or (use_std_handles and close_fds):
+            if attribute_list is None:
+                attribute_list = startupinfo.lpAttributeList = {}
+            handle_list = attribute_list["handle_list"] = \
+                list(attribute_list.get("handle_list", []))
+    
+            if use_std_handles:
+                handle_list += [int(p2cread), int(c2pwrite), int(errwrite)]
+    
+            handle_list[:] = self._filter_handle_list(handle_list)
+    
+            if handle_list:
+                if not close_fds:
+                    warnings.warn("startupinfo.lpAttributeList['handle_list'] "
+                                  "overriding close_fds", RuntimeWarning)
+    
+                # When using the handle_list we always request to inherit
+                # handles but the only handles that will be inherited are
+                # the ones in the handle_list
+                close_fds = False
+    
+        if shell:
+            startupinfo.dwFlags |= _winapi.STARTF_USESHOWWINDOW
+            startupinfo.wShowWindow = _winapi.SW_HIDE
+            if not executable:
+                # gh-101283: without a fully-qualified path, before Windows
+                # checks the system directories, it first looks in the
+                # application directory, and also the current directory if
+                # NeedCurrentDirectoryForExePathW(ExeName) is true, so try
+                # to avoid executing unqualified "cmd.exe".
+                comspec = os.environ.get('ComSpec')
+                if not comspec:
+                    system_root = os.environ.get('SystemRoot', '')
+                    comspec = os.path.join(system_root, 'System32', 'cmd.exe')
+                    if not os.path.isabs(comspec):
+                        raise FileNotFoundError('shell not found: neither %ComSpec% nor %SystemRoot% is set')
+                if os.path.isabs(comspec):
+                    executable = comspec
+            else:
+                comspec = executable
+    
+            args = '{} /c "{}"'.format (comspec, args)
+    
+        if cwd is not None:
+            cwd = os.fsdecode(cwd)
+    
+        sys.audit("subprocess.Popen", executable, args, cwd, env)
+    
+        # Start the process
+        try:
+>           hp, ht, pid, tid = _winapi.CreateProcess(executable, args,
+                                     # no special security
+                                     None, None,
+                                     int(not close_fds),
+                                     creationflags,
+                                     env,
+                                     cwd,
+                                     startupinfo)
+E                                    FileNotFoundError: [WinError 2] The system cannot find the file specified
+
+C:\Users\nazar\AppData\Roaming\uv\python\cpython-3.11-windows-x86_64-none\Lib\subprocess.py:1538: FileNotFoundError
+---------------------------- Captured stdout call -----------------------------
+2026-12-22 19:02:06  audiobooker-book 0.5.0, work directory C:\Users\nazar\AppData\Local\Temp\pytest-of-nazar\pytest-4\test_whole_book_run_resumes_an0\work
+2026-12-22 19:02:06  Ingested 'Pawn of Prophecy': 3 chapters, 516 words (what was skipped: C:\Users\nazar\AppData\Local\Temp\pytest-of-nazar\pytest-4\test_whole_book_run_resumes_an0\work\ingest-manifest.yaml)
+2026-12-22 19:02:06  Speech style: 0% of the words are quoted speech, 1 quotes, 0 paragraphs with damaged quoting; label method fits: yes (C:\Users\nazar\AppData\Local\Temp\pytest-of-nazar\pytest-4\test_whole_book_run_resumes_an0\work\style-report.md)
+2026-12-22 19:02:06  Estimate: 522 words in 5 parser calls, about 3 min of audio
+2026-12-22 19:02:06    Parser tokens, roughly: 8,460 in, 5,669 out (output depends on how much the model thinks)
+2026-12-22 19:02:06    claude-opus-5-5: about $0.15  <- selected
+2026-12-22 19:02:06    claude-sonnet-5-5: about $0.07
+2026-12-22 19:02:06    claude-haiku-5-5: about $0.00
+2026-12-22 19:02:06  Dry run: nothing was sent to the model, nothing rendered
+2026-12-22 19:02:06  audiobooker-book 0.5.0, work directory C:\Users\nazar\AppData\Local\Temp\pytest-of-nazar\pytest-4\test_whole_book_run_resumes_an0\work
+2026-12-22 19:02:06  Speech style: 0% of the words are quoted speech, 1 quotes, 0 paragraphs with damaged quoting; label method fits: yes (C:\Users\nazar\AppData\Local\Temp\pytest-of-nazar\pytest-4\test_whole_book_run_resumes_an0\work\style-report.md)
+2026-12-22 19:02:06  Cast survey over 3 chapters with main...
+2026-12-22 19:02:06    Cast survey: 1/3 chapters, 3 names so far
+2026-12-22 19:02:06    Cast survey: 2/3 chapters, 3 names so far
+2026-12-22 19:02:06    Cast survey: 3/3 chapters, 3 names so far
+2026-12-22 19:02:06  Cast file C:\Users\nazar\AppData\Local\Temp\pytest-of-nazar\pytest-4\test_whole_book_run_resumes_an0\work\cast.yaml: 2 characters added, 0 kept. Review it before a long render.
+2026-12-22 19:02:06  Cast survey usage: 0 input, 0 output tokens in 4 calls
+2026-12-22 19:02:06  Parsing chapter 1/3: Prologue (132 words, main)
+2026-12-22 19:02:06  Parsing chapter 2/3: Chapter One (145 words, main)
+  Parsing part 2/2 (5 words)...
+2026-12-22 19:02:06  Parsing chapter 3/3: Chapter Two (245 words, main)
+2026-12-22 19:02:06  Parser usage: 0 input, 0 output tokens in 1 calls
+2026-12-22 19:02:06  Parsed 3/3 chapters; 0 speakers are not in the cast. Report: C:\Users\nazar\AppData\Local\Temp\pytest-of-nazar\pytest-4\test_whole_book_run_resumes_an0\work\qa-report.md
+2026-12-22 19:02:06  Stopped after parsing, as asked
+2026-12-22 19:02:06  audiobooker-book 0.5.0, work directory C:\Users\nazar\AppData\Local\Temp\pytest-of-nazar\pytest-4\test_whole_book_run_resumes_an0\work
+2026-12-22 19:02:06  Speech style: 0% of the words are quoted speech, 1 quotes, 0 paragraphs with damaged quoting; label method fits: yes (C:\Users\nazar\AppData\Local\Temp\pytest-of-nazar\pytest-4\test_whole_book_run_resumes_an0\work\style-report.md)
+2026-12-22 19:02:07  Parsed 3/3 chapters; 0 speakers are not in the cast. Report: C:\Users\nazar\AppData\Local\Temp\pytest-of-nazar\pytest-4\test_whole_book_run_resumes_an0\work\qa-report.md
+2026-12-22 19:02:07  Rendering 3 chapters (522 words); 0 are already done
+2026-12-22 19:02:07  Rendering chapter 1/3: Prologue (3 segments)
+2026-12-22 19:02:07    chapter 1: segment 0/3
+  [1/3] narration → KO:am_michael @1.0x (9 chars) gap=1.20s
+  [2/3] narration → KO:am_michael @1.0x (56 chars) gap=1.00s
+  [3/3] narration → KO:am_michael @1.0x (635 chars) gap=1.30s
+2026-12-22 19:02:07    chapter 1 done in 0 min; about 0 min left for the rest
+2026-12-22 19:02:07  Rendering chapter 2/3: Chapter One (6 segments)
+  [1/6] narration → KO:am_michael @1.0x (19 chars) gap=1.20s
+  [2/6] narration → KO:am_michael @1.0x (12 chars) gap=1.20s
+  [3/6] narration → KO:am_michael @1.0x (64 chars) gap=1.00s
+  [4/6] narration → KO:am_michael @1.0x (635 chars) gap=2.50s
+  [5/6] dialogue - Belgarath → KO:bm_george @1.0x (7 chars) gap=0.25s
+  [6/6] narration → KO:am_michael @1.0x (23 chars) gap=1.00s
+2026-12-22 19:02:07    chapter 2 done in 0 min; about 0 min left for the rest
+2026-12-22 19:02:07  Rendering chapter 3/3: Chapter Two (3 segments)
+  [1/3] narration → KO:am_michael @1.0x (12 chars) gap=1.20s
+  [2/3] narration → KO:am_michael @1.0x (635 chars) gap=2.50s
+  [3/3] narration → KO:am_michael @1.0x (635 chars) gap=1.30s
+2026-12-22 19:02:07    chapter 3 done in 0 min; about 0 min left for the rest
+  [1/3] Probing Prologue...
+=========================== short test summary info ===========================
+FAILED tests/test_book.py::test_whole_book_run_resumes_and_fails_per_chapter
+1 failed, 37 passed in 1.95s
