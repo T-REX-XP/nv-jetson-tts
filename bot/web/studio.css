@@ -725,3 +725,64 @@
     display: inline;
   }
 }
+
+/* Direction provider panel (cloud/local model choice + side-by-side compare) */
+.direction-panel {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  display: grid;
+  gap: 8px;
+}
+.direction-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: end;
+}
+.direction-controls label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 570;
+  color: var(--muted);
+}
+.direction-controls select {
+  min-width: 180px;
+  min-height: 35px;
+}
+.direction-controls button {
+  min-height: 35px;
+}
+#direction-purpose {
+  margin: 0;
+  font-size: 12px;
+}
+#direction-compare-results {
+  overflow-x: auto;
+}
+#direction-compare-results table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+#direction-compare-results th,
+#direction-compare-results td {
+  text-align: left;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+#direction-compare-results .agree {
+  color: var(--success);
+  font-weight: 600;
+}
+#direction-compare-results .disagree {
+  color: var(--danger);
+  font-weight: 600;
+}
+.direction-run-summary {
+  margin: 0 0 8px;
+  font-size: 12px;
+}

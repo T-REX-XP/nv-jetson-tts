@@ -1,0 +1,33 @@
+{
+ "selection": {
+  "chapters": [
+   "page-1",
+   "page-2"
+  ],
+  "clips": 16
+ },
+ "providers": {
+  "mistral": {
+   "provider": "mistral",
+   "model": "ministral-8b-latest",
+   "wall_seconds": 1.53,
+   "clips": 16,
+   "pieces": 22,
+   "dialogue_pieces": 7,
+   "dialogue_groups": 6,
+   "model_groups": 6,
+   "infer_calls": 2,
+   "infer_errors": 0,
+   "infer_error": null,
+   "distinct_speakers": 3,
+   "review_unknown": 0,
+   "speakers": {
+    "Narrator": 15,
+    "Лис Микита": 4,
+    "Товариші": 2,
+    "Пси": 1
+   }
+  }
+ },
+ "errors": {}
+}

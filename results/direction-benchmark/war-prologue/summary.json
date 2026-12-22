@@ -1,0 +1,55 @@
+{
+ "selection": {
+  "chapters": [
+   "page-1"
+  ],
+  "clips": 5
+ },
+ "providers": {
+  "rules": {
+   "provider": "rules",
+   "model": null,
+   "wall_seconds": 0.002,
+   "clips": 5,
+   "pieces": 7,
+   "dialogue_pieces": 2,
+   "dialogue_groups": 2,
+   "model_groups": 0,
+   "infer_calls": 0,
+   "infer_errors": 0,
+   "infer_error": null,
+   "distinct_speakers": 2,
+   "review_unknown": 0,
+   "speakers": {
+    "Narrator": 5,
+    "Філіп": 1,
+    "Джозі": 1
+   }
+  },
+  "mistral": {
+   "provider": "mistral",
+   "model": "mistral-5-0-flash",
+   "wall_seconds": 5.452,
+   "clips": 5,
+   "pieces": 7,
+   "dialogue_pieces": 2,
+   "dialogue_groups": 2,
+   "model_groups": 2,
+   "infer_calls": 1,
+   "infer_errors": 0,
+   "infer_error": null,
+   "distinct_speakers": 2,
+   "review_unknown": 0,
+   "speakers": {
+    "Narrator": 5,
+    "Філіп": 1,
+    "Джозі": 1
+   },
+   "rules_detected": 2,
+   "speaker_agree": 2,
+   "speaker_agreement": 1.0,
+   "side_by_side": "side-by-side-mistral.json"
+  }
+ },
+ "errors": {}
+}

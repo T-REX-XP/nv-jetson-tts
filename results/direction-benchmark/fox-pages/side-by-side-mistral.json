@@ -1,0 +1,146 @@
+[
+ {
+  "clip": "p1-c1",
+  "text": "Жив собі в однім лісі Лис Микита, хитрий-прехитрий. Скільки разів гонили його стрільці, тровили його Псами, заставляли на нього заліза або підкидали йому затроє",
+  "rules_speaker": "Narrator",
+  "rules_emotion": "neutral",
+  "provider_speaker": "Narrator",
+  "provider_emotion": "neutral",
+  "agree": true
+ },
+ {
+  "clip": "p1-c2",
+  "text": "Це незвичайне щастя і та його хитрість зробили його страшенно гордим. Йому здавалося, що нема нічого неможливого для нього.",
+  "rules_speaker": "Narrator",
+  "rules_emotion": "neutral",
+  "provider_speaker": "Narrator",
+  "provider_emotion": "neutral",
+  "agree": true
+ },
+ {
+  "clip": "p1-c3",
+  "text": "— Щи ви собі думаєте!",
+  "rules_speaker": "Лис Микита",
+  "rules_emotion": "excited",
+  "provider_speaker": "Лис Микита",
+  "provider_emotion": "excited",
+  "agree": true
+ },
+ {
+  "clip": "p1-c4",
+  "text": "— Ет, іди, не говори дурниць!",
+  "rules_speaker": "Товариші",
+  "rules_emotion": "annoyed",
+  "provider_speaker": "Товариші",
+  "provider_emotion": "annoyed",
+  "agree": true
+ },
+ {
+  "clip": "p1-c5",
+  "text": "— Що дурниць! Ану побачите!",
+  "rules_speaker": "Лис Микита",
+  "rules_emotion": "excited",
+  "provider_speaker": "Лис Микита",
+  "provider_emotion": "excited",
+  "agree": true
+ },
+ {
+  "clip": "p1-c6",
+  "text": "— Побачимо, або й не побачимо. Там Пси купами по вулицях ходять, то вже хіба б ти перекинувся в Блоху, щоб тебе не побачили й не роздерли.",
+  "rules_speaker": "Товариші",
+  "rules_emotion": "neutral",
+  "provider_speaker": "Товариші",
+  "provider_emotion": "neutral",
+  "agree": true
+ },
+ {
+  "clip": "p1-c7",
+  "text": "— Отже побачите, і в Блоху не перевернуся і не розірвуть мене!",
+  "rules_speaker": "Лис Микита",
+  "rules_emotion": "excited",
+  "provider_speaker": "Лис Микита",
+  "provider_emotion": "excited",
+  "agree": true
+ },
+ {
+  "clip": "p1-c8",
+  "text": "Але цим разом бідний Микита таки перечислився. Поміж коноплі та кукурудзи він заліз безпечно аж до передмістя; огородами, перескакуючи плоти та ховаючися між яр",
+  "rules_speaker": "Narrator",
+  "rules_emotion": "neutral",
+  "provider_speaker": "Narrator",
+  "provider_emotion": "neutral",
+  "agree": true
+ },
+ {
+  "clip": "p2-c1",
+  "text": "Але що діяти! Наважився, то треба кінчити те, що зачав. Посидівши пару годин у бур'яні коло плота, що притикав до вулиці, він освоївся трохи з тим гамором. Позб",
+  "rules_speaker": "Narrator",
+  "rules_emotion": "neutral",
+  "provider_speaker": "Narrator",
+  "provider_emotion": "neutral",
+  "agree": true
+ },
+ {
+  "clip": "p2-c2",
+  "text": "Але не встиг він добігти до торговиці, коли йому настрічу біжить Пес, з іншого боку надбігає другий, там бачить третього. Псів уже наш Микита не здурить. Зараз ",
+  "rules_speaker": "Narrator",
+  "rules_emotion": "neutral",
+  "provider_speaker": "Narrator",
+  "provider_emotion": "neutral",
+  "agree": true
+ },
+ {
+  "clip": "p2-c3",
+  "text": "Щастя мав, бо ледве він щез у діжі, коли надбігли Пси цілою купою, дзявкаючи, гарчачи, нюхаючи.",
+  "rules_speaker": "Narrator",
+  "rules_emotion": "neutral",
+  "provider_speaker": "Narrator",
+  "provider_emotion": "neutral",
+  "agree": true
+ },
+ {
+  "clip": "p2-c4",
+  "text": "— Тут він був! Тут він був! Шукайте його!",
+  "rules_speaker": "Пси",
+  "rules_emotion": "shouting",
+  "provider_speaker": "Пси",
+  "provider_emotion": "shouting",
+  "agree": true
+ },
+ {
+  "clip": "p2-c5",
+  "text": "Ціла юрба кинулася по тісненькім подвір'ю, по всіх закутках, порпають, нюхають, дряпають — Лиса ані сліду нема. Кілька разів підходили й до діжі, але негарний з",
+  "rules_speaker": "Narrator",
+  "rules_emotion": "neutral",
+  "provider_speaker": "Narrator",
+  "provider_emotion": "neutral",
+  "agree": true
+ },
+ {
+  "clip": "p2-c6",
+  "text": "Урятований, але як!",
+  "rules_speaker": "Narrator",
+  "rules_emotion": "neutral",
+  "provider_speaker": "Narrator",
+  "provider_emotion": "neutral",
+  "agree": true
+ },
+ {
+  "clip": "p2-c7",
+  "text": "У діжі, що так несподівано стала йому в пригоді, було більше як до половини синьої, густо на олії розведеної фарби. Бачите, в тім домі жив маляр, що малював пок",
+  "rules_speaker": "Narrator",
+  "rules_emotion": "neutral",
+  "provider_speaker": "Narrator",
+  "provider_emotion": "neutral",
+  "agree": true
+ },
+ {
+  "clip": "p2-c8",
+  "text": "Власне завтра мав малювати якийсь великий шмат паркану й відразу розробив собі цілу діжу фарби та й поставив її в куті на подвір'ю, щоб мав на завтра готову. Вс",
+  "rules_speaker": "Narrator",
+  "rules_emotion": "neutral",
+  "provider_speaker": "Narrator",
+  "provider_emotion": "neutral",
+  "agree": true
+ }
+]

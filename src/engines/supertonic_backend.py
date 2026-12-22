@@ -29,7 +29,10 @@ class Supertonic:
         self.steps = steps
         self.stress = None
         if stress and (self.root / "stress").is_dir():
-            from supertonic_stress import UkrainianStress
+            try:
+                from src.engines.supertonic_stress import UkrainianStress
+            except ImportError:  # flat layout fallback
+                from supertonic_stress import UkrainianStress
             self.stress = UkrainianStress(self.root)
         self.runners = {}
         self.estimator = None

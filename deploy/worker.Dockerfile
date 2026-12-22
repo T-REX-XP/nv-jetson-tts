@@ -1,4 +1,4 @@
-FROM python:3.12-slim-bookworm AS agent
+FROM python:3.12-slim-trixie AS agent
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg ca-certificates curl bash \
     && rm -rf /var/lib/apt/lists/* \
     && pip install --no-cache-dir 'psutil==7.0.0'

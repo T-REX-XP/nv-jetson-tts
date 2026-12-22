@@ -13,6 +13,7 @@ let projectId = null;
 let activeView = "script",
   editingProject = null,
   libraryKey = "";
+let directionProviders = [];
 const api = async (path, body, raw = false) => {
   const options =
     body === undefined
@@ -382,12 +383,7 @@ function drawBook() {
     exportActive() ||
     !clips.some((c) => ["draft", "failed", "cancelled"].includes(c.state));
   $("suggest").disabled =
-    book.archived ||
-    busy ||
-    analyzing() ||
-    book.production?.analysis_state === "ready" ||
-    exportActive() ||
-    !clips.every((c) => c.state === "draft");
+    book.archived || busy || analyzing() || exportActive();
   $("render-chapter").disabled =
     book.archived ||
     busy ||
@@ -437,6 +433,7 @@ function drawBook() {
     })),
     chapterId,
   );
+  drawDirectionScope();
   $("chapters").replaceChildren(
     ...book.chapters.map((chapter) => {
       const items = clips.filter((c) => c.chapter_id === chapter.id);
@@ -753,10 +750,128 @@ const queue = (scope) =>
     await api("/projects/" + projectId + "/render", scope);
   });
 $("render-all").onclick = () => queue({});
+
+/* Direction providers: cloud/local model choice with purpose + side-by-side compare */
+async function loadDirectionProviders() {
+  try {
+    const data = await api("/direction/providers");
+    directionProviders = data.providers || [];
+    const select = $("direction-provider");
+    options(
+      select,
+      directionProviders.map((provider) => ({
+        id: provider.id,
+        label: provider.label + (provider.available ? "" : " (unavailable)"),
+      })),
+      directionProviders.find((provider) => provider.available)?.id || "rules",
+    );
+    [...select.options].forEach((option) => {
+      const provider = directionProviders.find((item) => item.id === option.value);
+      option.disabled = !provider?.available;
+    });
+    drawDirectionProvider();
+  } catch (error) {
+    $("direction-purpose").textContent = error.message;
+  }
+}
+function drawDirectionProvider() {
+  const provider = directionProviders.find(
+    (item) => item.id === $("direction-provider").value,
+  );
+  $("direction-purpose").textContent = provider
+    ? provider.purpose + (provider.error ? " (" + provider.error + ")" : "")
+    : "";
+  const models = provider?.models || [];
+  const modelSelect = $("direction-model");
+  options(
+    modelSelect,
+    models.map((model) => ({ id: model.id, label: model.label || model.id })),
+    models[0]?.id,
+  );
+  modelSelect.disabled = models.length === 0;
+  drawDirectionScope();
+}
+function drawDirectionScope() {
+  if (!book) return;
+  const select = $("direction-scope");
+  const desired = select.value;
+  options(
+    select,
+    [
+      { id: "", label: "Whole book" },
+      ...book.chapters.map((chapter) => ({
+        id: chapter.id,
+        label: chapter.title || "Chapter " + (chapter.ordinal + 1),
+      })),
+    ],
+    desired,
+  );
+}
+function directionRun(provider) {
+  const model = $("direction-model").value;
+  return { provider, ...(provider !== "rules" && model ? { model } : {}) };
+}
+function drawCompare(result) {
+  const box = $("direction-compare-results");
+  box.hidden = false;
+  const runs = result.runs || [];
+  const summary = element(
+    "p",
+    runs
+      .map((run) =>
+        run.ok
+          ? `${run.provider}${run.model ? "/" + run.model : ""}: ` +
+            `${run.model_groups} model groups, ${run.wall_seconds.toFixed(1)}s`
+          : `${run.provider}: failed — ${run.error}`,
+      )
+      .join(" · "),
+    "direction-run-summary muted",
+  );
+  const head = element("tr");
+  ["Clip", "Text", "Reference", ...runs.map((run) => run.provider + (run.model ? "/" + run.model : "")), ""].forEach(
+    (label) => head.append(element("th", label)),
+  );
+  const table = element("table");
+  table.append(head);
+  (result.side_by_side || []).forEach((row) => {
+    const tr = element("tr");
+    tr.append(element("td", row.clip));
+    tr.append(element("td", row.text));
+    tr.append(element("td", row.reference_speaker));
+    (row.providers || []).forEach((provider) =>
+      tr.append(element("td", provider.speaker || "—")),
+    );
+    tr.append(
+      element("td", row.agree ? "✓" : "✗", row.agree ? "agree" : "disagree"),
+    );
+    table.append(tr);
+  });
+  box.replaceChildren(summary, table);
+}
+$("direction-provider").onchange = drawDirectionProvider;
+$("direction-compare").onclick = () =>
+  action(async () => {
+    const provider = $("direction-provider").value;
+    const scope = $("direction-scope").value;
+    const runs = [directionRun("rules")];
+    if (provider !== "rules") runs.push(directionRun(provider));
+    const result = await api("/projects/" + projectId + "/direction/compare", {
+      ...(scope ? { chapters: [scope] } : {}),
+      runs,
+    });
+    drawCompare(result);
+  });
 $("suggest").onclick = () =>
   action(async () => {
     if (dirty) await save();
-    await api("/projects/" + projectId + "/direct", {});
+    const scope = $("direction-scope").value;
+    await api("/projects/" + projectId + "/direct", {
+      provider: $("direction-provider").value,
+      ...($("direction-model").value
+        ? { model: $("direction-model").value }
+        : {}),
+      ...(scope ? { chapters: [scope] } : {}),
+    });
     $("clip-form").dataset.clip = "";
     notice(
       "Book direction started. Character voices and soundtrack cues will appear when analysis finishes.",
@@ -898,6 +1013,7 @@ window.addEventListener("beforeunload", (event) => {
 (async () => {
   try {
     await loadLibrary();
+    await loadDirectionProviders();
     const params = new URLSearchParams(location.search),
       requested = params.get("project");
     activeView = params.get("view") || "script";

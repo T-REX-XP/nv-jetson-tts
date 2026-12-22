@@ -186,76 +186,393 @@ struct Plan {
     model_groups: i64,
 }
 
-pub(super) async fn direct(
-    State(app): State<Arc<App>>,
-    Path(id): Path<String>,
-) -> ApiResult<Json<Value>> {
-    crate::cluster::book_target(&app, "direction")
-        .context("Connect a book-direction worker to analyze a book")?;
-    let available_engines = crate::cluster::engines(&app);
+#[derive(Deserialize, Default)]
+pub(super) struct DirectRequest {
+    provider: Option<String>,
+    model: Option<String>,
+    chapters: Option<Vec<String>>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct RunSpec {
+    provider: String,
+    model: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct CompareRequest {
+    chapters: Option<Vec<String>>,
+    runs: Vec<RunSpec>,
+}
+
+/// Read the original book text, optionally scoped to selected chapters.
+fn read_source(
+    app: &App,
+    id: &str,
+    scope: Option<&[String]>,
+    require_draft: bool,
+    require_undirected: bool,
+) -> ApiResult<SourceBook> {
+    let available_engines = crate::cluster::engines(app);
     let supertonic = available_engines
         .iter()
         .any(|e| e.id == "supertonic-rknn-v3");
     let npu = available_engines.iter().any(|e| e.id.contains("-rknn-"));
-    let input = {
-        let mut conn = app.db.lock()?;
-        let tx = conn.transaction().context("Preparing book analysis")?;
-        mutable(&tx, &id)?;
+    let mut conn = app.db.lock()?;
+    let tx = conn.transaction().context("Preparing book analysis")?;
+    mutable(&tx, id)?;
+    if require_undirected {
         let already_directed: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM studio_production WHERE project_id=?1 AND analysis_state='ready')", [&id], |r|r.get(0)).context("Checking existing direction")?;
         if already_directed {
             return Err(conflict(
-                "This book is directed. Edit its cast and scene cues.",
+                "This book is directed. Edit its cast and scene cues, or direct selected chapters.",
             ));
         }
-        let mut chapters = Vec::new();
-        {
-            let mut query = tx.prepare("SELECT c.id,s.id,s.text,s.state FROM studio_chapters c JOIN studio_segments s ON s.chapter_id=c.id WHERE c.project_id=?1 ORDER BY c.ordinal,s.ordinal").context("Reading original text")?;
-            let rows = query
-                .query_map([&id], |r| {
-                    Ok((
-                        r.get::<_, String>(0)?,
-                        r.get::<_, String>(1)?,
-                        r.get::<_, String>(2)?,
-                        r.get::<_, String>(3)?,
-                    ))
-                })
-                .context("Reading original text")?;
-            for row in rows {
-                let (chapter, clip, text, state) = row.context("Reading original text")?;
-                if state != "draft" {
-                    return Err(conflict("Book direction requires draft clips"));
+    }
+    let mut chapters = Vec::new();
+    {
+        let mut query = tx.prepare("SELECT c.id,s.id,s.text,s.state FROM studio_chapters c JOIN studio_segments s ON s.chapter_id=c.id WHERE c.project_id=?1 ORDER BY c.ordinal,s.ordinal").context("Reading original text")?;
+        let rows = query
+            .query_map([&id], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                ))
+            })
+            .context("Reading original text")?;
+        for row in rows {
+            let (chapter, clip, text, state) = row.context("Reading original text")?;
+            if let Some(scope) = scope {
+                if !scope.iter().any(|wanted| wanted == &chapter) {
+                    continue;
                 }
-                if chapters
-                    .last()
-                    .is_none_or(|c: &SourceChapter| c.id != chapter)
-                {
-                    chapters.push(SourceChapter {
-                        id: chapter,
-                        clips: Vec::new(),
-                    });
+            }
+            if require_draft && state != "draft" {
+                return Err(conflict("Book direction requires draft clips"));
+            }
+            if chapters
+                .last()
+                .is_none_or(|c: &SourceChapter| c.id != chapter)
+            {
+                chapters.push(SourceChapter {
+                    id: chapter,
+                    clips: Vec::new(),
+                });
+            }
+            chapters
+                .last_mut()
+                .unwrap()
+                .clips
+                .push(SourceClip { id: clip, text });
+        }
+    }
+    if chapters.is_empty() {
+        return Err(missing());
+    }
+    Ok(SourceBook {
+        chapters,
+        npu,
+        supertonic,
+    })
+}
+
+/// Run one direction provider over the prepared input.
+async fn run_provider(app: &App, input: &Value, spec: &RunSpec) -> Result<Value> {
+    match spec.provider.as_str() {
+        "worker" => crate::remote::direct_book(app, input).await,
+        "rules" | "mistral" => {
+            run_local_direction(app, input, &spec.provider, spec.model.as_deref()).await
+        }
+        other => bail!("Unknown direction provider: {other}"),
+    }
+}
+
+/// Run src/books/cloud_direction.py with the coordinator's Python.
+async fn run_local_direction(
+    app: &App,
+    input: &Value,
+    provider: &str,
+    model: Option<&str>,
+) -> Result<Value> {
+    if provider == "mistral" && app.cfg.mistral_api_key.is_none() {
+        bail!("TTS_MISTRAL_API_KEY is not configured on the coordinator");
+    }
+    let script = app.cfg.research.join("src/books/cloud_direction.py");
+    if !script.is_file() {
+        bail!("Direction script not found: {}", script.display());
+    }
+    // Work inside the service data dir: the process temp dir may be unset or
+    // hold a POSIX-style path (Git Bash exports TEMP=/tmp), which breaks
+    // create_dir_all on Windows.
+    let work = app
+        .cfg
+        .data
+        .join("direction-tmp")
+        .join(Uuid::new_v4().to_string());
+    std::fs::create_dir_all(&work).context("Creating direction work directory")?;
+    let input_path = work.join("input.json");
+    let output_path = work.join("output.json");
+    std::fs::write(&input_path, serde_json::to_vec(input)?).context("Writing direction input")?;
+    // Canonicalize so Windows accepts the interpreter path (CreateProcess
+    // rejects forward slashes in the application name).
+    let python = std::fs::canonicalize(&app.cfg.python).unwrap_or_else(|_| app.cfg.python.clone());
+    let mut command = Command::new(&python);
+    command
+        .arg(&script)
+        .arg("--input")
+        .arg(&input_path)
+        .arg("--output")
+        .arg(&output_path)
+        .arg("--provider")
+        .arg(provider);
+    if let Some(model) = model {
+        command.arg("--model").arg(model);
+    }
+    if let Some(key) = &app.cfg.mistral_api_key {
+        command.env("TTS_MISTRAL_API_KEY", key);
+    }
+    command.env("TTS_MISTRAL_BASE_URL", &app.cfg.mistral_base_url);
+    if let Some(default_model) = &app.cfg.mistral_model {
+        command.env("TTS_MISTRAL_MODEL", default_model);
+    }
+    let result = timeout(Duration::from_secs(900), command.output()).await;
+    let output = result
+        .context("Direction timed out")?
+        .map_err(|error| anyhow::anyhow!("spawning {}: {error}", python.display()))?;
+    if !output.status.success() {
+        let _ = std::fs::remove_dir_all(&work);
+        bail!(
+            "Direction provider {provider} failed: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        );
+    }
+    let bytes = std::fs::read(&output_path).context("Reading direction output")?;
+    let _ = std::fs::remove_dir_all(&work);
+    Ok(serde_json::from_slice(&bytes)?)
+}
+
+/// List direction providers with their purpose (role) and available models.
+pub(super) async fn providers(State(app): State<Arc<App>>) -> ApiResult<Json<Value>> {
+    let worker = crate::cluster::book_target(&app, "direction").is_some();
+    let mut list = vec![
+        json!({"id":"rules","label":"Ukrainian speech rules","purpose":"Deterministic baseline: attribution verbs, name cues and turn taking. Free, offline, instant.","local":true,"available":true,"models":[]}),
+        json!({"id":"worker","label":"RKLLM worker (on-device NPU)","purpose":"Local Qwen2.5 1.5B on the RK3588 NPU via the CM5 worker. Offline and private; slow on large books — direct page by page.","local":true,"available":worker,"models":[{"id":"qwen2.5-1.5b-rkllm","label":"Qwen2.5 1.5B Instruct (RK3588 NPU)"}]}),
+    ];
+    let mut mistral = json!({"id":"mistral","label":"Mistral API (cloud)","purpose":"Cloud LLM direction: strong speaker/emotion quality; needs internet and TTS_MISTRAL_API_KEY on the coordinator.","local":false,"available":app.cfg.mistral_api_key.is_some(),"models":[]});
+    if app.cfg.mistral_api_key.is_some() {
+        match mistral_models(&app).await {
+            Ok(models) => mistral["models"] = json!(models),
+            Err(error) => mistral["error"] = json!(error.to_string()),
+        }
+    }
+    list.push(mistral);
+    Ok(Json(
+        json!({"providers": list, "default": app.cfg.direction_provider}),
+    ))
+}
+
+async fn mistral_models(app: &App) -> Result<Vec<Value>> {
+    let key = app
+        .cfg
+        .mistral_api_key
+        .as_deref()
+        .context("TTS_MISTRAL_API_KEY is not configured")?;
+    let response = reqwest::Client::new()
+        .get(format!("{}/v1/models", app.cfg.mistral_base_url))
+        .bearer_auth(key)
+        .timeout(Duration::from_secs(15))
+        .send()
+        .await?
+        .error_for_status()?;
+    let data: Value = response.json().await?;
+    let mut models: Vec<Value> = data["data"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|m| {
+            m["id"].as_str().is_some_and(|id| {
+                !["embed", "moderation", "ocr", "fim"]
+                    .iter()
+                    .any(|kind| id.contains(kind))
+            })
+        })
+        .map(|m| json!({"id": m["id"], "label": m["id"]}))
+        .collect();
+    models.sort_by(|a, b| a["id"].as_str().cmp(&b["id"].as_str()));
+    Ok(models)
+}
+
+/// Primary (spoken) piece per source clip, in book order.
+fn primary_pieces(plan: &Value) -> Vec<(String, String, String)> {
+    let mut grouped: Vec<(String, Vec<&Value>)> = Vec::new();
+    if let Some(chapters) = plan["chapters"].as_array() {
+        for chapter in chapters {
+            if let Some(clips) = chapter["clips"].as_array() {
+                for clip in clips {
+                    let source_id = clip["source_id"].as_str().unwrap_or_default().to_owned();
+                    match grouped.last_mut() {
+                        Some((id, pieces)) if id == &source_id => pieces.push(clip),
+                        _ => grouped.push((source_id, vec![clip])),
+                    }
                 }
-                chapters
-                    .last_mut()
-                    .unwrap()
-                    .clips
-                    .push(SourceClip { id: clip, text });
             }
         }
-        if chapters.is_empty() {
-            return Err(missing());
+    }
+    grouped
+        .into_iter()
+        .map(|(id, pieces)| {
+            let primary = pieces
+                .iter()
+                .find(|piece| piece["method"].as_str() != Some("narration"))
+                .unwrap_or(&pieces[0]);
+            (
+                id,
+                primary["speaker"].as_str().unwrap_or_default().to_owned(),
+                primary["text"].as_str().unwrap_or_default().to_owned(),
+            )
+        })
+        .collect()
+}
+
+type PrimaryPieces = Vec<(String, String, String)>;
+
+/// Side-by-side speaker comparison of successful runs against the first one.
+fn build_side_by_side(runs: &[Value]) -> Vec<Value> {
+    let Some(reference) = runs.iter().find(|run| run["ok"].as_bool() == Some(true)) else {
+        return Vec::new();
+    };
+    let reference_pieces = primary_pieces(&reference["plan"]);
+    let others: Vec<(&Value, PrimaryPieces)> = runs
+        .iter()
+        .filter(|run| run["ok"].as_bool() == Some(true))
+        .map(|run| (run, primary_pieces(&run["plan"])))
+        .collect();
+    reference_pieces
+        .into_iter()
+        .map(|(clip, speaker, text)| {
+            let mut providers = Vec::new();
+            let mut agree = true;
+            for (run, pieces) in &others {
+                let other = pieces
+                    .iter()
+                    .find(|(id, _, _)| id == &clip)
+                    .map(|(_, speaker, _)| speaker.clone())
+                    .unwrap_or_default();
+                if run["provider"].as_str() != reference["provider"].as_str()
+                    || run["model"].as_str() != reference["model"].as_str()
+                {
+                    agree &= other == speaker;
+                }
+                providers.push(json!({
+                    "provider": run["provider"],
+                    "model": run["model"],
+                    "speaker": other,
+                }));
+            }
+            json!({
+                "clip": clip,
+                "text": text.chars().take(160).collect::<String>(),
+                "reference_speaker": speaker,
+                "providers": providers,
+                "agree": agree,
+            })
+        })
+        .collect()
+}
+
+/// Compare direction providers on selected chapters without saving anything.
+pub(super) async fn compare(
+    State(app): State<Arc<App>>,
+    Path(id): Path<String>,
+    Json(request): Json<CompareRequest>,
+) -> ApiResult<Json<Value>> {
+    if request.runs.is_empty() || request.runs.len() > 4 {
+        return Err(ApiError(
+            StatusCode::BAD_REQUEST,
+            "Choose between 1 and 4 providers to compare".into(),
+        ));
+    }
+    let input = read_source(&app, &id, request.chapters.as_deref(), false, false)?;
+    let input_value = serde_json::to_value(&input).context("Encoding book input")?;
+    let mut runs = Vec::new();
+    for spec in &request.runs {
+        let started = std::time::Instant::now();
+        let row = match run_provider(&app, &input_value, spec).await {
+            Ok(plan_value) => match serde_json::from_value::<Plan>(plan_value.clone()) {
+                Ok(plan) => json!({
+                    "provider": spec.provider, "model": spec.model, "ok": true,
+                    "wall_seconds": started.elapsed().as_secs_f64(),
+                    "analyzer": plan.analyzer,
+                    "dialogue_groups": plan.dialogue_groups,
+                    "model_groups": plan.model_groups,
+                    "plan": plan_value,
+                }),
+                Err(error) => {
+                    json!({"provider": spec.provider, "model": spec.model, "ok": false, "error": format!("{error:#}")})
+                }
+            },
+            Err(error) => {
+                json!({"provider": spec.provider, "model": spec.model, "ok": false, "error": format!("{error:#}")})
+            }
+        };
+        runs.push(row);
+    }
+    let side_by_side = build_side_by_side(&runs);
+    Ok(Json(json!({
+        "runs": runs,
+        "side_by_side": side_by_side,
+        "chapters": input.chapters.iter().map(|c| c.id.clone()).collect::<Vec<_>>(),
+    })))
+}
+
+pub(super) async fn direct(
+    State(app): State<Arc<App>>,
+    Path(id): Path<String>,
+    request: Option<Json<DirectRequest>>,
+) -> ApiResult<Json<Value>> {
+    let request = request.map(|Json(request)| request).unwrap_or_default();
+    let provider = request
+        .provider
+        .clone()
+        .unwrap_or_else(|| app.cfg.direction_provider.clone());
+    match provider.as_str() {
+        "worker" => {
+            crate::cluster::book_target(&app, "direction")
+                .context("Connect a book-direction worker to analyze a book")?;
         }
-        tx.execute("INSERT INTO studio_production(project_id,analysis_state) VALUES(?1,'analyzing') ON CONFLICT(project_id) DO UPDATE SET analysis_state='analyzing',analysis_error=NULL", [&id]).context("Starting analysis")?;
-        tx.commit().context("Starting analysis")?;
-        SourceBook {
-            chapters,
-            npu,
-            supertonic,
+        "mistral" if app.cfg.mistral_api_key.is_none() => {
+            return Err(ApiError(
+                StatusCode::BAD_REQUEST,
+                "TTS_MISTRAL_API_KEY is not configured on the coordinator".into(),
+            ));
         }
+        "rules" | "mistral" => {}
+        other => {
+            return Err(ApiError(
+                StatusCode::BAD_REQUEST,
+                format!("Unknown direction provider: {other}"),
+            ));
+        }
+    }
+    let scope = request.chapters.clone();
+    let input = read_source(&app, &id, scope.as_deref(), true, scope.is_none())?;
+    {
+        let conn = app.db.lock()?;
+        conn.execute("INSERT INTO studio_production(project_id,analysis_state) VALUES(?1,'analyzing') ON CONFLICT(project_id) DO UPDATE SET analysis_state='analyzing',analysis_error=NULL", [&id]).context("Starting analysis")?;
+    }
+    let input_value = serde_json::to_value(&input).context("Encoding book input")?;
+    let spec = RunSpec {
+        provider: provider.clone(),
+        model: request.model.clone(),
     };
     tokio::spawn(async move {
         let result = async {
+            let plan_value = run_provider(&app, &input_value, &spec).await?;
             let plan: Plan =
-                serde_json::from_value(crate::remote::direct_book(&app, &json!(input)).await?)?;
+                serde_json::from_value(plan_value).context("Parsing direction plan")?;
             save_plan(&app, &id, &input, plan)
         }
         .await;
@@ -266,7 +583,9 @@ pub(super) async fn direct(
             }
         }
     });
-    Ok(Json(json!({"analysis_state":"analyzing"})))
+    Ok(Json(
+        json!({"analysis_state":"analyzing","provider":provider}),
+    ))
 }
 
 fn compact(text: &str) -> String {

@@ -23,6 +23,40 @@ implementation plan: [bot/AUDIOBOOK_STUDIO_PLAN.md](../bot/AUDIOBOOK_STUDIO_PLAN
    same persistent queue as Telegram; **Export M4B** produces a chaptered
    audiobook with metadata.
 
+## Direction providers (speaker/emotion split)
+
+**Direct book** analyzes speakers, emotions and scene cues. Large books must
+be directed **chapter by chapter** (Scope selector) — sending a whole
+5000+ clip book to the on-device RKLLM worker in one request times out (see
+[results/direction-benchmark/README.md](../results/direction-benchmark/README.md)
+for the diagnosis and measurements).
+
+`GET /api/studio/direction/providers` lists the available providers, each with
+its **purpose** and model catalogue:
+
+| Provider | Purpose | Models |
+| --- | --- | --- |
+| `rules` | Deterministic Ukrainian rules baseline — free, offline, instant | — |
+| `worker` | On-device Qwen2.5 1.5B on the RK3588 NPU via the CM5 — offline, private, slow on large books | qwen2.5-1.5b-rkllm |
+| `mistral` | Cloud LLM via the Mistral API — strong quality, needs `TTS_MISTRAL_API_KEY` on the coordinator | live list from `/v1/models` (58+ chat models) |
+
+- **Model choice**: pick any listed cloud model per run (e.g.
+  `ministral-8b-latest` was 37× faster than `mistral-5-0-flash` on the same
+  pages with equal speaker agreement — see the benchmark report).
+- **Side-by-side compare**: `POST /api/studio/projects/{id}/direction/compare`
+  with `{chapters?, runs: [{provider, model?}, ...]}` runs up to 4 providers on
+  the same pages **without saving** and returns a per-clip speaker table
+  (`side_by_side`) plus per-run stats. The Studio **Compare side by side**
+  button uses it (rules is always the reference column).
+- **Apply**: `POST /api/studio/projects/{id}/direct` with
+  `{provider, model?, chapters?}` runs the chosen provider on the whole book or
+  selected chapters and saves the plan (original text is verified unchanged).
+
+Cloud/rules direction runs **on the coordinator** through
+`src/books/cloud_direction.py` (subprocess with `TTS_PYTHON`), so it works even
+when the CM5 worker is offline. Benchmarks:
+`src/benchmarks/benchmark_direction.py`.
+
 ## Engines used for narration
 
 - liltts CUDA (Siren/Boyd, 12 styles + neutral) for expressive principal

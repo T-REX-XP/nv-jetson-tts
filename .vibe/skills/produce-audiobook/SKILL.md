@@ -35,6 +35,16 @@ python src/benchmarks/benchmark_audiobooker.py …      # demo scene/mixer test
 python src/benchmarks/studio_benchmark.py …            # alternating-voice scene
 ```
 
+## Direction providers
+
+`src/books/cloud_direction.py` provides `rules` (deterministic baseline),
+`worker` (CM5 RKLLM NPU) and `mistral` (cloud, `TTS_MISTRAL_API_KEY`, model
+list from `/v1/models`) — each with a purpose. Direct **chapter by chapter**
+(`chapters` scope) on large books: whole-book RKLLM runs time out (evidence:
+`results/direction-benchmark/README.md`). Compare providers without saving via
+`POST /api/studio/projects/{id}/direction/compare`; benchmark with
+`src/benchmarks/benchmark_direction.py`.
+
 ## Evidence and rules
 
 - Full-book runs are evidenced in `results/full-book*/` (68 clips) and

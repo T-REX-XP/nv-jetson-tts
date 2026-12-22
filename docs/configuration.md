@@ -31,6 +31,11 @@ Set in `~/.config/jetson-tts-bot.env` (created by `bot/install-service.sh`):
 | `TTS_CM5_URL` / `TTS_CM5_TOKEN` | empty | Legacy CM5 worker endpoint + bearer secret (≥ 32 chars); set both or neither |
 | `TTS_TELEGRAM_BASE` | `https://api.telegram.org` | Bot API base (test doubles) |
 | `TTS_FFMPEG` | `ffmpeg` | Encoder binary |
+| `TTS_DIRECTION_PROVIDER` | `worker` | Default book-direction provider: `worker` (CM5 RKLLM), `rules` (deterministic, local) or `mistral` (cloud) |
+| `TTS_MISTRAL_API_KEY` | empty | Mistral API key; enables the `mistral` direction provider (keep in the protected env file, never in git) |
+| `TTS_MISTRAL_MODEL` | provider preference | Default cloud model for direction |
+| `TTS_MISTRAL_BASE_URL` | `https://api.mistral.ai` | Mistral API base URL |
+| `TTS_MISTRAL_TEMPERATURE` | unset | Explicit temperature; reasoning models reject it, so leave unset for them |
 
 ## Compose cluster
 

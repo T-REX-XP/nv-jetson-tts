@@ -1,0 +1,47 @@
+[
+ {
+  "clip": "p1-c1",
+  "text": "Філіпова команда розділилась. Троє вийшли на середину відкритого простору, вишукуючи досить велике місце, де б розгорнути зроблену з хімічно чистого вугілля тон",
+  "rules_speaker": "Narrator",
+  "rules_emotion": "neutral",
+  "provider_speaker": "Narrator",
+  "provider_emotion": "neutral",
+  "agree": true
+ },
+ {
+  "clip": "p1-c2",
+  "text": "контролів і спробував їх відкрити зубатою штабою з двигунчиком.",
+  "rules_speaker": "Narrator",
+  "rules_emotion": "neutral",
+  "provider_speaker": "Narrator",
+  "provider_emotion": "neutral",
+  "agree": true
+ },
+ {
+  "clip": "p1-c3",
+  "text": "Дев'ять хвилин, сім секунд.",
+  "rules_speaker": "Narrator",
+  "rules_emotion": "neutral",
+  "provider_speaker": "Narrator",
+  "provider_emotion": "neutral",
+  "agree": true
+ },
+ {
+  "clip": "p1-c4",
+  "text": "— Джозі!",
+  "rules_speaker": "Філіп",
+  "rules_emotion": "excited",
+  "provider_speaker": "Філіп",
+  "provider_emotion": "shouting",
+  "agree": true
+ },
+ {
+  "clip": "p1-c5",
+  "text": "— Врізуюсь!",
+  "rules_speaker": "Джозі",
+  "rules_emotion": "excited",
+  "provider_speaker": "Джозі",
+  "provider_emotion": "excited",
+  "agree": true
+ }
+]

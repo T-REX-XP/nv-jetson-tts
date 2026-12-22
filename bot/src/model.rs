@@ -289,6 +289,10 @@ pub struct Config {
     pub metrics_token: Option<String>,
     pub cm5_url: Option<String>,
     pub cm5_token: Option<String>,
+    pub direction_provider: String,
+    pub mistral_api_key: Option<String>,
+    pub mistral_model: Option<String>,
+    pub mistral_base_url: String,
 }
 
 impl Config {
@@ -359,6 +363,16 @@ impl Config {
             metrics_token: env::var("TTS_METRICS_TOKEN").ok().filter(|s| !s.is_empty()),
             cm5_url: cm5_url.map(|url| url.trim_end_matches('/').to_owned()),
             cm5_token,
+            direction_provider: value("TTS_DIRECTION_PROVIDER", "worker"),
+            mistral_api_key: env::var("TTS_MISTRAL_API_KEY")
+                .ok()
+                .filter(|s| !s.trim().is_empty()),
+            mistral_model: env::var("TTS_MISTRAL_MODEL")
+                .ok()
+                .filter(|s| !s.trim().is_empty()),
+            mistral_base_url: value("TTS_MISTRAL_BASE_URL", "https://api.mistral.ai")
+                .trim_end_matches('/')
+                .into(),
         };
         if !(100..=200000).contains(&cfg.max_chars)
             || cfg.daily_chars < cfg.max_chars

@@ -1,0 +1,58 @@
+{
+ "selection": {
+  "chapters": [
+   "page-1",
+   "page-2"
+  ],
+  "clips": 16
+ },
+ "providers": {
+  "rules": {
+   "provider": "rules",
+   "model": null,
+   "wall_seconds": 0.005,
+   "clips": 16,
+   "pieces": 22,
+   "dialogue_pieces": 7,
+   "dialogue_groups": 6,
+   "model_groups": 0,
+   "infer_calls": 0,
+   "infer_errors": 0,
+   "infer_error": null,
+   "distinct_speakers": 3,
+   "review_unknown": 0,
+   "speakers": {
+    "Narrator": 15,
+    "Лис Микита": 4,
+    "Товариші": 2,
+    "Пси": 1
+   }
+  },
+  "mistral": {
+   "provider": "mistral",
+   "model": "mistral-5-0-flash",
+   "wall_seconds": 57.619,
+   "clips": 16,
+   "pieces": 22,
+   "dialogue_pieces": 7,
+   "dialogue_groups": 6,
+   "model_groups": 3,
+   "infer_calls": 2,
+   "infer_errors": 1,
+   "infer_error": "Empty Mistral content: {\"id\": \"36381a52a8d441c18047286bf54de16a\", \"created\": 1797981101, \"model\": \"mistral-5-0-flash\", \"usage\": {\"prompt_tokens\": 533, \"total_tokens\": 8725, \"completion_tokens\": 8192, \"prompt_tokens_details\": {\"cached_tokens\": 0}, \"completion_tokens_details\": {\"reasoning_tokens\": 819",
+   "distinct_speakers": 3,
+   "review_unknown": 0,
+   "speakers": {
+    "Narrator": 15,
+    "Лис Микита": 4,
+    "Товариші": 2,
+    "Пси": 1
+   },
+   "rules_detected": 6,
+   "speaker_agree": 6,
+   "speaker_agreement": 1.0,
+   "side_by_side": "side-by-side-mistral.json"
+  }
+ },
+ "errors": {}
+}

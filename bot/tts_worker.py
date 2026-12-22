@@ -94,6 +94,7 @@ class Runtime:
     def __init__(self, research):
         self.research = research
         self.models = research / ".cache/models"
+        sys.path.insert(0, str(research))  # repo root: src.* package imports
         sys.path.insert(0, str(research / ".cache/liltts/src"))
         from liltts import stress_lite, ukrainian
         from liltts.text import phonemize, UnreadableText
@@ -179,7 +180,7 @@ class Runtime:
                 self.model.decoder_session = None
                 gc.collect()
                 sys.path.insert(0, str(self.research))
-                from holos_accelerated import CudaWindow
+                from src.engines.holos_accelerated import CudaWindow
                 self.holos_gpu = CudaWindow(self.research)
                 self.engine = engine
                 return
@@ -242,7 +243,7 @@ class Runtime:
         if self.engine != "holos-cuda":
             yield self.synthesize(text, voice, style, speed)
             return
-        from holos_accelerated import windows
+        from src.engines.holos_accelerated import windows
         phonemes = self.holos_ipa(self.dictionary_stress(self.normalize(text).replace("ˈ", "´")))
         encoded = self.model._encode(phonemes, self.holos_voices[voice], speed)
         for _, aligned, crop in windows(self.model, encoded):
