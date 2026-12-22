@@ -1,4 +1,5 @@
 mod article;
+mod books;
 mod db;
 mod model;
 mod progress;
@@ -57,6 +58,7 @@ async fn main() -> Result<()> {
         tokio::spawn(remote::monitor(app.clone()));
     }
     tokio::spawn(studio::run(app.clone()));
+    tokio::spawn(books::run(app.clone()));
     tokio::spawn(maintenance(app.clone()));
     if let Some(token) = app.cfg.telegram_token.clone() {
         let client = telegram::Telegram::new(&token, &app.cfg.telegram_base)?;

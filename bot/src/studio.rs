@@ -26,7 +26,7 @@ use tokio_util::io::ReaderStream;
 use uuid::Uuid;
 mod production;
 
-const MAX_BOOK: usize = 2_000_000;
+pub(crate) const MAX_BOOK: usize = 2_000_000;
 const MAX_UPLOAD: usize = 16 * 1024 * 1024;
 const SEGMENT_COLS: &str = "s.id,s.chapter_id,s.ordinal,s.text,s.speaker,s.engine,s.voice,s.style,s.speed,s.state,s.duration,s.seconds,s.error,s.job_id,s.emotion,s.direction_method,s.ambient,s.effect,s.offset_ms";
 
@@ -103,16 +103,16 @@ pub fn routes() -> Router<Arc<App>> {
 }
 
 #[derive(Deserialize)]
-struct Book {
-    title: String,
+pub(crate) struct Book {
+    pub title: String,
     #[serde(default)]
-    author: String,
-    chapters: Vec<ChapterInput>,
+    pub author: String,
+    pub chapters: Vec<ChapterInput>,
 }
 #[derive(Deserialize)]
-struct ChapterInput {
-    title: String,
-    text: String,
+pub(crate) struct ChapterInput {
+    pub title: String,
+    pub text: String,
 }
 
 #[derive(Serialize)]
@@ -349,6 +349,18 @@ async fn suggest(State(app): State<Arc<App>>, Path(id): Path<String>) -> ApiResu
 }
 
 fn add_book(app: &App, book: Book) -> Result<String> {
+    let mut conn = app.db.lock()?;
+    let tx = conn.transaction()?;
+    let id = add_book_in_tx(&tx, book, app.cfg.max_chars)?;
+    tx.commit()?;
+    Ok(id)
+}
+
+pub(crate) fn add_book_in_tx(
+    tx: &rusqlite::Transaction<'_>,
+    book: Book,
+    max_chars: usize,
+) -> Result<String> {
     if book.title.trim().is_empty()
         || book.title.chars().count() > 300
         || book.author.chars().count() > 300
@@ -364,8 +376,6 @@ fn add_book(app: &App, book: Book) -> Result<String> {
         bail!("A book must contain text with at most 2,000,000 characters and 1,000 chapters");
     }
     let id = uid();
-    let mut conn = app.db.lock()?;
-    let tx = conn.transaction()?;
     tx.execute(
         "INSERT INTO studio_projects(id,title,author,created,updated) VALUES(?1,?2,?3,?4,?4)",
         params![id, book.title.trim(), book.author.trim(), now()],
@@ -373,7 +383,7 @@ fn add_book(app: &App, book: Book) -> Result<String> {
     let prefs = Prefs::default();
     let mut count = 0;
     for (ordinal, chapter) in book.chapters.into_iter().enumerate() {
-        let segments = split(&chapter.text, app.cfg.max_chars.min(600));
+        let segments = split(&chapter.text, max_chars.min(600));
         if segments.is_empty() {
             continue;
         }
@@ -395,7 +405,6 @@ fn add_book(app: &App, book: Book) -> Result<String> {
     if count == 0 {
         bail!("Book contains no readable text");
     }
-    tx.commit()?;
     Ok(id)
 }
 

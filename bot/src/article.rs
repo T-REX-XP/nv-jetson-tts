@@ -60,7 +60,7 @@ fn public_ip(ip: IpAddr) -> bool {
     }
 }
 
-async fn client_for(url: &mut Url) -> Result<Client> {
+pub(crate) async fn client_for(url: &mut Url) -> Result<Client> {
     let expected_port = match url.scheme() {
         "https" => 443,
         "http" => 80,

@@ -19,6 +19,16 @@ Available engines include liltts CUDA and CPU (Siren and Boyd, 12 emotional styl
 
 ## Audiobook Studio
 
+### Book library and web reader
+
+Open [Book library](http://192.168.1.153:8098/books) to paste a UABooks book or reader URL or browse the paginated catalog. The crawler downloads the published reader pages sequentially, captures the cover, title, author, translator, genre and chapter headings, and stores the parsed book in SQLite. Download progress is visible while pages are being saved. Pause or resume a download at any time. Interrupted downloads resume from the first missing page after a service restart. An already imported URL opens the same library entry.
+
+Select **Read book** to open the local reader. It supports chapter links, page navigation and direct page numbers, adjustable typography, paper/white/night themes, focus mode and a saved reading position. Pages can be read as soon as they have downloaded.
+
+Select **Create audiobook** after a book finishes downloading. The Studio receives every chapter and paragraph in source order as an editable draft project. The library then links directly to the existing Studio project, where narration direction, voice assignment, rendering and audio export use the normal production workflow.
+
+The endpoints under `/api/books` are protected by the administrator authentication and write-request header. The crawler accepts UABooks detail and reader URLs on the site's HTTPS origin. It validates each returned reader page and prevents a partial crawl from creating a Studio project. Run `books_smoke.py` against a deployed service to verify the crawler, reader and Studio transfer.
+
 Open [Audiobook Studio](http://192.168.1.153:8098/studio) using the existing administrator credentials. Import a UTF-8 EPUB, FB2, TXT or Markdown book (16 MiB upload, 2 million characters of extracted text), or paste text into a new project. Chapters and individually editable voice clips are stored in SQLite. The CUDA liltts engine is selected by default.
 
 Use **Direct book** on a draft to analyze Ukrainian dialogue, detect speakers and emotions, assign a consistent engine and voice to each character, and propose scene ambience and effects. The Orange Pi runs Qwen2.5 1.5B Instruct through RKLLM when installed, with deterministic Ukrainian dialogue rules as a fallback. The coordinator verifies the exact original text and clip order before saving the direction. Review the cast and detected emotions, and use **Apply** to update all clips for a character. The two liltts CUDA voices support expressive delivery, while Supertonic 3 supplies ten additional voice profiles. The detected emotion remains visible in scene direction when the selected engine has neutral delivery.

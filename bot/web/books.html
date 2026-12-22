@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Book library — Jetson TTS</title>
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/books.css">
+  <script src="/books.js" defer></script>
+</head>
+<body class="books">
+  <aside class="sidebar">
+    <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span>Jetson TTS<small>Administration</small></span></a>
+    <nav aria-label="Dashboard navigation">
+      <a class="nav-link" href="/">Overview</a>
+      <a class="nav-link" href="/studio">Audiobook Studio</a>
+      <a class="nav-link active" href="/books" aria-current="page">Book library</a>
+      <a class="nav-link" href="/sandbox">Speech sandbox</a>
+    </nav>
+    <div class="sidebar-footer"><div class="device-dot"></div><div>Distributed TTS<small>CUDA + RK3588</small></div></div>
+  </aside>
+  <main>
+    <p id="notice" class="notice" role="status" hidden></p>
+    <section id="library-view">
+      <header class="topbar"><div><h1>Book library</h1><p>Collect Ukrainian books, read them here and prepare them for audio production.</p></div></header>
+      <section class="book-import">
+        <div><h2>Import a book</h2><p>Paste a UABooks book or reader link to download its pages and chapters.</p></div>
+        <form id="import-form" class="import-form">
+          <label for="source-url" class="visually-hidden">UABooks URL</label>
+          <input id="source-url" type="url" required placeholder="https://uabooks.net/550-sad-kistok.html">
+          <button type="submit" class="primary" id="import-button">Download book</button>
+        </form>
+      </section>
+      <div class="library-toolbar">
+        <div class="library-tabs" role="group" aria-label="Book collection">
+          <button id="library-tab" class="library-tab active" aria-pressed="true">My books <span id="book-count"></span></button>
+          <button id="catalog-tab" class="library-tab" aria-pressed="false">UABooks catalog</button>
+        </div>
+        <label class="book-search"><span class="visually-hidden">Search titles and authors</span><input id="search" type="search" placeholder="Search title or author"></label>
+      </div>
+      <section id="collection" class="book-grid" aria-label="Saved books"></section>
+      <section id="catalog" hidden aria-label="UABooks catalog">
+        <div id="catalog-list" class="catalog-list"></div>
+        <div class="catalog-pagination"><button id="catalog-prev" class="outline">Previous</button><span id="catalog-page"></span><button id="catalog-next" class="outline">Next</button></div>
+      </section>
+    </section>
+    <section id="reader-view" hidden>
+      <header class="reader-intro">
+        <div><a href="/books" class="back-link">← Book library</a><h1 id="reader-title"></h1><p id="reader-author"></p></div>
+        <div class="reader-intro-actions"><a id="reader-source" class="outline action-link" href="#" target="_blank" rel="noopener noreferrer">Original book</a><button type="button" class="primary" id="reader-studio">Create audiobook</button></div>
+      </header>
+      <div class="reader-layout">
+        <aside class="reader-contents">
+          <div class="contents-heading"><h2>Contents</h2><p id="reader-downloaded"></p></div>
+          <nav id="chapters" aria-label="Book chapters"></nav>
+        </aside>
+        <div class="reader-workspace">
+          <div class="reader-tools">
+            <div class="reader-page-controls"><button class="outline" type="button" id="previous-page" aria-label="Previous page">←</button><form id="page-form"><label for="page-number" class="visually-hidden">Go to page</label><input id="page-number" type="number" min="1" value="1" required><span id="page-total"></span></form><button class="outline" type="button" id="next-page" aria-label="Next page">→</button></div>
+            <div class="reader-display"><div class="font-controls" role="group" aria-label="Text size"><button id="font-smaller" class="outline" aria-label="Decrease text size">A−</button><button id="font-larger" class="outline" aria-label="Increase text size">A+</button></div><label class="theme-label"><span class="visually-hidden">Reader theme</span><select id="reader-theme"><option value="paper">Paper</option><option value="white">White</option><option value="night">Night</option></select></label><button class="outline" type="button" id="focus-mode" aria-pressed="false">Focus</button></div>
+          </div>
+          <progress id="reader-progress" max="1" value="0" aria-label="Reading progress"></progress>
+          <article id="reader-paper" class="reader-paper theme-paper type-normal" lang="uk"><div id="page-text" class="page-text" aria-live="polite"></div><footer><span id="reader-page-label"></span></footer></article>
+          <div class="reader-bottom"><button class="outline" id="bottom-prev">← Previous page</button><span id="read-percentage"></span><button class="outline" id="bottom-next">Next page →</button></div>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

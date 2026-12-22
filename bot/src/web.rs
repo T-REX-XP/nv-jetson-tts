@@ -57,6 +57,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/sandbox/demo/{variant}", get(sandbox_demo))
         .route("/api/sandbox/mix", post(sandbox_mix))
         .merge(crate::studio::routes())
+        .merge(crate::books::routes())
         .layer(DefaultBodyLimit::max(1_000_000))
         .route_layer(middleware::from_fn_with_state(app.clone(), auth))
         .with_state(app)

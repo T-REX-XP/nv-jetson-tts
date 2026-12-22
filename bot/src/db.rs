@@ -211,6 +211,7 @@ impl Db {
             conn.execute("UPDATE jobs SET status_tracking=1 WHERE chat_id IS NOT NULL AND (state IN ('queued','running') OR (state='completed' AND delivery='pending')) AND EXISTS (SELECT 1 FROM users WHERE id=user_id AND blocked=0)", [])?;
         }
         crate::studio::init(&conn)?;
+        crate::books::init(&conn)?;
         Ok(Self(Mutex::new(conn)))
     }
 
