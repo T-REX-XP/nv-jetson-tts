@@ -108,6 +108,7 @@ class Runtime:
         self.model = None
         self.rate = None
         self.gpu = None
+        self.holos_gpu = None
         self.cpu_model = None
         self.cpu_engine = None
         self.cpu_rate = None
@@ -115,7 +116,10 @@ class Runtime:
     def close(self):
         if self.gpu is not None:
             self.gpu.close()
+        if self.holos_gpu is not None:
+            self.holos_gpu.close()
         self.gpu = None
+        self.holos_gpu = None
         self.cpu_model = None
         self.cpu_engine = None
         self.cpu_rate = None
@@ -126,6 +130,11 @@ class Runtime:
     def select(self, engine):
         if self.engine == engine:
             return
+        if self.holos_gpu is not None:
+            self.holos_gpu.close()
+            self.holos_gpu = None
+            self.model = None
+            gc.collect()
         if engine == "liltts-gpu":
             if self.gpu is None:
                 self.gpu = NativeGpu(self.research)
@@ -151,7 +160,7 @@ class Runtime:
             self.model = ort.InferenceSession(str(self.models / "liltts/model.onnx"), options,
                                               providers=["CPUExecutionProvider"])
             self.rate = self.liltts["sample_rate"]
-        elif engine == "holos-int8":
+        elif engine in ("holos-int8", "holos-cuda"):
             sys.path.insert(0, str(self.research / ".cache/holos/holos_onnx/python/src"))
             from holos_onnx import HolosTTS
             from ipa_uk import ipa
@@ -159,9 +168,21 @@ class Runtime:
             pack = self.models / "holos-int8/studio-voices-ids.npz"
             with np.load(pack, allow_pickle=False) as data:
                 self.holos_voices = dict(zip(data["names"].tolist(), data["values"].copy()))
-            self.model = HolosTTS(self.models / "holos-int8", streaming=False,
+            self.model = HolosTTS(self.models / "holos-int8", streaming=engine == "holos-cuda",
                                  providers=["CPUExecutionProvider"], session_options=options)
             self.rate = self.model.sample_rate
+            if engine == "holos-cuda":
+                # The Nano has shared RAM. Keep only one CUDA process resident.
+                if self.gpu is not None:
+                    self.gpu.close()
+                    self.gpu = None
+                self.model.decoder_session = None
+                gc.collect()
+                sys.path.insert(0, str(self.research))
+                from holos_accelerated import CudaWindow
+                self.holos_gpu = CudaWindow(self.research)
+                self.engine = engine
+                return
         elif engine.startswith("piper-"):
             from piper_tts import PiperConfig, PiperVoice
             files = {"piper-lada": "uk_UA-lada-x_low", "piper-medium": "uk_UA-ukrainian_tts-medium",
@@ -217,6 +238,16 @@ class Runtime:
         chunks = [chunk.audio_float_array for chunk in self.model.synthesize(normalized, config)]
         return np.concatenate(chunks) if chunks else np.empty(0, dtype=np.float32)
 
+    def stream(self, text, voice, style, speed):
+        if self.engine != "holos-cuda":
+            yield self.synthesize(text, voice, style, speed)
+            return
+        from holos_accelerated import windows
+        phonemes = self.holos_ipa(self.dictionary_stress(self.normalize(text).replace("ˈ", "´")))
+        encoded = self.model._encode(phonemes, self.holos_voices[voice], speed)
+        for _, aligned, crop in windows(self.model, encoded):
+            yield self.holos_gpu.decode(aligned)[crop]
+
     def render(self, request):
         started = time.monotonic()
         self.select(request["engine"])
@@ -238,20 +269,28 @@ class Runtime:
                 handle.setsampwidth(2)
                 handle.setframerate(self.rate)
                 for index, part in enumerate(parts):
-                    audio = np.asarray(self.synthesize(part, request["voice"], request["style"],
-                                                       float(request["speed"])), dtype=np.float32).reshape(-1)
-                    if not len(audio) or not np.isfinite(audio).all() or np.max(np.abs(audio)) < 1e-5:
-                        raise RuntimeError("Engine returned invalid audio")
-                    if first_audio is None:
-                        first_audio = time.monotonic() - started
-                    peak = max(1.0, float(np.max(np.abs(audio))) / 0.99)
-                    pcm = (audio / peak * 32767).astype("<i2")
                     if index:
                         silence = np.zeros(int(self.rate * 0.12), dtype="<i2")
                         handle.writeframesraw(silence.tobytes())
                         samples_written += len(silence)
-                    handle.writeframesraw(pcm.tobytes())
-                    samples_written += len(pcm)
+                    audible = False
+                    for chunk in self.stream(part, request["voice"], request["style"], float(request["speed"])):
+                        audio = np.asarray(chunk, dtype=np.float32).reshape(-1)
+                        if not len(audio) or not np.isfinite(audio).all():
+                            raise RuntimeError("Engine returned invalid audio")
+                        audible |= float(np.max(np.abs(audio))) >= 1e-5
+                        if first_audio is None:
+                            first_audio = time.monotonic() - started
+                        if self.engine == "holos-cuda":
+                            # Consistent gain across windows, including silent context.
+                            pcm = (np.clip(audio, -0.99, 0.99) * 32767).astype("<i2")
+                        else:
+                            peak = max(1.0, float(np.max(np.abs(audio))) / 0.99)
+                            pcm = (audio / peak * 32767).astype("<i2")
+                        handle.writeframesraw(pcm.tobytes())
+                        samples_written += len(pcm)
+                    if not audible:
+                        raise RuntimeError("Engine returned silent audio")
                     work_completed += len(part)
                     emit("progress", completed=index + 1, total=len(parts), work_completed=work_completed,
                          work_total=work_total, rendered_seconds=samples_written / self.rate)

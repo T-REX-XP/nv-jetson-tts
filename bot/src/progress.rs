@@ -66,6 +66,8 @@ pub(crate) fn estimate_synthesis(
         "supertonic-cm5-v3" => (0.060, 2.0),
         "grainspeech-cm5-native" => (0.012, 0.6),
         "holos-int8" => (0.08, 7.0),
+        "holos-cuda" => (0.09, 6.0),
+        "holos-rknn-acoustic" => (0.08, 2.0),
         _ => (0.023, 4.0),
     };
     adjusted_chars * rate + startup

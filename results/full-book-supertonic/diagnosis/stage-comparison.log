@@ -1,0 +1,20 @@
+W Query dynamic range failed. Ret code: RKNN_ERR_MODEL_INVALID. (If it is a static shape RKNN model, please ignore the above warning message.)
+W Query dynamic range failed. Ret code: RKNN_ERR_MODEL_INVALID. (If it is a static shape RKNN model, please ignore the above warning message.)
+W Query dynamic range failed. Ret code: RKNN_ERR_MODEL_INVALID. (If it is a static shape RKNN model, please ignore the above warning message.)
+W Query dynamic range failed. Ret code: RKNN_ERR_MODEL_INVALID. (If it is a static shape RKNN model, please ignore the above warning message.)
+duration cos 1.0 meanabsdiff 0.00433 ranges [4.187076568603516, 4.187076568603516] [4.19140625, 4.19140625]
+encoder cos 0.99996 meanabsdiff 0.000745 ranges [-2.2378554344177246, 1.3195445537567139] [-2.23046875, 1.310546875]
+vector identical input 0 cos 0.05621 meanabsdiff 1.008739 ranges [-2.9968347549438477, 3.508941173553467] [-3.716796875, 3.640625]
+vector identical input 1 cos 0.2255 meanabsdiff 0.754998 ranges [-2.5549240112304688, 3.00469970703125] [-2.921875, 2.80859375]
+vector identical input 2 cos 0.20516 meanabsdiff 0.776988 ranges [-2.1531238555908203, 2.5005409717559814] [-2.65234375, 2.8515625]
+vector identical input 3 cos 0.5646 meanabsdiff 0.405749 ranges [-1.736533761024475, 1.9976027011871338] [-2.779296875, 2.638671875]
+vector identical input 4 cos 0.22258 meanabsdiff 0.632228 ranges [-1.3880133628845215, 1.5250355005264282] [-2.041015625, 2.8125]
+vector identical input 5 cos 0.5364 meanabsdiff 0.257716 ranges [-1.1534560918807983, 1.3731900453567505] [-1.791015625, 2.171875]
+vector identical input 6 cos -0.05286 meanabsdiff 0.874775 ranges [-0.9190185070037842, 1.4892668724060059] [-1.6513671875, 3.1015625]
+vector identical input 7 cos 0.17905 meanabsdiff 0.608247 ranges [-0.9770131707191467, 1.6726973056793213] [-1.9443359375, 3.05078125]
+final latent cos -0.01765 meanabsdiff 1.200961 ranges [-0.9770131707191467, 1.6726973056793213] [-3.263671875, 3.05859375]
+vocoder identical latent cos 0.99984 meanabsdiff 0.0004 ranges [-0.29639390110969543, 0.4236956536769867] [-0.294921875, 0.421630859375]
+sample cpu RMS 0.04389956593513489
+sample cpu-vector-npu-vocoder RMS 0.04366415739059448
+sample npu-vector-cpu-vocoder RMS 0.06867531687021255
+sample npu RMS 0.06869583576917648

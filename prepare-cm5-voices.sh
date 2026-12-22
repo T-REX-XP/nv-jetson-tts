@@ -35,11 +35,14 @@ for voice in M1 M2 M3 M4 M5 F1 F2 F3 F4 F5; do
 done
 for size in 64 128 256; do
     shape="t${size}_l${size}"
-    for stage in duration_predictor text_encoder vector_estimator vocoder; do
+    # Published FP16 vector-estimator exports generated corrupted speech on
+    # the tested CM5. Use the original ONNX estimator with the other NPU stages.
+    for stage in duration_predictor text_encoder vocoder; do
         file="${stage}_${shape}.rknn"
         download "$converted/models/$shape/$file" "$supertonic/rknn/$file"
     done
 done
+"$root_dir/.venv/bin/python" "$source_dir/prepare_supertonic_stress.py" "$supertonic"
 
 if [ ! -d "$grain/.git" ]; then
     git clone --no-checkout https://github.com/d4rkmen/talktome.git "$grain"

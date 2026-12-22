@@ -1,0 +1,68 @@
+[
+  {
+    "clip_id": "62f48db5ea054e8bb858ac4e33693e81",
+    "ordinal": 1,
+    "reference_words": 90,
+    "recognized_words": 0,
+    "word_errors": 90,
+    "wer": 1.0,
+    "seconds": 37.66,
+    "reference": "Жив собі в однім лісі Лис Микита, хитрий-прехитрий. Скільки разів гонили його стрільці, тровили його Псами, заставляли на нього заліза або підкидали йому затроєного м'яса, нічим не могли йому доїхати кінця. Лис Микита кпив собі з них, оминав усякі небезпеки, ще й інших своїх товаришів остерігав. А вже як вибрався на лови — чи то до курника, чи до комори, то не було смілішого, вигадливішого та зручнішого злодія над нього. Дійшло до того, що він не раз у білий день вибирався на польовання й ніколи не вертав з порожніми руками.",
+    "transcript": ""
+  },
+  {
+    "clip_id": "ba1c8b09c52e4ecabd88eb10b91c0f91",
+    "ordinal": 2,
+    "reference_words": 19,
+    "recognized_words": 0,
+    "word_errors": 19,
+    "wer": 1.0,
+    "seconds": 22.45,
+    "reference": "Це незвичайне щастя і та його хитрість зробили його страшенно гордим. Йому здавалося, що нема нічого неможливого для нього.",
+    "transcript": ""
+  },
+  {
+    "clip_id": "3226651947b048dbbc17b8cb7fc3b01f",
+    "ordinal": 4,
+    "reference_words": 5,
+    "recognized_words": 0,
+    "word_errors": 5,
+    "wer": 1.0,
+    "seconds": 7.36,
+    "reference": "— величався він перед своїми товаришами.",
+    "transcript": ""
+  },
+  {
+    "clip_id": "3847ecadcb3648438d40ffd4eca1942e",
+    "ordinal": 7,
+    "reference_words": 3,
+    "recognized_words": 0,
+    "word_errors": 3,
+    "wer": 1.0,
+    "seconds": 1.81,
+    "reference": "— уговкували його товариші.",
+    "transcript": ""
+  },
+  {
+    "clip_id": "45e41e512fcb405a9fdc5ff2eb8fea62",
+    "ordinal": 9,
+    "reference_words": 2,
+    "recognized_words": 5,
+    "word_errors": 5,
+    "wer": 2.5,
+    "seconds": 2.08,
+    "reference": "— решетився Лис.",
+    "transcript": "Сьогодні з'їхали з'їхали з'їхали з'їхали."
+  },
+  {
+    "clip_id": "d02d3231f7a34a458a3d849bc068ceca",
+    "ordinal": 12,
+    "reference_words": 21,
+    "recognized_words": 0,
+    "word_errors": 21,
+    "wer": 1.0,
+    "seconds": 25.75,
+    "reference": "— товк своє Лис і поклав собі міцно зараз завтра, в сам торговий день, побігти до міста і з торговиці вхопити Курку.",
+    "transcript": ""
+  }
+]

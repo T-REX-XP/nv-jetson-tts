@@ -1,0 +1,1091 @@
+{
+  "parallel_samples": 0,
+  "samples": [
+    {
+      "elapsed": 0.0,
+      "counts": {
+        "queued": 47,
+        "completed": 21
+      },
+      "lanes": [],
+      "eta": 676.1399189208564
+    },
+    {
+      "elapsed": 8.1,
+      "counts": {
+        "queued": 47,
+        "completed": 21
+      },
+      "lanes": [],
+      "eta": 666.6931416813634
+    },
+    {
+      "elapsed": 16.1,
+      "counts": {
+        "queued": 47,
+        "completed": 21
+      },
+      "lanes": [],
+      "eta": 682.9340365679152
+    },
+    {
+      "elapsed": 24.1,
+      "counts": {
+        "rendering": 1,
+        "queued": 46,
+        "completed": 21
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 651.9303962023703
+    },
+    {
+      "elapsed": 32.2,
+      "counts": {
+        "rendering": 1,
+        "queued": 46,
+        "completed": 21
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 649.5231385181445
+    },
+    {
+      "elapsed": 40.2,
+      "counts": {
+        "rendering": 1,
+        "queued": 46,
+        "completed": 21
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 644.3909313348274
+    },
+    {
+      "elapsed": 48.3,
+      "counts": {
+        "rendering": 1,
+        "queued": 46,
+        "completed": 21
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 634.9669081169607
+    },
+    {
+      "elapsed": 56.5,
+      "counts": {
+        "completed": 22,
+        "rendering": 1,
+        "queued": 45
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 641.7540053321426
+    },
+    {
+      "elapsed": 64.5,
+      "counts": {
+        "completed": 25,
+        "rendering": 1,
+        "queued": 42
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 628.0681154322052
+    },
+    {
+      "elapsed": 72.5,
+      "counts": {
+        "completed": 26,
+        "rendering": 1,
+        "queued": 41
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 618.334983669991
+    },
+    {
+      "elapsed": 80.6,
+      "counts": {
+        "completed": 27,
+        "rendering": 1,
+        "queued": 40
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 614.9240316992154
+    },
+    {
+      "elapsed": 88.6,
+      "counts": {
+        "completed": 27,
+        "rendering": 1,
+        "queued": 40
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 613.1607887822719
+    },
+    {
+      "elapsed": 96.7,
+      "counts": {
+        "completed": 27,
+        "rendering": 1,
+        "queued": 40
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 607.0244701895709
+    },
+    {
+      "elapsed": 104.7,
+      "counts": {
+        "completed": 28,
+        "rendering": 1,
+        "queued": 39
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 590.7921031184796
+    },
+    {
+      "elapsed": 112.8,
+      "counts": {
+        "completed": 28,
+        "rendering": 1,
+        "queued": 39
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 587.4619671115961
+    },
+    {
+      "elapsed": 120.8,
+      "counts": {
+        "completed": 28,
+        "rendering": 1,
+        "queued": 39
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 604.6384376998316
+    },
+    {
+      "elapsed": 128.9,
+      "counts": {
+        "completed": 28,
+        "rendering": 1,
+        "queued": 39
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 578.9661809742319
+    },
+    {
+      "elapsed": 137.0,
+      "counts": {
+        "completed": 28,
+        "rendering": 1,
+        "queued": 39
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 571.9226409409658
+    },
+    {
+      "elapsed": 145.0,
+      "counts": {
+        "completed": 29,
+        "rendering": 1,
+        "queued": 38
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 568.337461026584
+    },
+    {
+      "elapsed": 153.0,
+      "counts": {
+        "completed": 30,
+        "rendering": 1,
+        "queued": 37
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 559.6269729466736
+    },
+    {
+      "elapsed": 161.1,
+      "counts": {
+        "completed": 30,
+        "rendering": 1,
+        "queued": 37
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 557.1631069236325
+    },
+    {
+      "elapsed": 169.1,
+      "counts": {
+        "completed": 30,
+        "rendering": 1,
+        "queued": 37
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 549.9251705133269
+    },
+    {
+      "elapsed": 177.2,
+      "counts": {
+        "completed": 30,
+        "rendering": 1,
+        "queued": 37
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 548.1982281261055
+    },
+    {
+      "elapsed": 185.4,
+      "counts": {
+        "completed": 30,
+        "rendering": 1,
+        "queued": 37
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 534.453221155572
+    },
+    {
+      "elapsed": 193.5,
+      "counts": {
+        "completed": 31,
+        "rendering": 1,
+        "queued": 36
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 536.1432931889109
+    },
+    {
+      "elapsed": 201.5,
+      "counts": {
+        "completed": 34,
+        "rendering": 1,
+        "queued": 33
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 525.0695982978434
+    },
+    {
+      "elapsed": 209.6,
+      "counts": {
+        "completed": 34,
+        "rendering": 1,
+        "queued": 33
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 521.7987939494259
+    },
+    {
+      "elapsed": 217.6,
+      "counts": {
+        "completed": 35,
+        "rendering": 1,
+        "queued": 32
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 508.04972205529765
+    },
+    {
+      "elapsed": 225.7,
+      "counts": {
+        "completed": 36,
+        "rendering": 1,
+        "queued": 31
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 499.20882612945525
+    },
+    {
+      "elapsed": 234.2,
+      "counts": {
+        "completed": 37,
+        "rendering": 1,
+        "queued": 30
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 492.93227151337453
+    },
+    {
+      "elapsed": 242.3,
+      "counts": {
+        "completed": 37,
+        "rendering": 1,
+        "queued": 30
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 491.2603694937138
+    },
+    {
+      "elapsed": 250.4,
+      "counts": {
+        "completed": 37,
+        "rendering": 1,
+        "queued": 30
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 485.1025838727394
+    },
+    {
+      "elapsed": 258.4,
+      "counts": {
+        "completed": 37,
+        "rendering": 1,
+        "queued": 30
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 467.3813444313183
+    },
+    {
+      "elapsed": 266.5,
+      "counts": {
+        "completed": 38,
+        "rendering": 1,
+        "queued": 29
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 459.02511034344565
+    },
+    {
+      "elapsed": 274.5,
+      "counts": {
+        "completed": 39,
+        "rendering": 1,
+        "queued": 28
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 454.01511928855206
+    },
+    {
+      "elapsed": 282.6,
+      "counts": {
+        "completed": 39,
+        "rendering": 1,
+        "queued": 28
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 443.55409826776526
+    },
+    {
+      "elapsed": 290.7,
+      "counts": {
+        "completed": 39,
+        "rendering": 1,
+        "queued": 28
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 451.0298901166612
+    },
+    {
+      "elapsed": 298.7,
+      "counts": {
+        "completed": 39,
+        "rendering": 1,
+        "queued": 28
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 426.0897522145655
+    },
+    {
+      "elapsed": 306.7,
+      "counts": {
+        "completed": 40,
+        "rendering": 1,
+        "queued": 27
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 426.7340993953684
+    },
+    {
+      "elapsed": 314.8,
+      "counts": {
+        "completed": 40,
+        "rendering": 1,
+        "queued": 27
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 415.587754403924
+    },
+    {
+      "elapsed": 322.8,
+      "counts": {
+        "completed": 41,
+        "rendering": 1,
+        "queued": 26
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 401.06810865753084
+    },
+    {
+      "elapsed": 330.9,
+      "counts": {
+        "completed": 41,
+        "rendering": 1,
+        "queued": 26
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 401.06810865753084
+    },
+    {
+      "elapsed": 338.9,
+      "counts": {
+        "completed": 41,
+        "rendering": 1,
+        "queued": 26
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 386.42625324097355
+    },
+    {
+      "elapsed": 347.0,
+      "counts": {
+        "completed": 43,
+        "rendering": 1,
+        "queued": 24
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 380.6407810246122
+    },
+    {
+      "elapsed": 355.0,
+      "counts": {
+        "completed": 43,
+        "rendering": 1,
+        "queued": 24
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 376.8868143679628
+    },
+    {
+      "elapsed": 363.0,
+      "counts": {
+        "completed": 43,
+        "rendering": 1,
+        "queued": 24
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 367.74455706474345
+    },
+    {
+      "elapsed": 371.1,
+      "counts": {
+        "completed": 43,
+        "rendering": 1,
+        "queued": 24
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 373.4524222332828
+    },
+    {
+      "elapsed": 379.1,
+      "counts": {
+        "completed": 44,
+        "rendering": 1,
+        "queued": 23
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 352.4793790885422
+    },
+    {
+      "elapsed": 387.2,
+      "counts": {
+        "completed": 44,
+        "rendering": 1,
+        "queued": 23
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 347.34326429955416
+    },
+    {
+      "elapsed": 395.3,
+      "counts": {
+        "completed": 44,
+        "rendering": 1,
+        "queued": 23
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 342.55882770929253
+    },
+    {
+      "elapsed": 403.4,
+      "counts": {
+        "completed": 45,
+        "rendering": 1,
+        "queued": 22
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 331.4008169577505
+    },
+    {
+      "elapsed": 411.4,
+      "counts": {
+        "completed": 45,
+        "rendering": 1,
+        "queued": 22
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 329.18911313132594
+    },
+    {
+      "elapsed": 419.5,
+      "counts": {
+        "completed": 45,
+        "rendering": 1,
+        "queued": 22
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 315.4239319614533
+    },
+    {
+      "elapsed": 427.5,
+      "counts": {
+        "completed": 46,
+        "rendering": 1,
+        "queued": 21
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 304.7863590483
+    },
+    {
+      "elapsed": 435.6,
+      "counts": {
+        "completed": 47,
+        "rendering": 1,
+        "queued": 20
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 308.63716967448005
+    },
+    {
+      "elapsed": 443.7,
+      "counts": {
+        "completed": 47,
+        "rendering": 1,
+        "queued": 20
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 292.58991454758234
+    },
+    {
+      "elapsed": 451.7,
+      "counts": {
+        "completed": 47,
+        "rendering": 1,
+        "queued": 20
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 283.4922743981329
+    },
+    {
+      "elapsed": 459.8,
+      "counts": {
+        "completed": 47,
+        "rendering": 1,
+        "queued": 20
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 277.26230903549333
+    },
+    {
+      "elapsed": 467.8,
+      "counts": {
+        "completed": 48,
+        "rendering": 1,
+        "queued": 19
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 268.2330126049219
+    },
+    {
+      "elapsed": 475.9,
+      "counts": {
+        "completed": 49,
+        "rendering": 1,
+        "queued": 18
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 265.7330126049219
+    },
+    {
+      "elapsed": 483.9,
+      "counts": {
+        "completed": 51,
+        "rendering": 1,
+        "queued": 16
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 250.9389954691022
+    },
+    {
+      "elapsed": 492.0,
+      "counts": {
+        "completed": 51,
+        "rendering": 1,
+        "queued": 16
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 240.67963737863678
+    },
+    {
+      "elapsed": 500.0,
+      "counts": {
+        "completed": 51,
+        "rendering": 1,
+        "queued": 16
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 234.59546090824918
+    },
+    {
+      "elapsed": 508.1,
+      "counts": {
+        "completed": 51,
+        "rendering": 1,
+        "queued": 16
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 223.65482138398272
+    },
+    {
+      "elapsed": 516.1,
+      "counts": {
+        "completed": 52,
+        "rendering": 1,
+        "queued": 15
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 216.5036355663523
+    },
+    {
+      "elapsed": 524.2,
+      "counts": {
+        "completed": 52,
+        "rendering": 1,
+        "queued": 15
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 207.6882551934094
+    },
+    {
+      "elapsed": 532.2,
+      "counts": {
+        "completed": 54,
+        "rendering": 1,
+        "queued": 13
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 196.9335335853659
+    },
+    {
+      "elapsed": 540.2,
+      "counts": {
+        "completed": 56,
+        "rendering": 1,
+        "queued": 11
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 188.46276732430582
+    },
+    {
+      "elapsed": 548.3,
+      "counts": {
+        "completed": 59,
+        "rendering": 1,
+        "queued": 8
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 177.55024251845597
+    },
+    {
+      "elapsed": 556.4,
+      "counts": {
+        "completed": 59,
+        "rendering": 1,
+        "queued": 8
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 187.93047915630413
+    },
+    {
+      "elapsed": 564.5,
+      "counts": {
+        "completed": 59,
+        "rendering": 1,
+        "queued": 8
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 163.00647055599202
+    },
+    {
+      "elapsed": 572.5,
+      "counts": {
+        "completed": 59,
+        "rendering": 1,
+        "queued": 8
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 158.14955391090265
+    },
+    {
+      "elapsed": 580.7,
+      "counts": {
+        "completed": 60,
+        "rendering": 1,
+        "queued": 7
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 151.54564161050797
+    },
+    {
+      "elapsed": 588.8,
+      "counts": {
+        "completed": 60,
+        "rendering": 1,
+        "queued": 7
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 146.01600419327212
+    },
+    {
+      "elapsed": 596.8,
+      "counts": {
+        "completed": 61,
+        "queued": 7
+      },
+      "lanes": [],
+      "eta": 141.5277486422537
+    },
+    {
+      "elapsed": 605.0,
+      "counts": {
+        "completed": 61,
+        "rendering": 1,
+        "queued": 6
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 130.32367211203973
+    },
+    {
+      "elapsed": 613.0,
+      "counts": {
+        "completed": 61,
+        "rendering": 1,
+        "queued": 6
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 127.20952734930256
+    },
+    {
+      "elapsed": 621.0,
+      "counts": {
+        "completed": 61,
+        "rendering": 1,
+        "queued": 6
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 110.50197981216793
+    },
+    {
+      "elapsed": 629.1,
+      "counts": {
+        "completed": 62,
+        "rendering": 1,
+        "queued": 5
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 123.07600086938652
+    },
+    {
+      "elapsed": 637.1,
+      "counts": {
+        "completed": 62,
+        "rendering": 1,
+        "queued": 5
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 94.63613825591018
+    },
+    {
+      "elapsed": 645.2,
+      "counts": {
+        "completed": 63,
+        "rendering": 1,
+        "queued": 4
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 85.50006334243315
+    },
+    {
+      "elapsed": 653.2,
+      "counts": {
+        "completed": 63,
+        "rendering": 1,
+        "queued": 4
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 81.43363570927528
+    },
+    {
+      "elapsed": 661.3,
+      "counts": {
+        "completed": 63,
+        "rendering": 1,
+        "queued": 4
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 68.82434940219369
+    },
+    {
+      "elapsed": 669.3,
+      "counts": {
+        "completed": 63,
+        "rendering": 1,
+        "queued": 4
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 65.30022640937528
+    },
+    {
+      "elapsed": 677.4,
+      "counts": {
+        "completed": 63,
+        "rendering": 1,
+        "queued": 4
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 59.01311798298863
+    },
+    {
+      "elapsed": 685.4,
+      "counts": {
+        "completed": 65,
+        "rendering": 1,
+        "queued": 2
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 53.17422113371945
+    },
+    {
+      "elapsed": 693.5,
+      "counts": {
+        "completed": 65,
+        "rendering": 1,
+        "queued": 2
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 41.17800002971143
+    },
+    {
+      "elapsed": 701.6,
+      "counts": {
+        "completed": 66,
+        "rendering": 1,
+        "queued": 1
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 30.32217058281685
+    },
+    {
+      "elapsed": 709.7,
+      "counts": {
+        "completed": 66,
+        "rendering": 1,
+        "queued": 1
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 30.32217058281685
+    },
+    {
+      "elapsed": 717.7,
+      "counts": {
+        "completed": 67,
+        "rendering": 1
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 16.871800338565805
+    },
+    {
+      "elapsed": 725.8,
+      "counts": {
+        "completed": 67,
+        "rendering": 1
+      },
+      "lanes": [
+        "supertonic-rknn-v3"
+      ],
+      "eta": 5.78635467920198
+    },
+    {
+      "elapsed": 733.8,
+      "counts": {
+        "completed": 68
+      },
+      "lanes": [],
+      "eta": null
+    }
+  ]
+}

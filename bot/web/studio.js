@@ -195,7 +195,7 @@ function voiceOptions(prefs = {}) {
   options($('voice'), engine.voices, prefs.voice);
   options($('style'), engine.styles, prefs.style);
   options($('speed'),(engine.speeds||speeds).map(speed=>({id:speed,label:speed.toFixed(1)+'×'})),prefs.speed ?? Number($('speed').value||1));
-  $('engine-hint').textContent = engine.backend === 'CUDA' ? 'Jetson CUDA · streaming' : engine.backend.includes('NPU') ? 'Orange Pi RK3588 NPU · streaming' : /-cm5-/.test(engine.id) ? 'Orange Pi CPU · streaming' : 'Jetson CPU · streaming';
+  $('engine-hint').textContent = engine.backend === 'CUDA' ? 'Jetson CUDA · streaming' : engine.backend.includes('NPU') ? 'Orange Pi ' + engine.backend + ' · streaming' : /-cm5-/.test(engine.id) ? 'Orange Pi CPU · streaming' : 'Jetson CPU · streaming';
 }
 function drawInspector(force = false) {
   const clip = selected();

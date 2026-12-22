@@ -22,6 +22,7 @@ from rk_piper import StreamingPiper
 from book_production import direct_book, mix_book, MAX_ARCHIVE
 from supertonic_backend import Supertonic, VOICES as SUPERTONIC_VOICES
 from grainspeech_backend import GrainSpeech, VOICES as GRAIN_VOICES
+from holos_accelerated import HolosRknn, VOICES as HOLOS_VOICES
 
 
 ENGINES = {"piper-rknn-lada": ("lada", {"lada": 0}),
@@ -93,12 +94,20 @@ class Runtime:
         if GrainSpeech.available(grain):
             self.models["grainspeech-cm5-native"] = GrainSpeech(grain)
             self.voices["grainspeech-cm5-native"] = {voice: voice for voice in GRAIN_VOICES}
+        holos, research = models / "holos-rknn", Path(__file__).resolve().parent
+        if HolosRknn.available(holos, research):
+            self.models["holos-rknn-acoustic"] = HolosRknn(holos, research)
+            self.voices["holos-rknn-acoustic"] = {voice: voice for voice in HOLOS_VOICES}
 
     def health(self):
         return {"ready": True, "busy": self.lock.locked(), "node": "orange-pi-cm5",
                 "engines": list(self.models), "uptime_seconds": int(time.time() - self.started),
                 "hardware": telemetry(), "mix_demo": self.demo is not None,
-                "book_production": self.production}
+                "book_production": self.production,
+                "supertonic_ukrainian_stress": any(
+                    isinstance(engine, Supertonic) and engine.stress is not None
+                    for engine in self.models.values()),
+                "supertonic_rknn_estimator": "cpu-fp32" if "supertonic-rknn-v3" in self.models else None}
 
 
 class Handler(BaseHTTPRequestHandler):

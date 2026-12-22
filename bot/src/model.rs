@@ -36,6 +36,11 @@ pub struct Engine {
     pub speeds: &'static [f64],
 }
 const SUPERTONIC_VOICES: &[&str] = &["M1", "M2", "M3", "M4", "M5", "F1", "F2", "F3", "F4", "F5"];
+const HOLOS_VOICES: &[&str] = &[
+    "male-baritone-mature-warm",
+    "female-mezzo-young-light",
+    "male-bass-adult-ringing",
+];
 
 pub const ENGINES: &[Engine] = &[
     Engine {
@@ -105,13 +110,27 @@ pub const ENGINES: &[Engine] = &[
         id: "holos-int8",
         name: "HolosTTS INT8",
         language: "Ukrainian",
-        voices: &[
-            "male-baritone-mature-warm",
-            "female-mezzo-young-light",
-            "male-bass-adult-ringing",
-        ],
+        voices: HOLOS_VOICES,
         styles: &["neutral"],
         backend: "CPU",
+        speeds: SPEEDS,
+    },
+    Engine {
+        id: "holos-cuda",
+        name: "HolosTTS",
+        language: "Ukrainian",
+        voices: HOLOS_VOICES,
+        styles: &["neutral"],
+        backend: "Jetson CUDA decoder + CPU frontend",
+        speeds: SPEEDS,
+    },
+    Engine {
+        id: "holos-rknn-acoustic",
+        name: "HolosTTS",
+        language: "Ukrainian",
+        voices: HOLOS_VOICES,
+        styles: &["neutral"],
+        backend: "RK3588 NPU acoustic + CPU vocoder",
         speeds: SPEEDS,
     },
     Engine {
@@ -120,7 +139,7 @@ pub const ENGINES: &[Engine] = &[
         language: "Ukrainian",
         voices: SUPERTONIC_VOICES,
         styles: &["neutral"],
-        backend: "RK3588 NPU",
+        backend: "RK3588 NPU + CPU estimator",
         speeds: SPEEDS,
     },
     Engine {
@@ -158,7 +177,7 @@ pub fn node_pause_key(remote: bool) -> &'static str {
 }
 pub fn stream_rate(id: &str) -> Option<u32> {
     match id {
-        "liltts-gpu" | "liltts-cpu" | "holos-int8" => Some(24000),
+        "liltts-gpu" | "liltts-cpu" | "holos-int8" | "holos-cuda" | "holos-rknn-acoustic" => Some(24000),
         "piper-rknn-lada" | "piper-lada" => Some(16000),
         "piper-rknn-medium" | "piper-medium" | "piper-english" | "grainspeech-cm5-native" => {
             Some(22050)
@@ -337,12 +356,18 @@ impl Config {
     pub fn engines(&self) -> Vec<&'static Engine> {
         ENGINES
             .iter()
-            .filter(|engine| !remote_engine(engine.id) || self.cm5_url.is_some())
+            .filter(|engine| self.validate_engine(engine.id).is_ok())
             .collect()
     }
     pub fn validate_engine(&self, id: &str) -> Result<()> {
         if remote_engine(id) && self.cm5_url.is_none() {
             bail!("Orange Pi worker is not configured");
+        }
+        if id == "holos-cuda"
+            && (!self.research.join(".cache/holos-accelerator/holos_cuda").is_file()
+                || !self.research.join(".cache/holos-accelerator/decoder_cuda.onnx").is_file())
+        {
+            bail!("Holos CUDA decoder is not installed");
         }
         Ok(())
     }

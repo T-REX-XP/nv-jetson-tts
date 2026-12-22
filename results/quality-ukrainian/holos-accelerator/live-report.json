@@ -1,0 +1,62 @@
+[
+  {
+    "engine": "holos-int8",
+    "voice": "male-baritone-mature-warm",
+    "job": "b2191b445cfc4c37864821bf5c385580",
+    "label": "holos-cpu",
+    "audio_seconds": 7.47,
+    "first_pcm_seconds": 11.905999999959022,
+    "elapsed_seconds": 14.64100000000326,
+    "pcm_matches_wav": true
+  },
+  {
+    "engine": "holos-cuda",
+    "voice": "male-baritone-mature-warm",
+    "job": "50ced6e53abf4ebbb47a9f9e8a10e0e4",
+    "label": "holos-cuda-first",
+    "audio_seconds": 7.47,
+    "first_pcm_seconds": 16.10899999999674,
+    "elapsed_seconds": 21.60899999999674,
+    "pcm_matches_wav": true
+  },
+  {
+    "engine": "holos-cuda",
+    "voice": "male-baritone-mature-warm",
+    "job": "535ae1879041416e88507ea3fdb2a0af",
+    "label": "holos-cuda-warm",
+    "audio_seconds": 7.47,
+    "first_pcm_seconds": 1.547000000020489,
+    "elapsed_seconds": 7.125,
+    "pcm_matches_wav": true
+  },
+  {
+    "engine": "holos-cuda",
+    "voice": "male-baritone-mature-warm",
+    "job": "e85c91872f1c40f68fffd2fe31e10ba1",
+    "label": "holos-cuda-short",
+    "audio_seconds": 1.075,
+    "first_pcm_seconds": 0.9689999999827705,
+    "elapsed_seconds": 1.3899999999557622,
+    "pcm_matches_wav": true
+  },
+  {
+    "engine": "liltts-gpu",
+    "voice": "Siren",
+    "job": "93be90865ae6460c9a59b170feb81086",
+    "label": "liltts-after-holos",
+    "audio_seconds": 1.0453333333333332,
+    "first_pcm_seconds": 15.688000000023749,
+    "elapsed_seconds": 15.703000000037719,
+    "pcm_matches_wav": true
+  },
+  {
+    "engine": "supertonic-rknn-v3",
+    "voice": "M1",
+    "job": "250c964aca4a4f9caf2766e63d7cd226",
+    "label": "supertonic-stress-live",
+    "audio_seconds": 7.073106575963719,
+    "first_pcm_seconds": 4.25,
+    "elapsed_seconds": 6.01600000000326,
+    "pcm_matches_wav": true
+  }
+]

@@ -1,0 +1,1 @@
+{"samples":170400,"rewrite_correlation":0.9999999999682224,"rewrite_max_error":0.00001709163188934326,"cuda_correlation":0.9999999996056524,"cuda_max_error":0.00008343160152435303,"profile_kernel_events":{"CUDAExecutionProvider":7112,"CPUExecutionProvider":56},"profile_kernel_microseconds":{"CUDAExecutionProvider":7817517,"CPUExecutionProvider":2773}}

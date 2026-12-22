@@ -1,0 +1,22 @@
+[
+  {
+    "file": "results\\quality-ukrainian\\holos-accelerator\\holos-cpu.wav",
+    "transcript": "Жив собі в однім лісі Лис Микита, хитрий прихитрий, він пішов шукати їжу."
+  },
+  {
+    "file": "results\\quality-ukrainian\\holos-accelerator\\holos-cuda-warm.wav",
+    "transcript": "Жив собі в однім лісі Лис Микита, хитрий прихитрий, він пішов шукати їжу."
+  },
+  {
+    "file": "results\\quality-ukrainian\\holos-accelerator\\supertonic-stress-live.wav",
+    "transcript": "Жив собі в однім лісі Лис Микіта – хітрий-прехитрий. Це замок, а це замок."
+  },
+  {
+    "file": "results\\quality-ukrainian\\stress\\plain-book.wav",
+    "transcript": "Жив собі в однім лісі Лис Микита – хитрий прехитрий. Він пішов шукати їжу."
+  },
+  {
+    "file": "results\\quality-ukrainian\\stress\\stress-book.wav",
+    "transcript": "Жив собі в однім лісі Лис Микіта – хітрий-прехитрий. Він пішов шукати їжу."
+  }
+]

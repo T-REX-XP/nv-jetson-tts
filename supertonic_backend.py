@@ -1,7 +1,9 @@
-"""Supertonic 3 Ukrainian synthesis using official ONNX or RK3588 FP16 exports.
+"""Supertonic 3 Ukrainian synthesis using official ONNX or a verified RK3588 hybrid.
 
 The four-stage inference contract follows Supertone/supertonic and the
-Sail2Dream/supertonic-rknn-rk3588 static-shape conversion.
+Sail2Dream/supertonic-rknn-rk3588 static-shape conversion. The published NPU
+vector estimator produces invalid speech on our board. Keep the official
+FP32 ONNX estimator on the CPU and accelerate duration, encoder and vocoder.
 """
 import json
 import re
@@ -11,6 +13,7 @@ from pathlib import Path
 import numpy as np
 
 STAGES = ("duration_predictor", "text_encoder", "vector_estimator", "vocoder")
+NPU_STAGES = ("duration_predictor", "text_encoder", "vocoder")
 VOICES = tuple(f"{gender}{number}" for gender in ("M", "F") for number in range(1, 6))
 SHAPE = 256
 BUCKETS = (64, 128, 256)
@@ -20,13 +23,18 @@ class Supertonic:
     rate = 44100
     max_chars = 200
 
-    def __init__(self, root, use_npu, steps=8):
+    def __init__(self, root, use_npu, steps=8, stress=True):
         self.root = Path(root)
         self.use_npu = use_npu
         self.steps = steps
+        self.stress = None
+        if stress and (self.root / "stress").is_dir():
+            from supertonic_stress import UkrainianStress
+            self.stress = UkrainianStress(self.root)
         self.runners = {}
+        self.estimator = None
         self.buckets = tuple(size for size in BUCKETS if all(
-            (self.root / "rknn" / f"{stage}_t{size}_l{size}.rknn").is_file() for stage in STAGES))
+            (self.root / "rknn" / f"{stage}_t{size}_l{size}.rknn").is_file() for stage in NPU_STAGES))
         self.rng = np.random.default_rng()
         self.indexer = json.loads((self.root / "onnx/unicode_indexer.json").read_text())
         config = json.loads((self.root / "onnx/tts.json").read_text())
@@ -43,7 +51,9 @@ class Supertonic:
     def available(root, use_npu):
         root = Path(root)
         suffix = "rknn/{}_t256_l256.rknn" if use_npu else "onnx/{}.onnx"
-        return (all((root / suffix.format(stage)).is_file() for stage in STAGES)
+        stages = NPU_STAGES if use_npu else STAGES
+        return (all((root / suffix.format(stage)).is_file() for stage in stages)
+                and (root / "onnx/vector_estimator.onnx").is_file()
                 and all((root / "voices" / (voice + ".json")).is_file() for voice in VOICES)
                 and all((root / "onnx" / name).is_file() for name in ("tts.json", "unicode_indexer.json")))
 
@@ -53,20 +63,23 @@ class Supertonic:
             return
         runners = self.runners[shape] = {}
         try:
+            import onnxruntime as ort
+            options = ort.SessionOptions()
+            options.intra_op_num_threads = 4
+            options.inter_op_num_threads = 1
+            options.add_session_config_entry("session.intra_op.allow_spinning", "0")
             if self.use_npu:
                 from rknnlite.api import RKNNLite
-                for stage in STAGES:
+                if self.estimator is None:
+                    self.estimator = ort.InferenceSession(
+                        str(self.root / "onnx/vector_estimator.onnx"), options, providers=["CPUExecutionProvider"])
+                for stage in NPU_STAGES:
                     runner = RKNNLite()
                     runners[stage] = runner
                     model = self.root / "rknn" / f"{stage}_t{shape}_l{shape}.rknn"
                     if runner.load_rknn(str(model)) != 0 or runner.init_runtime(core_mask=RKNNLite.NPU_CORE_0_1_2) != 0:
                         raise RuntimeError(f"Unable to initialize Supertonic {stage} on NPU")
             else:
-                import onnxruntime as ort
-                options = ort.SessionOptions()
-                options.intra_op_num_threads = 4
-                options.inter_op_num_threads = 1
-                options.add_session_config_entry("session.intra_op.allow_spinning", "0")
                 for stage in STAGES:
                     runners[stage] = ort.InferenceSession(
                         str(self.root / "onnx" / (stage + ".onnx")), options, providers=["CPUExecutionProvider"])
@@ -75,8 +88,11 @@ class Supertonic:
             raise
 
     def run(self, stage, names, values, shape):
-        runner = self.runners[shape][stage]
-        result = runner.inference(inputs=values) if self.use_npu else runner.run(None, dict(zip(names, values)))
+        if self.use_npu and stage == "vector_estimator":
+            result = self.estimator.run(None, dict(zip(names, values)))
+        else:
+            runner = self.runners[shape][stage]
+            result = runner.inference(inputs=values) if self.use_npu else runner.run(None, dict(zip(names, values)))
         if not result or not np.isfinite(result[0]).all():
             raise RuntimeError(f"Invalid Supertonic {stage} output")
         return np.asarray(result[0], dtype=np.float32)
@@ -84,9 +100,11 @@ class Supertonic:
     def encode(self, text):
         # Match the Supertonic Unicode frontend: NFKD, ASCII dashes and
         # quotation marks, language delimiters, and punctuation at the end.
+        if self.stress is not None:
+            text = self.stress.annotate(text)
         text = unicodedata.normalize("NFKD", text)
         text = re.sub(r"[\U0001f300-\U0001faff\u2600-\u27bf]", "", text)
-        text = text.translate(str.maketrans({"—": "-", "–": "-", "‑": "-", "“": '"', "”": '"',
+        text = text.translate(str.maketrans({"—": "-", "–": "-", "‑": "-", "“": '"', "”": '"', "„": '"',
                                            "‘": "'", "’": "'", "´": "'", "`": "'", "_": " ",
                                            "[": " ", "]": " ", "|": " ", "/": " ", "#": " "}))
         text = re.sub(r"\s+", " ", text).strip()
@@ -132,16 +150,23 @@ class Supertonic:
         else:
             yield from self.split(text, speaker, speed)
             return
-        width = shape or length
         text_emb = self.run("text_encoder", ("text_ids", "style_ttl", "text_mask"), [ids, ttl, text_mask], shape)
-        mask = (np.arange(width) < length).astype(np.float32).reshape(1, 1, width)
-        latent = self.rng.standard_normal((1, self.latent_dim, width), dtype=np.float32) * mask
+        # The CPU estimator accepts dynamic shapes. Remove static NPU padding
+        # from its inputs so it matches the original model and avoids wasted work.
+        text_emb = text_emb[:, :, :len(values)]
+        text_mask = text_mask[:, :, :len(values)]
+        mask = np.ones((1, 1, length), dtype=np.float32)
+        latent = self.rng.standard_normal((1, self.latent_dim, length), dtype=np.float32)
         total = np.array([self.steps], dtype=np.float32)
         for step in range(self.steps):
             current = np.array([step], dtype=np.float32)
             latent = self.run("vector_estimator",
                               ("noisy_latent", "text_emb", "style_ttl", "latent_mask", "text_mask", "current_step", "total_step"),
                               [latent, text_emb, ttl, mask, text_mask, current, total], shape)
+        if shape:
+            padded = np.zeros((1, self.latent_dim, shape), dtype=np.float32)
+            padded[:, :, :length] = latent
+            latent = padded
         audio = self.run("vocoder", ("latent",), [latent], shape).reshape(-1)
         if audio.size < samples:
             raise RuntimeError("Supertonic vocoder returned incomplete audio")
@@ -162,3 +187,4 @@ class Supertonic:
                 for runner in runners.values():
                     runner.release()
         self.runners.clear()
+        self.estimator = None
