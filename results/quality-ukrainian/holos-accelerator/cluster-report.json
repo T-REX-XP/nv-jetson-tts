@@ -1,0 +1,793 @@
+{
+  "streams": [
+    {
+      "engine": "holos-rknn-acoustic",
+      "voice": "male-baritone-mature-warm",
+      "job": "9e2e0a250d10447a9f170e661befe0de",
+      "label": "holos-cm5-first",
+      "audio_seconds": 7.47,
+      "first_pcm_seconds": 4.686999999976251,
+      "elapsed_seconds": 9.577999999979511,
+      "pcm_matches_wav": true
+    },
+    {
+      "engine": "holos-cuda",
+      "voice": "male-baritone-mature-warm",
+      "job": "b4ffeebb2d43400283ededb82d248bb8",
+      "label": "holos-jetson-parallel",
+      "audio_seconds": 7.47,
+      "first_pcm_seconds": 17.23399999999674,
+      "elapsed_seconds": 22.75,
+      "pcm_matches_wav": true
+    },
+    {
+      "engine": "holos-rknn-acoustic",
+      "voice": "male-baritone-mature-warm",
+      "job": "a4ab76ad5d8240f7abbd321ea296ed39",
+      "label": "holos-cm5-warm",
+      "audio_seconds": 7.47,
+      "first_pcm_seconds": 1.125,
+      "elapsed_seconds": 5.875,
+      "pcm_matches_wav": true
+    },
+    {
+      "engine": "holos-rknn-acoustic",
+      "voice": "female-mezzo-young-light",
+      "job": "0f765729854b41c882f58fe40abda839",
+      "label": "holos-cm5-short",
+      "audio_seconds": 0.9,
+      "first_pcm_seconds": 0.5149999999557622,
+      "elapsed_seconds": 0.5149999999557622,
+      "pcm_matches_wav": true
+    },
+    {
+      "engine": "supertonic-rknn-v3",
+      "voice": "M1",
+      "job": "98c49b06d11b4e73b4436f649a3d0220",
+      "label": "supertonic-stress-after-holos",
+      "audio_seconds": 2.214829931972789,
+      "first_pcm_seconds": 3.76500000001397,
+      "elapsed_seconds": 3.7810000000172295,
+      "pcm_matches_wav": true
+    }
+  ],
+  "parallel_observed": true,
+  "observations": [
+    {
+      "running": [],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda",
+        "holos-rknn-acoustic"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda",
+        "holos-rknn-acoustic"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda",
+        "holos-rknn-acoustic"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda",
+        "holos-rknn-acoustic"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda",
+        "holos-rknn-acoustic"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda",
+        "holos-rknn-acoustic"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda",
+        "holos-rknn-acoustic"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda",
+        "holos-rknn-acoustic"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda",
+        "holos-rknn-acoustic"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda",
+        "holos-rknn-acoustic"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda",
+        "holos-rknn-acoustic"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda",
+        "holos-rknn-acoustic"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda",
+        "holos-rknn-acoustic"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda",
+        "holos-rknn-acoustic"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda",
+        "holos-rknn-acoustic"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda",
+        "holos-rknn-acoustic"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda",
+        "holos-rknn-acoustic"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda",
+        "holos-rknn-acoustic"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda",
+        "holos-rknn-acoustic"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda",
+        "holos-rknn-acoustic"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda",
+        "holos-rknn-acoustic"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda",
+        "holos-rknn-acoustic"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda",
+        "holos-rknn-acoustic"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda",
+        "holos-rknn-acoustic"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda",
+        "holos-rknn-acoustic"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda",
+        "holos-rknn-acoustic"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda",
+        "holos-rknn-acoustic"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda",
+        "holos-rknn-acoustic"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "running": [
+        "holos-cuda"
+      ],
+      "npu_percent": [
+        0,
+        0,
+        0
+      ]
+    }
+  ]
+}

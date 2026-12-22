@@ -10,8 +10,11 @@ The published [HolosTTS](https://github.com/patriotyk/HolosTTS) FP32 streaming d
 | Jetson Holos CUDA, cold | 7.47 s | 16.11 s | 21.61 s | yes |
 | Jetson Holos CUDA, warm | 7.47 s | 1.55 s | 7.13 s | yes |
 | Jetson Holos CUDA, short utterance | 1.08 s | 0.97 s | 1.39 s | yes |
+| Orange Pi Holos NPU acoustic, cold | 7.47 s | 4.69 s | 9.58 s | yes |
+| Orange Pi Holos NPU acoustic, warm | 7.47 s | 1.13 s | 5.88 s | yes |
+| Orange Pi Holos short CPU window | 0.90 s | 0.51 s | 0.51 s | yes |
 
-[Live report](live-report.json) · [CPU sample](holos-cpu.wav) · [CUDA sample](holos-cuda-warm.wav)
+[Live report](live-report.json) · [Cluster report](cluster-report.json) · [CPU sample](holos-cpu.wav) · [CUDA sample](holos-cuda-warm.wav) · [CM5 sample](holos-cm5-warm.wav)
 
 The Jetson CUDA window output matches the original FP32 ONNX decoder with waveform correlation 0.9999999996 and maximum absolute error 0.000084 on the captured 7.1-second utterance. ONNX Runtime profiling recorded 7,112 CUDA kernel events and 56 CPU events. The CPU still performs text encoding, prosody, source generation and small shape operations. A cold CUDA request incurs session loading and kernel planning costs. Consecutive Holos jobs reuse the resident process. See the [parity measurements](jetson-decoder-parity.json) and [decoder benchmark](jetson-decoder-benchmark.json).
 
@@ -23,7 +26,7 @@ On the Orange Pi CM5, compiling the entire window decoder with RKNN Toolkit2 2.5
 | RK3588 acoustic NPU | 0.095 s |
 | Remaining FP32 CPU vocoder | 5.170 s |
 
-The split generated 7.1 seconds of speech with 0.99958 waveform correlation against the original FP32 decoder. The acoustic-stage acceleration was about 7.2×. See the [physical NPU parity report](cm5-hybrid-report.json). The short-utterance path uses the original dynamic CPU decoder. Full end-to-end NPU performance includes the CPU frontend and vocoder.
+The split generated 7.1 seconds of speech with 0.99958 waveform correlation against the original FP32 decoder. The acoustic-stage acceleration was about 7.2×. See the [physical NPU parity report](cm5-hybrid-report.json). The short-utterance path uses the original dynamic CPU decoder. Full end-to-end NPU performance includes the CPU frontend and vocoder. The production worker streamed the same passage in 5.88 seconds warm, while the Jetson streamed its own request concurrently. The final PCM matched its downloadable WAV in each test, including switching back to Supertonic. Both boards recovered to healthy service status after the failed full-NPU experiment required a CM5 restart.
 
 ## Reproduce the Jetson build
 
