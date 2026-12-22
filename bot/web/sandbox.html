@@ -1,74 +1,121 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light">
-  <title>Speech Sandbox — Jetson TTS</title>
-  <link rel="icon" href="/favicon.svg">
-  <link rel="stylesheet" href="/style.css">
-  <link rel="stylesheet" href="/sandbox.css">
-  <script src="/sandbox.js" defer></script>
-</head>
-<body class="sandbox">
-  <aside class="sidebar">
-    <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span>Jetson TTS<small>Administration</small></span></a>
-    <nav aria-label="Dashboard navigation"><a class="nav-link" href="/">Overview</a><a class="nav-link" href="/studio">Audiobook Studio</a><a class="nav-link" href="/books">Book library</a><a class="nav-link active" href="/sandbox">Speech sandbox</a><a class="nav-link" href="#nodes">Synthesis nodes</a></nav>
-    <div class="sidebar-footer"><div class="device-dot"></div><div>Distributed TTS<small>CUDA + RK3588</small></div></div>
-  </aside>
-  <main>
-    <header class="topbar"><div><h1>Speech sandbox</h1><p>Audition voices, compare performance and manage both synthesis nodes.</p></div><div class="header-actions"><span class="status-pill" id="connection"><span class="dot"></span>Connecting</span><button class="outline" id="refresh">Refresh</button></div></header>
-    <p id="notice" class="notice" role="status" hidden></p>
-    <section id="nodes" class="node-grid" aria-label="Synthesis nodes">
-      <article class="panel node-card">
-        <div class="node-card-head"><div class="node-icon" aria-hidden="true">▰</div><div><h2>Jetson Nano</h2><p>CUDA · Maxwell GPU</p></div><span class="node-status" id="jetson-status">Connecting</span></div>
-        <div class="node-metrics"><div><span>GPU load</span><strong id="jetson-load">…</strong><progress id="jetson-bar" max="100" value="0"></progress></div><div><span>CPU temperature</span><strong id="jetson-temp">…</strong></div><div><span>Memory</span><strong id="jetson-ram">…</strong></div></div>
-        <div class="node-card-foot"><span id="jetson-queue">… jobs</span><button id="jetson-pause" class="outline" disabled>Pause node</button></div>
-      </article>
-      <article class="panel node-card" id="cm5-card">
-        <div class="node-card-head"><div class="node-icon" aria-hidden="true">▦</div><div><h2>Orange Pi CM5</h2><p>RK3588 · NPU</p></div><span class="node-status" id="cm5-status">Connecting</span></div>
-        <div class="node-metrics"><div><span>NPU cores</span><strong id="cm5-load">…</strong><progress id="cm5-bar" max="100" value="0"></progress></div><div><span>NPU temperature</span><strong id="cm5-temp">…</strong></div><div><span>Memory</span><strong id="cm5-ram">…</strong></div></div>
-        <div class="node-card-foot"><span id="cm5-queue">… jobs</span><button id="cm5-pause" class="outline" disabled>Pause node</button></div>
-      </article>
-    </section>
-    <section class="panel script-panel">
-      <div class="panel-heading"><div><h2>Test script</h2><p>The same text is used for both selected voices.</p></div><div class="sample-controls"><button class="outline" data-sample="alert">Announcement</button><button class="outline" data-sample="dialogue">Dialogue</button><button class="outline" data-sample="narration">Narration</button></div></div>
-      <div class="script-content">
-        <label for="text">Text to synthesize</label><textarea id="text" rows="5">Доброго ранку! Ласкаво просимо додому. Сьогодні чудовий день, щоб випити чаю і почитати книжку.</textarea>
-        <div class="script-footer"><span id="chars">… characters</span><div class="delivery-options"><label for="format">Output</label><select id="format"><option value="stream">Live PCM stream · WAV</option><option value="wav">WAV</option><option value="mp3">MP3</option><option value="opus">Opus</option><option value="m4b">M4B</option></select><label class="inline-check"><input id="listen-live" type="checkbox" checked>Listen live when testing one voice</label></div></div>
+<header class="page-heading">
+  <div>
+    <h1>Voice lab</h1>
+    <p>Audition voices and compare synthesis performance on both devices.</p>
+  </div>
+  <div class="page-actions">
+    <button id="compare" class="primary" disabled>
+      <svg class="icon"><use href="/icons.svg#play" /></svg>Compare both
+    </button>
+  </div>
+</header>
+<p id="notice" class="notice" role="status" hidden></p>
+<section class="panel script-panel">
+  <div class="panel-heading">
+    <div>
+      <h2>Test script</h2>
+      <p>Use the same script to compare both voices.</p>
+    </div>
+    <div class="sample-controls">
+      <button class="outline" data-sample="alert">Announcement</button
+      ><button class="outline" data-sample="dialogue">Dialogue</button
+      ><button class="outline" data-sample="narration">Narration</button>
+    </div>
+  </div>
+  <div class="script-content">
+    <label for="text">Text to synthesize</label
+    ><textarea id="text" rows="3">
+Доброго ранку! Ласкаво просимо додому. Сьогодні чудовий день, щоб випити чаю і почитати книжку.</textarea
+    >
+    <div class="script-footer">
+      <span id="chars">… characters</span>
+      <div class="delivery-options">
+        <label for="format">Output</label
+        ><select id="format">
+          <option value="stream">Live PCM stream · WAV</option>
+          <option value="wav">WAV</option>
+          <option value="mp3">MP3</option>
+          <option value="opus">Opus</option>
+          <option value="m4b">M4B</option></select
+        ><label class="inline-check"
+          ><input id="listen-live" type="checkbox" checked />Listen live when
+          testing one voice</label
+        >
       </div>
-    </section>
-    <div class="comparison-heading"><div><h2>Voice comparison</h2><p>Render both voices concurrently when assigned to separate nodes.</p></div><button id="compare" class="primary" disabled>Compare A + B</button></div>
-    <section class="voice-grid" id="voice-grid" aria-label="Voice comparison">
-      <article class="panel voice-card" data-card="a">
-        <div class="voice-head"><span class="voice-label">A</span><div><h3>Voice A</h3><span data-field="backend">…</span></div><span class="test-state" data-field="state">Idle</span></div>
-        <div class="voice-form"><label>Engine<select data-field="engine"></select></label><div class="voice-fields"><label>Voice<select data-field="voice"></select></label><label>Emotion<select data-field="style"></select></label><label>Speed<select data-field="speed"></select></label></div></div>
-        <div class="test-progress"><progress data-field="progress" max="100" value="0"></progress><p data-field="message">Ready for a test.</p></div>
-        <div class="result-metrics"><div><span>First PCM</span><strong data-field="first">…</strong></div><div><span>Audio</span><strong data-field="duration">…</strong></div><div><span>Elapsed</span><strong data-field="elapsed">…</strong></div><div><span>Speed</span><strong data-field="factor">…</strong></div></div>
-        <audio data-field="audio" controls preload="none" hidden></audio><div class="voice-actions"><button data-field="render" class="primary" disabled>Render A</button><button data-field="cancel" class="outline" disabled>Cancel</button><a data-field="download" class="download" hidden>Download ↓</a></div>
-      </article>
-      <article class="panel voice-card" data-card="b">
-        <div class="voice-head"><span class="voice-label">B</span><div><h3>Voice B</h3><span data-field="backend">…</span></div><span class="test-state" data-field="state">Idle</span></div>
-        <div class="voice-form"><label>Engine<select data-field="engine"></select></label><div class="voice-fields"><label>Voice<select data-field="voice"></select></label><label>Emotion<select data-field="style"></select></label><label>Speed<select data-field="speed"></select></label></div></div>
-        <div class="test-progress"><progress data-field="progress" max="100" value="0"></progress><p data-field="message">Ready for a test.</p></div>
-        <div class="result-metrics"><div><span>First PCM</span><strong data-field="first">…</strong></div><div><span>Audio</span><strong data-field="duration">…</strong></div><div><span>Elapsed</span><strong data-field="elapsed">…</strong></div><div><span>Speed</span><strong data-field="factor">…</strong></div></div>
-        <audio data-field="audio" controls preload="none" hidden></audio><div class="voice-actions"><button data-field="render" class="primary" disabled>Render B</button><button data-field="cancel" class="outline" disabled>Cancel</button><a data-field="download" class="download" hidden>Download ↓</a></div>
-      </article>
-    </section>
-    <section class="panel demo-panel"><div class="panel-heading"><div><h2>Sound design audition</h2><p>Three-speaker Ukrainian scene from the tested Audiobooker pipeline.</p></div><a class="outline" href="/studio">Open Studio →</a></div>
-      <div class="demo-grid"><div><strong>Dry narration</strong><p>Mykyta, Siren and Boyd · natural speech</p><audio controls preload="metadata" src="/api/sandbox/demo/dry"></audio></div><div><strong>Mixed scene</strong><p>Music, fireplace ambience and a timed cup sound</p><audio controls preload="metadata" src="/api/sandbox/demo/mixed"></audio></div></div>
-      <div class="mix-controls">
-        <div class="mix-heading"><div><h3>Adjust the sound design</h3><p>Mix the scene on the Orange Pi using Audiobooker's mixer and the saved test cues.</p></div><button id="mix-render" class="primary" disabled>Generate mix</button></div>
-        <div class="mix-sliders">
-          <label for="music">Music <output id="music-value">14%</output><input type="range" id="music" min="0" max="100" value="14"></label>
-          <label for="ambience">Fireplace <output id="ambience-value">18%</output><input type="range" id="ambience" min="0" max="100" value="18"></label>
-          <label for="effect">Cup effect <output id="effect-value">22%</output><input type="range" id="effect" min="0" max="100" value="22"></label>
-          <label for="offset">Cue delay in clip <output id="offset-value">1.0 s</output><input type="range" id="offset" min="0" max="5000" step="100" value="1000"></label>
-        </div>
-        <p id="mix-status" role="status">Waiting for the reference mixer…</p>
-        <div class="mixed-output" id="mixed-output" hidden><audio id="adjusted-audio" controls></audio><a id="mixed-download" class="outline" download="audiobooker-custom-mix.wav">Download WAV ↓</a></div>
+    </div>
+  </div>
+</section>
+<div class="section-heading lab-heading">
+  <h2>Voice comparison</h2>
+  <p>Independent engines, shared script</p>
+</div>
+<section class="voice-grid" id="voice-grid" aria-label="Voice comparison">
+  <article class="panel voice-card" data-card="a">
+    <div class="voice-head">
+      <span class="voice-label">A</span>
+      <div>
+        <h3>Voice A</h3>
+        <span data-field="backend">…</span>
       </div>
-    </section>
-  </main>
-</body>
-</html>
+      <span class="test-state" data-field="state">Idle</span>
+    </div>
+    <div class="voice-form">
+      <label>Engine<select data-field="engine"></select></label>
+      <div class="voice-fields">
+        <label>Voice<select data-field="voice"></select></label
+        ><label>Emotion<select data-field="style"></select></label
+        ><label>Speed<select data-field="speed"></select></label>
+      </div>
+    </div>
+    <div class="test-progress">
+      <progress data-field="progress" max="100" value="0"></progress>
+      <p data-field="message">Ready for a test.</p>
+    </div>
+    <div class="result-metrics">
+      <div><span>First PCM</span><strong data-field="first">…</strong></div>
+      <div><span>Audio</span><strong data-field="duration">…</strong></div>
+      <div><span>Elapsed</span><strong data-field="elapsed">…</strong></div>
+      <div><span>Speed</span><strong data-field="factor">…</strong></div>
+    </div>
+    <audio data-field="audio" controls preload="none" hidden></audio>
+    <div class="voice-actions">
+      <button data-field="render" class="primary" disabled>Render A</button
+      ><button data-field="cancel" class="outline" disabled>Cancel</button
+      ><a data-field="download" class="download" hidden>Download</a>
+    </div>
+  </article>
+  <article class="panel voice-card" data-card="b">
+    <div class="voice-head">
+      <span class="voice-label">B</span>
+      <div>
+        <h3>Voice B</h3>
+        <span data-field="backend">…</span>
+      </div>
+      <span class="test-state" data-field="state">Idle</span>
+    </div>
+    <div class="voice-form">
+      <label>Engine<select data-field="engine"></select></label>
+      <div class="voice-fields">
+        <label>Voice<select data-field="voice"></select></label
+        ><label>Emotion<select data-field="style"></select></label
+        ><label>Speed<select data-field="speed"></select></label>
+      </div>
+    </div>
+    <div class="test-progress">
+      <progress data-field="progress" max="100" value="0"></progress>
+      <p data-field="message">Ready for a test.</p>
+    </div>
+    <div class="result-metrics">
+      <div><span>First PCM</span><strong data-field="first">…</strong></div>
+      <div><span>Audio</span><strong data-field="duration">…</strong></div>
+      <div><span>Elapsed</span><strong data-field="elapsed">…</strong></div>
+      <div><span>Speed</span><strong data-field="factor">…</strong></div>
+    </div>
+    <audio data-field="audio" controls preload="none" hidden></audio>
+    <div class="voice-actions">
+      <button data-field="render" class="primary" disabled>Render B</button
+      ><button data-field="cancel" class="outline" disabled>Cancel</button
+      ><a data-field="download" class="download" hidden>Download</a>
+    </div>
+  </article>
+</section>

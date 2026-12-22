@@ -1,0 +1,77 @@
+<header class="page-heading">
+  <div>
+    <h1>Sound lab</h1>
+    <p>Compare dry speech with a designed scene and audition a custom mix.</p>
+  </div>
+  <a href="/studio" class="outline"
+    ><svg class="icon"><use href="/icons.svg#headphones" /></svg>Audiobook
+    Studio</a
+  >
+</header>
+<p id="notice" class="notice" role="status" hidden></p>
+<section class="panel demo-panel">
+  <div class="panel-heading">
+    <div>
+      <h2>Sound design audition</h2>
+      <p>Three-speaker Ukrainian scene from the tested Audiobooker pipeline.</p>
+    </div>
+  </div>
+  <div class="demo-grid">
+    <div>
+      <strong>Dry narration</strong>
+      <p>Mykyta, Siren and Boyd · natural speech</p>
+      <audio controls preload="metadata" src="/api/sandbox/demo/dry"></audio>
+    </div>
+    <div>
+      <strong>Mixed scene</strong>
+      <p>Music, fireplace ambience and a timed cup sound</p>
+      <audio controls preload="metadata" src="/api/sandbox/demo/mixed"></audio>
+    </div>
+  </div>
+  <div class="mix-controls">
+    <div class="mix-heading">
+      <div>
+        <h3>Adjust the sound design</h3>
+        <p>
+          Mix the scene on the Orange Pi using Audiobooker's mixer and the saved
+          test cues.
+        </p>
+      </div>
+      <button id="mix-render" class="primary" disabled>Generate mix</button>
+    </div>
+    <div class="mix-sliders">
+      <label for="music"
+        >Music <output id="music-value">14%</output
+        ><input type="range" id="music" min="0" max="100" value="14"
+      /></label>
+      <label for="ambience"
+        >Fireplace <output id="ambience-value">18%</output
+        ><input type="range" id="ambience" min="0" max="100" value="18"
+      /></label>
+      <label for="effect"
+        >Cup effect <output id="effect-value">22%</output
+        ><input type="range" id="effect" min="0" max="100" value="22"
+      /></label>
+      <label for="offset"
+        >Cue delay in clip <output id="offset-value">1.0 s</output
+        ><input
+          type="range"
+          id="offset"
+          min="0"
+          max="5000"
+          step="100"
+          value="1000"
+      /></label>
+    </div>
+    <p id="mix-status" role="status">Waiting for the reference mixer…</p>
+    <div class="mixed-output" id="mixed-output" hidden>
+      <audio id="adjusted-audio" controls></audio
+      ><a
+        id="mixed-download"
+        class="outline"
+        download="audiobooker-custom-mix.wav"
+        >Download WAV</a
+      >
+    </div>
+  </div>
+</section>

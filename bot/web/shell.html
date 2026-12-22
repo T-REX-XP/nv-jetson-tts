@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>{{title}} · Jetson TTS</title>
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="stylesheet" href="/style.css" />
+    {{styles}}
+    <script src="/shell.js" defer></script>
+    {{scripts}}
+  </head>
+  <body class="{{page}}" data-page="{{page}}">
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    <div class="app-shell">
+      <aside class="app-sidebar" id="app-sidebar">
+        <a class="brand" href="/" aria-label="Jetson TTS home">
+          <span class="brand-mark"
+            ><svg class="icon" aria-hidden="true">
+              <use href="/icons.svg#wave" /></svg
+          ></span>
+          <span class="brand-name"
+            >Jetson<span class="brand-emphasis">TTS</span
+            ><small>Audio workspace</small></span
+          >
+        </a>
+        <nav class="app-nav" aria-label="Main navigation">
+          <div class="nav-group">
+            <div class="nav-caption">Workspace</div>
+            <a class="nav-link" data-nav="overview" href="/" title="Overview"
+              ><svg class="icon"><use href="/icons.svg#dashboard" /></svg
+              ><span>Overview</span></a
+            >
+            <a
+              class="nav-link"
+              data-nav="jobs"
+              href="/jobs"
+              title="Synthesis jobs"
+              ><svg class="icon"><use href="/icons.svg#list" /></svg
+              ><span>Synthesis jobs</span
+              ><span class="nav-count" id="shell-count" hidden></span
+            ></a>
+            <a
+              class="nav-link"
+              data-nav="books"
+              href="/books"
+              title="Book library"
+              ><svg class="icon"><use href="/icons.svg#book" /></svg
+              ><span>Book library</span></a
+            >
+            <a
+              class="nav-link"
+              data-nav="studio"
+              href="/studio"
+              title="Audiobook Studio"
+              ><svg class="icon"><use href="/icons.svg#headphones" /></svg
+              ><span>Audiobook Studio</span></a
+            >
+          </div>
+          <div class="nav-group">
+            <div class="nav-caption">Tools</div>
+            <a
+              class="nav-link"
+              data-nav="sandbox"
+              href="/sandbox"
+              title="Voice lab"
+              ><svg class="icon"><use href="/icons.svg#mic" /></svg
+              ><span>Voice lab</span></a
+            >
+            <a
+              class="nav-link"
+              data-nav="sound-lab"
+              href="/sound-lab"
+              title="Sound lab"
+              ><svg class="icon"><use href="/icons.svg#sliders" /></svg
+              ><span>Sound lab</span></a
+            >
+          </div>
+          <div class="nav-group">
+            <div class="nav-caption">Administration</div>
+            <a
+              class="nav-link"
+              data-nav="nodes"
+              href="/nodes"
+              title="Compute nodes"
+              ><svg class="icon"><use href="/icons.svg#cpu" /></svg
+              ><span>Compute nodes</span></a
+            >
+            <a class="nav-link" data-nav="users" href="/users" title="Users"
+              ><svg class="icon"><use href="/icons.svg#users" /></svg
+              ><span>Users</span></a
+            >
+            <a
+              class="nav-link"
+              data-nav="engines"
+              href="/engines"
+              title="Engines and limits"
+              ><svg class="icon"><use href="/icons.svg#settings" /></svg
+              ><span>Engines &amp; limits</span></a
+            >
+          </div>
+        </nav>
+        <div class="sidebar-bottom">
+          <a href="/nodes" class="cluster-link" title="Compute node health"
+            ><span class="status-dot" id="cluster-dot"></span
+            ><span class="cluster-copy"
+              ><strong id="cluster-label">Connecting</strong
+              ><small>Local inference</small></span
+            ><svg class="icon cluster-chevron">
+              <use href="/icons.svg#chevron-right" /></svg
+          ></a>
+          <button
+            id="rail-toggle"
+            class="sidebar-toggle"
+            type="button"
+            aria-label="Collapse navigation"
+            title="Collapse navigation"
+          >
+            <svg class="icon"><use href="/icons.svg#panel-left" /></svg
+            ><span>Collapse</span>
+          </button>
+        </div>
+      </aside>
+      <div class="app-backdrop" id="app-backdrop" hidden></div>
+      <div class="app-body">
+        <header class="app-topbar">
+          <div class="topbar-start">
+            <button
+              type="button"
+              id="menu-toggle"
+              class="icon-button mobile-menu"
+              aria-label="Open navigation"
+              aria-expanded="false"
+              aria-controls="app-sidebar"
+            >
+              <svg class="icon"><use href="/icons.svg#menu" /></svg>
+            </button>
+            <span class="breadcrumb"
+              ><span>Workspace</span
+              ><svg class="icon"><use href="/icons.svg#chevron-right" /></svg
+              ><strong>{{title}}</strong></span
+            >
+          </div>
+          <div class="topbar-end">
+            <a class="shell-health" href="/nodes" title="View node health"
+              ><span id="shell-health-dot" class="status-dot"></span
+              ><span id="shell-health">Connecting</span
+              ><span id="shell-health-short">Connecting</span></a
+            >
+            <button
+              type="button"
+              id="theme-toggle"
+              class="icon-button theme-toggle"
+              title="Switch to dark theme"
+              aria-label="Switch to dark theme"
+            >
+              <svg class="icon" id="theme-icon">
+                <use href="/icons.svg#moon" />
+              </svg>
+            </button>
+            <div class="admin-avatar" title="Administrator">A</div>
+          </div>
+        </header>
+        <main id="main-content" class="page-content">{{content}}</main>
+      </div>
+    </div>
+  </body>
+</html>

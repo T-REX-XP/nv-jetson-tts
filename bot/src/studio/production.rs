@@ -107,6 +107,20 @@ pub(super) fn details(conn: &Connection, id: &str) -> Result<Value> {
 }
 
 pub(super) fn ensure_unlocked(conn: &Connection, id: &str) -> ApiResult<()> {
+    let archived: bool = conn
+        .query_row(
+            "SELECT archived FROM studio_projects WHERE id=?1",
+            [id],
+            |r| r.get(0),
+        )
+        .optional()
+        .context("Checking project archive")?
+        .ok_or_else(missing)?;
+    if archived {
+        return Err(conflict(
+            "Restore the archived project before editing or rendering",
+        ));
+    }
     let locked: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM studio_production WHERE project_id=?1 AND analysis_state='analyzing')", [id], |r|r.get(0)).context("Checking book analysis")?;
     if locked {
         return Err(conflict("Wait for book analysis to finish"));

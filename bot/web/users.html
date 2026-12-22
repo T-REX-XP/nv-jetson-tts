@@ -1,0 +1,54 @@
+<header class="page-heading">
+  <div>
+    <h1>Users</h1>
+    <p>Manage Telegram access and see individual synthesis preferences.</p>
+  </div>
+</header>
+<p id="notice" class="notice" role="status" hidden></p>
+<section class="panel users-panel">
+  <div class="panel-heading">
+    <div>
+      <h2>Telegram accounts</h2>
+      <p id="users-summary">Loading registered users…</p>
+    </div>
+    <span class="status-badge" id="telegram-connection">Connecting</span>
+  </div>
+  <div class="toolbar">
+    <div class="search-wrap">
+      <svg class="icon"><use href="/icons.svg#search" /></svg
+      ><input
+        id="user-search"
+        type="search"
+        placeholder="Search name or Telegram ID"
+        aria-label="Search users"
+      />
+    </div>
+    <select id="user-filter" aria-label="Filter user access">
+      <option value="all">All accounts</option>
+      <option value="allowed">Allowed</option>
+      <option value="blocked">Blocked</option>
+    </select>
+  </div>
+  <div class="table-scroll">
+    <table class="responsive-table">
+      <thead>
+        <tr>
+          <th>User</th>
+          <th>Preferred engine</th>
+          <th>Format</th>
+          <th>Last seen</th>
+          <th>Access</th>
+        </tr>
+      </thead>
+      <tbody id="user-rows">
+        <tr>
+          <td colspan="5" class="empty">Waiting for Telegram users.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <footer class="panel-footer">
+    <span id="user-total">—</span
+    ><span>Accounts appear when users contact the bot.</span>
+  </footer>
+</section>

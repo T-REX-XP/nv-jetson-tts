@@ -1,87 +1,396 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light">
-  <title>Audiobook Studio — Jetson TTS</title>
-  <link rel="icon" href="/favicon.svg">
-  <link rel="stylesheet" href="/style.css">
-  <link rel="stylesheet" href="/studio.css">
-  <script src="/studio.js" defer></script>
-</head>
-<body class="studio">
-  <aside class="sidebar">
-    <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span>Jetson TTS<small>Administration</small></span></a>
-    <nav aria-label="Dashboard navigation">
-      <a class="nav-link" href="/">Overview</a>
-      <a class="nav-link active" href="/studio">Audiobook Studio</a>
-      <a class="nav-link" href="/books">Book library</a>
-      <a class="nav-link" href="/sandbox">Speech sandbox</a>
-    </nav>
-    <div class="library-heading"><span>LIBRARY</span><button class="library-new" id="new" title="New audiobook" aria-label="New audiobook">+</button></div>
-    <div id="library" class="library"><p>Loading books…</p></div>
-    <div class="sidebar-footer"><div class="device-dot"></div><div>Jetson Nano<small>CUDA synthesis node</small></div></div>
-  </aside>
-  <main>
-    <header class="topbar"><div><h1>Audiobook Studio</h1><p>Build chaptered audiobooks, direct the voices and review each clip.</p></div><div class="header-actions"><button class="outline" id="import-button">Import book</button><button class="primary" id="new-book">+ New audiobook</button></div></header>
-    <p id="notice" class="notice" role="status" hidden></p>
-    <input id="book-file" type="file" accept=".epub,.fb2,.txt,.md" hidden>
-    <section id="empty" class="panel studio-empty">
-      <div class="empty-mark" aria-hidden="true">▤</div><h2>Your audiobook library</h2>
-      <p>Import an EPUB, FB2, TXT or Markdown book, or create a project from your own text.</p>
-      <button class="primary" id="empty-create">Create audiobook</button>
-    </section>
-    <section id="workbench" hidden>
-      <div class="book-overview panel">
-        <div class="book-details"><div class="book-icon" aria-hidden="true">▤</div><div><h2 id="book-title"></h2><p id="book-author"></p></div></div>
-        <div class="book-metrics"><div><span>Clips ready</span><strong id="book-clips">—</strong></div><div><span>Audio duration</span><strong id="book-duration">—</strong></div><div><span>Generation time</span><strong id="book-time">—</strong></div></div>
-        <div class="book-progress"><div class="progress-label"><span id="book-status">Draft</span><strong id="book-percent">0%</strong></div><progress id="book-progress" max="100" value="0"></progress></div>
-        <div class="book-actions"><button id="suggest" class="outline" title="Analyze dialogue, emotions and sound cues on the Orange Pi">✨ Direct book</button><button id="render-all" class="primary">Render all</button><button id="cancel" class="outline">Cancel queue</button><button id="export" class="outline">Export M4B</button><a id="download" class="download" download="audiobook.m4b" hidden>Download M4B ↓</a></div>
-        <div id="book-preview" class="preview" hidden><h3>Listen to audiobook</h3><audio id="book-audio" controls preload="metadata"></audio></div>
+<section id="projects-view">
+  <header class="page-heading">
+    <div>
+      <h1>Audiobook Studio</h1>
+      <p>Manage your audiobook projects and continue production.</p>
+    </div>
+    <div class="page-actions">
+      <button
+        class="primary"
+        id="new-book"
+        type="button"
+        aria-controls="create-panel"
+        aria-expanded="false"
+      >
+        <svg class="icon"><use href="/icons.svg#plus" /></svg>New project
+      </button>
+    </div>
+  </header>
+  <p id="project-list-notice" class="notice" role="status" hidden></p>
+  <section class="panel create-project-panel" id="create-panel" hidden>
+    <div class="panel-heading">
+      <div>
+        <h2>Create a project</h2>
+        <p>Import a file, choose a saved book or paste a script.</p>
       </div>
-      <section class="panel production-panel">
-        <div class="studio-panel-header"><div><h2>🎭 Cast &amp; soundtrack</h2><p id="direction-summary">Direct a draft to detect characters, emotions and scenes.</p></div></div>
-        <div class="production-grid">
-          <div><h3>Character voices</h3><div id="cast-list" class="cast-list"></div></div>
-          <form id="sound-form"><h3>Sound design</h3><label class="sound-toggle"><input type="checkbox" id="sound-enabled"> Audiobooker soundtrack</label>
-            <label for="music-level">Music <output id="music-value"></output></label><input id="music-level" type="range" min="0" max="100">
-            <label for="ambience-level">Ambience <output id="ambience-value"></output></label><input id="ambience-level" type="range" min="0" max="100">
-            <label for="effect-level">Sound effects <output id="effect-value"></output></label><input id="effect-level" type="range" min="0" max="100">
-            <button type="submit" class="outline" id="save-sound">Save mix</button>
-          </form>
+      <button
+        id="close-create"
+        class="icon-button"
+        type="button"
+        aria-label="Close creation form"
+      >
+        <svg class="icon"><use href="/icons.svg#x" /></svg>
+      </button>
+    </div>
+    <div class="creation-sources">
+      <button type="button" class="outline" id="import-button">
+        <svg class="icon"><use href="/icons.svg#upload" /></svg>Import EPUB,
+        FB2, TXT</button
+      ><a href="/books" class="outline"
+        ><svg class="icon"><use href="/icons.svg#book" /></svg>Choose library
+        book</a
+      >
+    </div>
+    <form id="new-form" class="panel-body">
+      <div class="fields">
+        <div class="field">
+          <label for="title">Book title</label
+          ><input id="title" maxlength="300" required placeholder="Title" />
         </div>
+        <div class="field">
+          <label for="author">Author</label
+          ><input id="author" maxlength="300" placeholder="Optional" />
+        </div>
+      </div>
+      <label class="script-label" for="book-text">Book script</label
+      ><textarea
+        id="book-text"
+        rows="6"
+        required
+        placeholder="Chapter 1&#10;&#10;Paste the text here…"
+      ></textarea>
+      <div class="row-actions create-actions">
+        <button type="submit" class="primary" id="create">
+          <svg class="icon"><use href="/icons.svg#plus" /></svg>Create project
+        </button>
+      </div>
+    </form>
+  </section>
+  <input id="book-file" type="file" accept=".epub,.fb2,.txt,.md" hidden />
+  <section class="panel project-table-panel" id="project-table-panel">
+    <div class="panel-heading">
+      <div>
+        <h2>Projects</h2>
+        <p id="projects-summary">Loading projects…</p>
+      </div>
+    </div>
+    <div class="toolbar">
+      <div class="search-wrap">
+        <svg class="icon"><use href="/icons.svg#search" /></svg
+        ><input
+          id="project-search"
+          type="search"
+          aria-label="Search projects"
+          placeholder="Search title or author"
+        />
+      </div>
+      <select id="project-filter" aria-label="Project status">
+        <option value="active">Active projects</option>
+        <option value="archived">Archived projects</option>
+        <option value="all">All projects</option>
+      </select>
+    </div>
+    <div class="table-scroll">
+      <table class="responsive-table project-table">
+        <thead>
+          <tr>
+            <th>Project</th>
+            <th>Production progress</th>
+            <th>Audio duration</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="project-rows">
+          <tr>
+            <td class="empty" colspan="4">Loading projects…</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</section>
+<section id="editor-view" hidden>
+  <header class="project-heading">
+    <div>
+      <a class="back-link" href="/studio"
+        ><svg class="icon"><use href="/icons.svg#arrow-left" /></svg>All
+        projects</a
+      >
+      <h1 id="book-title"></h1>
+      <p id="book-author"></p>
+    </div>
+    <div class="header-actions">
+      <button type="button" id="restore-project" class="outline" hidden>
+        <svg class="icon"><use href="/icons.svg#archive" /></svg>Restore project</button
+      ><button
+        type="button"
+        id="suggest"
+        class="outline"
+        title="Analyze characters, emotions and sound cues"
+      >
+        <svg class="icon"><use href="/icons.svg#spark" /></svg>Direct book</button
+      ><button type="button" id="cancel" class="outline">
+        <svg class="icon"><use href="/icons.svg#x" /></svg>Cancel queue</button
+      ><button type="button" id="render-all" class="primary">
+        <svg class="icon"><use href="/icons.svg#play" /></svg>Render all
+      </button>
+    </div>
+  </header>
+  <p id="notice" class="notice" role="status" hidden></p>
+  <section id="workbench" hidden>
+    <div class="editor-summary panel">
+      <div class="editor-progress">
+        <div class="meter-label">
+          <span id="book-status">Draft</span
+          ><strong id="book-percent">0%</strong>
+        </div>
+        <progress id="book-progress" max="100" value="0"></progress>
+      </div>
+      <div class="editor-metric">
+        <span>Clips ready</span><strong id="book-clips">—</strong>
+      </div>
+      <div class="editor-metric">
+        <span>Audio duration</span><strong id="book-duration">—</strong>
+      </div>
+      <div class="editor-metric">
+        <span>Generation time</span><strong id="book-time">—</strong>
+      </div>
+    </div>
+    <div
+      class="tab-bar studio-tabs"
+      role="tablist"
+      aria-label="Project workspaces"
+    >
+      <button
+        type="button"
+        data-view="script"
+        role="tab"
+        aria-selected="true"
+        class="active"
+      >
+        <svg class="icon"><use href="/icons.svg#book" /></svg
+        ><span class="tab-long">Script &amp; clips</span
+        ><span class="tab-short">Script</span></button
+      ><button type="button" data-view="cast" role="tab" aria-selected="false">
+        <svg class="icon"><use href="/icons.svg#users" /></svg
+        ><span class="tab-long">Character voices</span
+        ><span class="tab-short">Cast</span></button
+      ><button type="button" data-view="sound" role="tab" aria-selected="false">
+        <svg class="icon"><use href="/icons.svg#sliders" /></svg
+        ><span class="tab-long">Sound design</span
+        ><span class="tab-short">Sound</span></button
+      ><button
+        type="button"
+        data-view="export"
+        role="tab"
+        aria-selected="false"
+      >
+        <svg class="icon"><use href="/icons.svg#download" /></svg
+        ><span>Export</span>
+      </button>
+    </div>
+    <div class="studio-layout" id="script-view" data-workspace="script">
+      <section class="panel chapter-panel">
+        <div class="studio-panel-header">
+          <h2>Chapters</h2>
+          <span class="count-tag" id="chapter-count"></span>
+        </div>
+        <div class="chapter-picker">
+          <label for="chapter-select" class="visually-hidden">Chapter</label
+          ><select id="chapter-select"></select>
+        </div>
+        <div class="chapter-list" id="chapters"></div>
       </section>
-      <div class="studio-layout">
-        <section class="panel chapter-panel"><div class="studio-panel-header"><h2>Chapters</h2><span id="chapter-count"></span></div><div class="chapter-list" id="chapters"></div></section>
-        <section class="panel clip-panel"><div class="studio-panel-header"><div><h2 id="chapter-title">Chapter</h2><p id="chapter-summary"></p></div><button id="render-chapter" class="outline">Render chapter</button></div><div id="clips" class="clip-list"></div></section>
-        <section class="panel inspector"><div class="studio-panel-header"><div><h2>Voice direction</h2><p id="clip-position">Select a clip</p></div></div>
+      <section class="panel clip-panel">
+        <div class="studio-panel-header">
+          <div>
+            <h2 id="chapter-title">Chapter</h2>
+            <p id="chapter-summary"></p>
+          </div>
+          <button id="render-chapter" class="outline">
+            <svg class="icon"><use href="/icons.svg#play" /></svg>Render chapter
+          </button>
+        </div>
+        <div id="clips" class="clip-list"></div>
+      </section>
+      <section class="panel inspector" id="clip-inspector">
+        <div class="studio-panel-header">
+          <div>
+            <h2>Clip inspector</h2>
+            <p id="clip-position">Select a clip</p>
+          </div>
+        </div>
+        <div class="inspector-body">
           <form id="clip-form">
-            <label for="speaker">Character or narrator</label><input id="speaker" maxlength="100">
-            <label for="clip-text">Script</label><textarea id="clip-text" rows="6" maxlength="1200" required></textarea>
-            <label for="engine">Engine</label><select id="engine"></select><p class="engine-hint" id="engine-hint"></p>
-            <label for="voice">Voice</label><select id="voice"></select>
-            <div class="studio-fields"><div><label for="style">Emotion</label><select id="style"></select></div><div><label for="speed">Speed</label><select id="speed"></select></div></div>
-            <div class="inspector-actions"><button class="outline" type="submit" id="save">Save changes</button><button type="button" class="primary" id="render-clip">Render clip</button></div>
+            <label for="speaker">Character or narrator</label
+            ><input id="speaker" maxlength="100" />
+            <label for="clip-text">Script</label
+            ><textarea
+              id="clip-text"
+              rows="5"
+              maxlength="1200"
+              required
+            ></textarea>
+            <label for="engine">Engine</label
+            ><select id="engine"></select>
+            <p class="engine-hint" id="engine-hint"></p>
+            <label for="voice">Voice</label
+            ><select id="voice"></select>
+            <div class="studio-fields fields">
+              <div>
+                <label for="style">Emotion</label
+                ><select id="style"></select>
+              </div>
+              <div>
+                <label for="speed">Speed</label
+                ><select id="speed"></select>
+              </div>
+            </div>
+            <div class="inspector-actions">
+              <button class="outline" type="submit" id="save">
+                <svg class="icon"><use href="/icons.svg#check" /></svg
+                >Save</button
+              ><button type="button" class="primary" id="render-clip">
+                <svg class="icon"><use href="/icons.svg#play" /></svg>Render
+                clip
+              </button>
+            </div>
             <p class="clip-feedback" id="clip-feedback" aria-live="polite"></p>
           </form>
-          <form id="cue-form" class="cue-form"><h3>Scene direction</h3><p id="detected-emotion"></p>
-            <label for="ambient">Ambient scene</label><select id="ambient"><option>none</option><option>forest</option><option>market</option><option>night</option><option>quiet</option></select>
-            <label for="effect">Sound effect</label><select id="effect"><option>none</option><option>birds</option><option>dog</option><option>footsteps</option><option>rustle</option><option>splash</option><option>clap</option></select>
-            <label for="offset">Effect offset (ms)</label><input id="offset" type="number" min="0" max="5000" step="50"><button type="submit" class="outline" id="save-cue">Save sound cue</button>
-          </form>
-          <div class="preview" id="preview" hidden><h3>Clip preview</h3><audio id="clip-audio" controls preload="metadata"></audio><p id="preview-meta"></p></div>
-        </section>
+          <div class="preview" id="preview" hidden>
+            <h3>Clip audio</h3>
+            <audio id="clip-audio" controls preload="metadata"></audio>
+            <p id="preview-meta"></p>
+          </div>
+          <details class="cue-details">
+            <summary>Scene direction</summary>
+            <form id="cue-form" class="cue-form">
+              <p id="detected-emotion"></p>
+              <label for="ambient">Ambient scene</label
+              ><select id="ambient">
+                <option>none</option>
+                <option>forest</option>
+                <option>market</option>
+                <option>night</option>
+                <option>quiet</option></select
+              ><label for="effect">Sound effect</label
+              ><select id="effect">
+                <option>none</option>
+                <option>birds</option>
+                <option>dog</option>
+                <option>footsteps</option>
+                <option>rustle</option>
+                <option>splash</option>
+                <option>clap</option></select
+              ><label for="offset">Effect offset (ms)</label
+              ><input
+                id="offset"
+                type="number"
+                min="0"
+                max="5000"
+                step="50"
+              /><button class="outline" type="submit" id="save-cue">
+                Save sound cue
+              </button>
+            </form>
+          </details>
+        </div>
+      </section>
+    </div>
+    <section
+      class="panel cast-panel"
+      id="cast-view"
+      data-workspace="cast"
+      hidden
+    >
+      <div class="panel-heading">
+        <div>
+          <h2>Character voices</h2>
+          <p id="direction-summary">
+            Direct a draft to detect characters, emotions and scenes.
+          </p>
+        </div>
+      </div>
+      <div class="cast-header">
+        <span>Character</span><span>Engine</span><span>Voice</span
+        ><span>Speed</span><span></span>
+      </div>
+      <div id="cast-list" class="cast-list"></div>
+    </section>
+    <section
+      class="panel sound-panel"
+      id="sound-view"
+      data-workspace="sound"
+      hidden
+    >
+      <div class="panel-heading">
+        <div>
+          <h2>Soundtrack mix</h2>
+          <p>Set the global mix levels for music, ambience and effects.</p>
+        </div>
+        <a class="outline" href="/sound-lab"
+          ><svg class="icon"><use href="/icons.svg#sliders" /></svg>Sound lab</a
+        >
+      </div>
+      <form id="sound-form" class="panel-body sound-form">
+        <label class="inline-check sound-toggle"
+          ><input type="checkbox" id="sound-enabled" /> Enable Audiobooker
+          soundtrack</label
+        >
+        <div class="sound-sliders">
+          <label for="music-level"
+            >Music <output id="music-value"></output
+            ><input id="music-level" type="range" min="0" max="100" /></label
+          ><label for="ambience-level"
+            >Ambience <output id="ambience-value"></output
+            ><input id="ambience-level" type="range" min="0" max="100" /></label
+          ><label for="effect-level"
+            >Sound effects <output id="effect-value"></output
+            ><input id="effect-level" type="range" min="0" max="100"
+          /></label>
+        </div>
+        <div class="row-actions">
+          <button type="submit" class="primary" id="save-sound">
+            <svg class="icon"><use href="/icons.svg#check" /></svg>Save mix
+          </button>
+        </div>
+      </form>
+    </section>
+    <section
+      class="panel export-panel"
+      id="export-view"
+      data-workspace="export"
+      hidden
+    >
+      <div class="panel-heading">
+        <div>
+          <h2>Audiobook export</h2>
+          <p>
+            Assemble the finished clips into a chaptered M4B with optional
+            soundtrack.
+          </p>
+        </div>
+        <button id="export" class="primary">
+          <svg class="icon"><use href="/icons.svg#download" /></svg>Export M4B
+        </button>
+      </div>
+      <div class="panel-body">
+        <div class="export-info" id="export-info">
+          <p id="export-description"></p>
+        </div>
+        <div id="book-preview" class="book-preview" hidden>
+          <h3>Listen to audiobook</h3>
+          <audio id="book-audio" controls preload="metadata"></audio
+          ><a
+            id="download"
+            class="primary action-link"
+            download="audiobook.m4b"
+            hidden
+            ><svg class="icon"><use href="/icons.svg#download" /></svg>Download
+            M4B</a
+          >
+        </div>
       </div>
     </section>
-  </main>
-  <dialog id="new-dialog">
-    <form id="new-form"><div class="dialog-heading"><div><h2>New audiobook</h2><p>Start from a script or paste the first chapters of your book.</p></div><button type="button" class="outline" id="close-dialog" aria-label="Close">✕</button></div>
-      <label for="title">Book title</label><input id="title" maxlength="300" required placeholder="Book title">
-      <label for="author">Author <span class="optional">(optional)</span></label><input id="author" maxlength="300">
-      <label for="book-text">Book text</label><textarea id="book-text" rows="9" required placeholder="Chapter 1&#10;&#10;Once upon a time…"></textarea>
-      <div class="dialog-footer"><button class="outline" type="button" id="dialog-import">Import file instead</button><button class="primary" type="submit" id="create">Create project</button></div>
-    </form>
-  </dialog>
-</body>
-</html>
+  </section>
+</section>

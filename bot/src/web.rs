@@ -37,15 +37,25 @@ pub(crate) type ApiResult<T> = Result<T, ApiError>;
 pub fn router(app: Arc<App>) -> Router {
     Router::new()
         .route("/", get(index))
+        .route("/jobs", get(jobs_page))
+        .route("/users", get(users_page))
+        .route("/nodes", get(nodes_page))
+        .route("/engines", get(engines_page))
+        .route("/sound-lab", get(sound_lab))
         .route("/style.css", get(css))
         .route("/app.js", get(js))
+        .route("/shell.js", get(shell_js))
+        .route("/icons.svg", get(icons))
+        .route("/sound-lab.js", get(sound_lab_js))
         .route("/sandbox", get(sandbox))
         .route("/sandbox.css", get(sandbox_css))
         .route("/sandbox.js", get(sandbox_js))
         .route("/favicon.svg", get(favicon))
         .route("/fonts/{name}", get(font))
         .route("/api/state", get(state))
+        .route("/api/status", get(status))
         .route("/api/jobs", post(submit))
+        .route("/api/jobs/{id}", get(job_status))
         .route("/api/speech/stream", post(speech_stream))
         .route("/api/jobs/{id}/cancel", post(cancel))
         .route("/api/jobs/{id}/retry", post(retry))
@@ -106,11 +116,106 @@ async fn auth(State(app): State<Arc<App>>, request: Request, next: Next) -> Resp
     response
 }
 
-async fn index() -> Html<&'static str> {
-    Html(include_str!("../web/index.html"))
+pub(crate) fn page(
+    title: &str,
+    name: &str,
+    content: &str,
+    stylesheet: Option<&str>,
+    script: &str,
+) -> Html<String> {
+    let styles = stylesheet.map_or(String::new(), |path| {
+        format!("<link rel=\"stylesheet\" href=\"{path}\">")
+    });
+    let scripts = format!("<script src=\"{script}\" defer></script>");
+    Html(
+        include_str!("../web/shell.html")
+            .replace("{{title}}", title)
+            .replace("{{page}}", name)
+            .replace("{{styles}}", &styles)
+            .replace("{{scripts}}", &scripts)
+            .replace("{{content}}", content),
+    )
 }
-async fn sandbox() -> Html<&'static str> {
-    Html(include_str!("../web/sandbox.html"))
+async fn index() -> Html<String> {
+    page(
+        "Overview",
+        "overview",
+        include_str!("../web/index.html"),
+        None,
+        "/app.js",
+    )
+}
+async fn jobs_page() -> Html<String> {
+    page(
+        "Synthesis jobs",
+        "jobs",
+        include_str!("../web/jobs.html"),
+        None,
+        "/app.js",
+    )
+}
+async fn users_page() -> Html<String> {
+    page(
+        "Users",
+        "users",
+        include_str!("../web/users.html"),
+        None,
+        "/app.js",
+    )
+}
+async fn nodes_page() -> Html<String> {
+    page(
+        "Compute nodes",
+        "nodes",
+        include_str!("../web/nodes.html"),
+        None,
+        "/app.js",
+    )
+}
+async fn engines_page() -> Html<String> {
+    page(
+        "Engines &amp; limits",
+        "engines",
+        include_str!("../web/engines.html"),
+        None,
+        "/app.js",
+    )
+}
+async fn sandbox() -> Html<String> {
+    page(
+        "Voice lab",
+        "sandbox",
+        include_str!("../web/sandbox.html"),
+        Some("/sandbox.css"),
+        "/sandbox.js",
+    )
+}
+async fn sound_lab() -> Html<String> {
+    page(
+        "Sound lab",
+        "sound-lab",
+        include_str!("../web/sound-lab.html"),
+        Some("/sandbox.css"),
+        "/sound-lab.js",
+    )
+}
+async fn shell_js() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        include_str!("../web/shell.js"),
+    )
+}
+async fn icons() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "image/svg+xml")],
+        include_str!("../web/icons.svg"),
+    )
+}
+async fn sound_lab_js() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        include_str!("../web/sound-lab.js"),
+    )
 }
 async fn sandbox_css() -> impl IntoResponse {
     (
@@ -207,6 +312,24 @@ async fn state(State(app): State<Arc<App>>) -> ApiResult<Json<Value>> {
             "cm5":app.db.setting(node_pause_key(true))?.as_deref()==Some("1")},
         "limits":{"max_chars":app.cfg.max_chars,"daily_chars":app.cfg.daily_chars,"queue_limit":app.cfg.queue_limit,"per_user_limit":app.cfg.per_user_limit,"retention_hours":app.cfg.retention_hours}}),
     ))
+}
+
+async fn status(State(app): State<Arc<App>>) -> ApiResult<Json<Value>> {
+    let counts = app.db.counts()?;
+    Ok(Json(json!({
+        "worker_ready": app.worker_ready.load(Ordering::Relaxed),
+        "cm5_configured": app.cfg.cm5_url.is_some(),
+        "cm5_online": app.cm5_online.load(Ordering::Relaxed),
+        "active_jobs": counts["queued"].as_i64().unwrap_or(0) + counts["running"].as_i64().unwrap_or(0)
+    })))
+}
+
+async fn job_status(State(app): State<Arc<App>>, Path(id): Path<String>) -> ApiResult<Json<Value>> {
+    let job = app
+        .db
+        .get_job(&id)?
+        .ok_or_else(|| ApiError(StatusCode::NOT_FOUND, "Job not found".into()))?;
+    Ok(Json(json!(job)))
 }
 
 #[derive(Deserialize)]

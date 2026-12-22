@@ -8,7 +8,7 @@ use axum::{
     body::{to_bytes, Body},
     extract::{Path, Query, Request, State},
     http::{header, HeaderMap, StatusCode},
-    response::{Html, Response},
+    response::Response,
     routing::{get, post},
     Json, Router,
 };
@@ -58,6 +58,16 @@ pub fn init(conn: &Connection) -> Result<()> {
     if !has_duration {
         conn.execute_batch("ALTER TABLE studio_projects ADD COLUMN export_duration REAL")?;
     }
+    let archived_exists: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('studio_projects') WHERE name='archived')",
+        [],
+        |r| r.get(0),
+    )?;
+    if !archived_exists {
+        conn.execute_batch(
+            "ALTER TABLE studio_projects ADD COLUMN archived INTEGER NOT NULL DEFAULT 0",
+        )?;
+    }
     production::init(conn)?;
     Ok(())
 }
@@ -66,7 +76,15 @@ pub fn routes() -> Router<Arc<App>> {
     Router::new()
         .route(
             "/studio",
-            get(|| async { Html(include_str!("../web/studio.html")) }),
+            get(|| async {
+                crate::web::page(
+                    "Audiobook Studio",
+                    "studio",
+                    include_str!("../web/studio.html"),
+                    Some("/studio.css"),
+                    "/studio.js",
+                )
+            }),
         )
         .route(
             "/studio.css",
@@ -89,6 +107,8 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/api/studio/projects", get(library).post(create))
         .route("/api/studio/import", post(import))
         .route("/api/studio/projects/{id}", get(project))
+        .route("/api/studio/projects/{id}/metadata", post(edit_metadata))
+        .route("/api/studio/projects/{id}/archive", post(archive))
         .route("/api/studio/segments/{id}", post(edit))
         .route("/api/studio/projects/{id}/render", post(render))
         .route("/api/studio/projects/{id}/suggest", post(suggest))
@@ -468,10 +488,10 @@ async fn import(
 
 async fn library(State(app): State<Arc<App>>) -> ApiResult<Json<Value>> {
     let conn = app.db.lock()?;
-    let mut query = conn.prepare("SELECT p.id,p.title,p.author,p.export_state,COUNT(s.id),SUM(s.state='completed'),CASE WHEN p.export_state='ready' AND p.export_duration IS NOT NULL THEN p.export_duration ELSE COALESCE(SUM(s.duration),0) END,SUM(s.state IN ('queued','rendering'))
+    let mut query = conn.prepare("SELECT p.id,p.title,p.author,p.export_state,COUNT(s.id),SUM(s.state='completed'),CASE WHEN p.export_state='ready' AND p.export_duration IS NOT NULL THEN p.export_duration ELSE COALESCE(SUM(s.duration),0) END,SUM(s.state IN ('queued','rendering')),p.archived
         FROM studio_projects p JOIN studio_chapters c ON c.project_id=p.id JOIN studio_segments s ON s.chapter_id=c.id GROUP BY p.id ORDER BY p.updated DESC").context("Library query")?;
     let projects = query.query_map([], |r| Ok(json!({"id":r.get::<_,String>(0)?,"title":r.get::<_,String>(1)?,
-        "author":r.get::<_,String>(2)?,"export_state":r.get::<_,String>(3)?,"total":r.get::<_,i64>(4)?,"completed":r.get::<_,i64>(5)?,"duration":r.get::<_,f64>(6)?,"queued":r.get::<_,i64>(7)?})))
+        "author":r.get::<_,String>(2)?,"export_state":r.get::<_,String>(3)?,"total":r.get::<_,i64>(4)?,"completed":r.get::<_,i64>(5)?,"duration":r.get::<_,f64>(6)?,"queued":r.get::<_,i64>(7)?,"archived":r.get::<_,bool>(8)?})))
         .context("Reading library")?.collect::<rusqlite::Result<Vec<_>>>().context("Reading projects")?;
     Ok(Json(
         json!({"projects":projects,"engines":app.cfg.engines(),"speeds":SPEEDS,
@@ -479,11 +499,73 @@ async fn library(State(app): State<Arc<App>>) -> ApiResult<Json<Value>> {
     ))
 }
 
+#[derive(Deserialize)]
+struct ProjectMetadata {
+    title: String,
+    author: String,
+}
+
+#[derive(Deserialize)]
+struct ProjectArchive {
+    archived: bool,
+}
+
+fn project_busy(conn: &Connection, id: &str) -> ApiResult<bool> {
+    conn.query_row("SELECT export_state IN ('queued','exporting') OR EXISTS(
+        SELECT 1 FROM studio_segments s JOIN studio_chapters c ON c.id=s.chapter_id WHERE c.project_id=p.id AND s.state IN ('queued','rendering'))
+        OR EXISTS(SELECT 1 FROM studio_production WHERE project_id=p.id AND analysis_state='analyzing')
+        FROM studio_projects p WHERE id=?1", [id], |r|r.get(0))
+        .optional().context("Checking project activity")?.ok_or_else(missing)
+}
+
+async fn edit_metadata(
+    State(app): State<Arc<App>>,
+    Path(id): Path<String>,
+    Json(input): Json<ProjectMetadata>,
+) -> ApiResult<Json<Value>> {
+    let title = input.title.trim();
+    let author = input.author.trim();
+    if title.is_empty() || title.chars().count() > 300 || author.chars().count() > 300 {
+        return Err(ApiError(
+            StatusCode::BAD_REQUEST,
+            "Enter a title and author of at most 300 characters".into(),
+        ));
+    }
+    let conn = app.db.lock()?;
+    production::ensure_unlocked(&conn, &id)?;
+    if project_busy(&conn, &id)? {
+        return Err(conflict(
+            "Wait for active work before editing project details",
+        ));
+    }
+    conn.execute("UPDATE studio_projects SET title=?2,author=?3,export_state='draft',export_error=NULL,updated=?4 WHERE id=?1 AND (title!=?2 OR author!=?3)",params![id,title,author,now()]).context("Updating project details")?;
+    Ok(Json(json!({"ok":true})))
+}
+
+async fn archive(
+    State(app): State<Arc<App>>,
+    Path(id): Path<String>,
+    Json(input): Json<ProjectArchive>,
+) -> ApiResult<Json<Value>> {
+    let conn = app.db.lock()?;
+    if project_busy(&conn, &id)? {
+        return Err(conflict(
+            "Wait for active work before archiving the project",
+        ));
+    }
+    conn.execute(
+        "UPDATE studio_projects SET archived=?2,updated=?3 WHERE id=?1",
+        params![id, input.archived, now()],
+    )
+    .context("Updating project archive")?;
+    Ok(Json(json!({"ok":true})))
+}
+
 async fn project(State(app): State<Arc<App>>, Path(id): Path<String>) -> ApiResult<Json<Value>> {
     let (mut value, segments) = {
         let conn = app.db.lock()?;
-        let p = conn.query_row("SELECT title,author,export_state,export_error,export_duration FROM studio_projects WHERE id=?1", [&id], |r|
-            Ok(json!({"id":id,"title":r.get::<_,String>(0)?,"author":r.get::<_,String>(1)?,"export_state":r.get::<_,String>(2)?,"export_error":r.get::<_,Option<String>>(3)?,"export_duration":r.get::<_,Option<f64>>(4)?})))
+        let p = conn.query_row("SELECT title,author,export_state,export_error,export_duration,archived FROM studio_projects WHERE id=?1", [&id], |r|
+            Ok(json!({"id":id,"title":r.get::<_,String>(0)?,"author":r.get::<_,String>(1)?,"export_state":r.get::<_,String>(2)?,"export_error":r.get::<_,Option<String>>(3)?,"export_duration":r.get::<_,Option<f64>>(4)?,"archived":r.get::<_,bool>(5)?})))
             .optional().context("Reading project")?.ok_or_else(missing)?;
         let mut chapters = conn
             .prepare(

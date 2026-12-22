@@ -1,0 +1,64 @@
+<header class="page-heading">
+  <div>
+    <h1>Engines &amp; limits</h1>
+    <p>
+      Installed speech models, capabilities and configured service capacity.
+    </p>
+  </div>
+</header>
+<p id="notice" class="notice" role="status" hidden></p>
+<section class="panel engine-section">
+  <div class="panel-heading">
+    <div>
+      <h2>Speech engines</h2>
+      <p id="engine-summary">Loading model capabilities…</p>
+    </div>
+    <a class="outline" href="/sandbox"
+      ><svg class="icon"><use href="/icons.svg#mic" /></svg>Voice lab</a
+    >
+  </div>
+  <div class="toolbar">
+    <div class="search-wrap">
+      <svg class="icon"><use href="/icons.svg#search" /></svg
+      ><input
+        id="engine-search"
+        type="search"
+        aria-label="Search engines"
+        placeholder="Search models or backends"
+      />
+    </div>
+    <select id="engine-node-filter" aria-label="Filter compute node">
+      <option value="all">All nodes</option>
+      <option value="jetson">Jetson Nano</option>
+      <option value="cm5">Orange Pi CM5</option>
+    </select>
+  </div>
+  <div class="table-scroll">
+    <table class="engine-table responsive-table">
+      <thead>
+        <tr>
+          <th>Engine</th>
+          <th>Backend</th>
+          <th>Voice profiles</th>
+          <th>Expression</th>
+        </tr>
+      </thead>
+      <tbody id="engine-list">
+        <tr>
+          <td colspan="4" class="empty">Loading engines…</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+<section class="panel">
+  <div class="panel-heading">
+    <div>
+      <h2>Service limits</h2>
+      <p>
+        Capacity and retention settings currently applied by the coordinator.
+      </p>
+    </div>
+  </div>
+  <dl class="limits-grid" id="limit-list"></dl>
+</section>

@@ -1,0 +1,75 @@
+<header class="page-heading">
+  <div>
+    <h1>Compute nodes</h1>
+    <p>
+      Monitor physical devices and control each synthesis lane independently.
+    </p>
+  </div>
+  <button id="refresh" class="outline" type="button">
+    <svg class="icon"><use href="/icons.svg#refresh" /></svg>Refresh
+  </button>
+</header>
+<p id="notice" class="notice" role="status" hidden></p>
+<section class="node-grid" id="nodes" aria-label="Synthesis nodes">
+  <article class="panel node-card">
+    <div class="node-card-head">
+      <div class="node-icon">
+        <svg class="icon"><use href="/icons.svg#cpu" /></svg>
+      </div>
+      <div>
+        <h2>Jetson Nano</h2>
+        <p>Coordinator · Maxwell CUDA</p>
+      </div>
+      <span class="node-status" id="jetson-status">Connecting</span>
+    </div>
+    <div class="node-metrics">
+      <div>
+        <span>GPU utilization</span><strong id="jetson-load">—</strong
+        ><progress id="jetson-bar" max="100" value="0"></progress>
+      </div>
+      <div><span>CPU temperature</span><strong id="jetson-temp">—</strong></div>
+      <div>
+        <span>System memory</span><strong id="jetson-ram">—</strong
+        ><progress id="jetson-ram-bar" max="100" value="0"></progress>
+      </div>
+      <div><span>Active jobs</span><strong id="jetson-active">—</strong></div>
+    </div>
+    <div class="node-card-foot">
+      <span id="jetson-queue">Waiting for telemetry</span
+      ><button id="jetson-pause" class="outline" disabled type="button">
+        Pause node
+      </button>
+    </div>
+  </article>
+  <article class="panel node-card" id="cm5-card">
+    <div class="node-card-head">
+      <div class="node-icon">
+        <svg class="icon"><use href="/icons.svg#cpu" /></svg>
+      </div>
+      <div>
+        <h2>Orange Pi CM5</h2>
+        <p>Worker · RK3588 NPU</p>
+      </div>
+      <span class="node-status" id="cm5-status">Connecting</span>
+    </div>
+    <div class="node-metrics">
+      <div>
+        <span>NPU utilization</span><strong id="cm5-load">—</strong
+        ><progress id="cm5-bar" max="100" value="0"></progress>
+      </div>
+      <div><span>NPU temperature</span><strong id="cm5-temp">—</strong></div>
+      <div>
+        <span>System memory</span><strong id="cm5-ram">—</strong
+        ><progress id="cm5-ram-bar" max="100" value="0"></progress>
+      </div>
+      <div><span>Active jobs</span><strong id="cm5-active">—</strong></div>
+    </div>
+    <div class="node-card-foot">
+      <span id="cm5-queue">Waiting for telemetry</span
+      ><button id="cm5-pause" class="outline" disabled type="button">
+        Pause node
+      </button>
+    </div>
+  </article>
+</section>
+<p class="job-summary" id="nodes-updated">Waiting for hardware telemetry.</p>

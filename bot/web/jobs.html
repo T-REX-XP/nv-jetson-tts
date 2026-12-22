@@ -1,0 +1,142 @@
+<header class="page-heading">
+  <div>
+    <h1>Synthesis jobs</h1>
+    <p>Create speech, inspect progress and manage Telegram delivery.</p>
+  </div>
+  <div class="page-actions">
+    <button id="pause" class="outline" type="button" disabled>
+      <svg class="icon"><use href="/icons.svg#pause" /></svg
+      ><span>Pause queue</span></button
+    ><button
+      type="button"
+      id="new-synthesis"
+      class="primary"
+      aria-expanded="false"
+      aria-controls="compose"
+    >
+      <svg class="icon"><use href="/icons.svg#plus" /></svg>New synthesis
+    </button>
+  </div>
+</header>
+<p id="notice" class="notice" role="status" hidden></p>
+<section id="compose" class="panel compose-panel" hidden>
+  <div class="panel-heading">
+    <div>
+      <h2>Create a job</h2>
+      <p>Enter the script and choose the voice and output.</p>
+    </div>
+    <button
+      id="close-compose"
+      class="icon-button"
+      aria-label="Close new synthesis"
+      type="button"
+    >
+      <svg class="icon"><use href="/icons.svg#x" /></svg>
+    </button>
+  </div>
+  <form id="synthesis-form">
+    <div class="compose-layout">
+      <div class="field">
+        <label for="text">Text to synthesize</label
+        ><textarea
+          id="text"
+          rows="8"
+          placeholder="Доброго ранку! Вітаю вас…"
+          required
+        ></textarea>
+        <p class="char-count" id="chars">0 characters</p>
+      </div>
+      <div class="compose-options">
+        <div class="field">
+          <label for="engine">Engine</label
+          ><select id="engine" required>
+            <option>Loading engines…</option>
+          </select>
+        </div>
+        <div class="fields">
+          <div class="field">
+            <label for="voice">Voice</label
+            ><select id="voice" required></select>
+          </div>
+          <div class="field">
+            <label for="style">Emotion</label
+            ><select id="style" required></select>
+          </div>
+        </div>
+        <div class="fields">
+          <div class="field">
+            <label for="format">Output format</label
+            ><select id="format">
+              <option value="mp3">MP3</option>
+              <option value="opus">Opus voice</option>
+              <option value="wav">WAV</option>
+              <option value="m4b">M4B audiobook</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="speed">Speed</label
+            ><select id="speed">
+              <option value="1">1.0×</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="form-footer">
+      <p class="form-feedback" id="form-feedback" aria-live="polite"></p>
+      <button id="submit" class="primary" type="submit">
+        <svg class="icon"><use href="/icons.svg#play" /></svg>Queue synthesis
+      </button>
+    </div>
+  </form>
+</section>
+<section class="panel queue-panel">
+  <div class="panel-heading">
+    <div>
+      <h2>Job queue</h2>
+      <p id="queue-summary">Loading jobs…</p>
+    </div>
+    <button class="outline" id="refresh" type="button">
+      <svg class="icon"><use href="/icons.svg#refresh" /></svg>Refresh
+    </button>
+  </div>
+  <div class="toolbar">
+    <div class="search-wrap">
+      <svg class="icon"><use href="/icons.svg#search" /></svg
+      ><input
+        id="job-search"
+        type="search"
+        placeholder="Search jobs, users or text"
+        aria-label="Search jobs"
+      />
+    </div>
+    <select id="job-filter" aria-label="Filter jobs">
+      <option value="all">All states</option>
+      <option value="queued">Queued</option>
+      <option value="running">Running</option>
+      <option value="completed">Completed</option>
+      <option value="failed">Failed</option>
+      <option value="cancelled">Cancelled</option>
+    </select>
+  </div>
+  <div class="table-scroll">
+    <table class="responsive-table">
+      <thead>
+        <tr>
+          <th>Job</th>
+          <th>Status</th>
+          <th>Output</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="job-rows">
+        <tr>
+          <td colspan="4" class="empty">Connecting to the queue…</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <footer class="panel-footer">
+    <span id="job-total">—</span><span>Live updates</span>
+  </footer>
+</section>

@@ -9,7 +9,7 @@ use anyhow::{bail, Context, Result};
 use axum::{
     extract::{Path, Query, State},
     http::{header, StatusCode},
-    response::{Html, IntoResponse, Response},
+    response::{IntoResponse, Response},
     routing::{get, post},
     Json, Router,
 };
@@ -43,6 +43,16 @@ pub fn init(conn: &Connection) -> Result<()> {
         );
         UPDATE library_books SET state='queued' WHERE state='crawling';",
     )?;
+    let archived_exists: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('library_books') WHERE name='archived')",
+        [],
+        |r| r.get(0),
+    )?;
+    if !archived_exists {
+        conn.execute_batch(
+            "ALTER TABLE library_books ADD COLUMN archived INTEGER NOT NULL DEFAULT 0",
+        )?;
+    }
     Ok(())
 }
 
@@ -50,7 +60,15 @@ pub fn routes() -> Router<Arc<App>> {
     Router::new()
         .route(
             "/books",
-            get(|| async { Html(include_str!("../web/books.html")) }),
+            get(|| async {
+                crate::web::page(
+                    "Book library",
+                    "books",
+                    include_str!("../web/books.html"),
+                    Some("/books.css"),
+                    "/books.js",
+                )
+            }),
         )
         .route(
             "/books.css",
@@ -77,6 +95,8 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/api/books/{id}/cover", get(cover))
         .route("/api/books/{id}/pause", post(pause))
         .route("/api/books/{id}/resume", post(resume))
+        .route("/api/books/{id}/metadata", post(metadata))
+        .route("/api/books/{id}/archive", post(archive))
         .route("/api/books/{id}/studio", post(create_project))
 }
 
@@ -98,13 +118,14 @@ struct LibraryBook {
     updated: i64,
     pages_done: i64,
     chars: i64,
+    archived: bool,
 }
 
 const BOOK_SQL: &str =
     "SELECT b.id,b.source_url,b.title,b.author,b.year,b.translator,b.genre,b.description,
     b.cover IS NOT NULL,b.state,b.error,b.total_pages,b.project_id,b.updated,
     (SELECT COUNT(*) FROM library_pages p WHERE p.book_id=b.id),
-    (SELECT COALESCE(SUM(chars),0) FROM library_pages p WHERE p.book_id=b.id)
+    (SELECT COALESCE(SUM(chars),0) FROM library_pages p WHERE p.book_id=b.id), b.archived
     FROM library_books b";
 
 fn book_row(row: &Row) -> rusqlite::Result<LibraryBook> {
@@ -125,6 +146,7 @@ fn book_row(row: &Row) -> rusqlite::Result<LibraryBook> {
         updated: row.get(13)?,
         pages_done: row.get(14)?,
         chars: row.get(15)?,
+        archived: row.get(16)?,
     })
 }
 
@@ -203,6 +225,12 @@ async fn enqueue(
 async fn change_state(app: &App, id: i64, resume: bool) -> ApiResult<Json<Value>> {
     let conn = app.db.lock()?;
     let book = find_book(&conn, id)?;
+    if resume && book.archived {
+        return Err(ApiError(
+            StatusCode::CONFLICT,
+            "Restore the book before resuming the download".into(),
+        ));
+    }
     let state = match (resume, book.state.as_str()) {
         (true, "paused" | "failed") => "queued",
         (false, "queued" | "crawling") => "paused",
@@ -221,6 +249,57 @@ async fn pause(State(app): State<Arc<App>>, Path(id): Path<i64>) -> ApiResult<Js
 }
 async fn resume(State(app): State<Arc<App>>, Path(id): Path<i64>) -> ApiResult<Json<Value>> {
     change_state(&app, id, true).await
+}
+
+#[derive(Deserialize)]
+struct LibraryMetadata {
+    title: String,
+    author: String,
+}
+
+async fn metadata(
+    State(app): State<Arc<App>>,
+    Path(id): Path<i64>,
+    Json(input): Json<LibraryMetadata>,
+) -> ApiResult<Json<Value>> {
+    let title = input.title.trim();
+    let author = input.author.trim();
+    if title.is_empty() || title.chars().count() > 300 || author.chars().count() > 300 {
+        return Err(ApiError(
+            StatusCode::BAD_REQUEST,
+            "Enter a title and author of at most 300 characters".into(),
+        ));
+    }
+    let conn = app.db.lock()?;
+    let book = find_book(&conn, id)?;
+    if book.archived || matches!(book.state.as_str(), "queued" | "crawling") {
+        return Err(ApiError(
+            StatusCode::CONFLICT,
+            "Pause the download or restore the book before editing".into(),
+        ));
+    }
+    conn.execute(
+        "UPDATE library_books SET title=?2,author=?3,updated=?4 WHERE id=?1",
+        params![id, title, author, now()],
+    )
+    .context("Updating book details")?;
+    Ok(Json(json!({"book":find_book(&conn,id)?})))
+}
+
+#[derive(Deserialize)]
+struct ArchiveInput {
+    archived: bool,
+}
+
+async fn archive(
+    State(app): State<Arc<App>>,
+    Path(id): Path<i64>,
+    Json(input): Json<ArchiveInput>,
+) -> ApiResult<Json<Value>> {
+    let conn = app.db.lock()?;
+    let _ = find_book(&conn, id)?;
+    conn.execute("UPDATE library_books SET archived=?2,state=CASE WHEN ?2 AND state IN ('queued','crawling') THEN 'paused' ELSE state END,updated=?3 WHERE id=?1",params![id,input.archived,now()]).context("Updating book archive")?;
+    Ok(Json(json!({"book":find_book(&conn,id)?})))
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -575,7 +654,7 @@ fn claim(app: &App) -> Result<Option<i64>> {
     let conn = app.db.lock()?;
     let id = conn
         .query_row(
-            "SELECT id FROM library_books WHERE state='queued' ORDER BY created,id LIMIT 1",
+            "SELECT id FROM library_books WHERE state='queued' AND NOT archived ORDER BY created,id LIMIT 1",
             [],
             |r| r.get::<_, i64>(0),
         )
@@ -715,7 +794,7 @@ async fn create_project(
     if let Some(project) = book.project_id {
         return Ok(Json(json!({"id":project,"existing":true})));
     }
-    if book.state != "ready" || book.pages_done != book.total_pages {
+    if book.archived || book.state != "ready" || book.pages_done != book.total_pages {
         return Err(ApiError(
             StatusCode::CONFLICT,
             "Finish downloading the book before creating its audiobook".into(),

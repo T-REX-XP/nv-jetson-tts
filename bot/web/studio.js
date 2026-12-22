@@ -1,21 +1,41 @@
-'use strict';
-const $ = id => document.getElementById(id);
-let library = [], engines = [], speeds = [], book = null, chapterId = null, clipId = null;
-let dirty = false, busy = false, refreshBusy = false;
+"use strict";
+const $ = (id) => document.getElementById(id);
+let library = [],
+  engines = [],
+  speeds = [],
+  book = null,
+  chapterId = null,
+  clipId = null;
+let dirty = false,
+  busy = false,
+  refreshBusy = false;
 let projectId = null;
+let activeView = "script",
+  editingProject = null,
+  libraryKey = "";
 const api = async (path, body, raw = false) => {
-  const options = body === undefined ? {} : {
-    method: 'POST', headers: {'X-TTS-Admin': '1', 'Content-Type': raw ? 'application/octet-stream' : 'application/json'},
-    body: raw ? body : JSON.stringify(body)
-  };
-  const response = await fetch('/api/studio' + path, options);
+  const options =
+    body === undefined
+      ? {}
+      : {
+          method: "POST",
+          headers: {
+            "X-TTS-Admin": "1",
+            "Content-Type": raw
+              ? "application/octet-stream"
+              : "application/json",
+          },
+          body: raw ? body : JSON.stringify(body),
+        };
+  const response = await fetch("/api/studio" + path, options);
   const result = await response.json();
-  if (!response.ok) throw new Error(result.error || 'Request failed');
+  if (!response.ok) throw new Error(result.error || "Request failed");
   return result;
 };
-const notice = message => {
-  $('notice').textContent = message;
-  $('notice').hidden = !message;
+const notice = (message) => {
+  const box = $("editor-view").hidden ? $("project-list-notice") : $("notice");
+  box.textContent = message;
+  box.hidden = !message;
 };
 const element = (tag, text, cls) => {
   const node = document.createElement(tag);
@@ -23,304 +43,887 @@ const element = (tag, text, cls) => {
   if (cls) node.className = cls;
   return node;
 };
-const duration = seconds => {
-  if (!Number.isFinite(seconds)) return '—';
+const duration = (seconds) => {
+  if (!Number.isFinite(seconds)) return "—";
   const n = Math.round(seconds);
-  if (n >= 3600) return Math.floor(n / 3600) + 'h ' + Math.floor(n % 3600 / 60) + 'm';
-  if (n >= 60) return Math.floor(n / 60) + 'm ' + n % 60 + 's';
-  return n + 's';
+  if (n >= 3600)
+    return Math.floor(n / 3600) + "h " + Math.floor((n % 3600) / 60) + "m";
+  if (n >= 60) return Math.floor(n / 60) + "m " + (n % 60) + "s";
+  return n + "s";
 };
-const sum = (items, field) => items.reduce((total, item) => total + (item[field] || 0), 0);
-const ready = items => items.filter(item => item.state === 'completed').length;
-const active = clip => ['queued', 'rendering'].includes(clip.state);
-const selected = () => book?.segments.find(clip => clip.id === clipId);
-const chapterClips = () => book?.segments.filter(clip => clip.chapter_id === chapterId) || [];
-const exportActive = () => ['queued', 'exporting'].includes(book?.export_state);
-const analyzing = () => book?.production?.analysis_state === 'analyzing';
-let productionSignature = '', soundDirty = false;
+const sum = (items, field) =>
+  items.reduce((total, item) => total + (item[field] || 0), 0);
+const ready = (items) =>
+  items.filter((item) => item.state === "completed").length;
+const active = (clip) => ["queued", "rendering"].includes(clip.state);
+const selected = () => book?.segments.find((clip) => clip.id === clipId);
+const chapterClips = () =>
+  book?.segments.filter((clip) => clip.chapter_id === chapterId) || [];
+const exportActive = () => ["queued", "exporting"].includes(book?.export_state);
+const analyzing = () => book?.production?.analysis_state === "analyzing";
+let productionSignature = "",
+  soundDirty = false;
 const options = (select, values, desired) => {
-  select.replaceChildren(...values.map(value => {
-    const option = element('option', typeof value === 'string' ? value : value.label);
-    option.value = typeof value === 'string' ? value : value.id;
-    return option;
-  }));
-  if (desired !== undefined && [...select.options].some(option => option.value === String(desired))) select.value = desired;
+  select.replaceChildren(
+    ...values.map((value) => {
+      const option = element(
+        "option",
+        typeof value === "string" ? value : value.label,
+      );
+      option.value = typeof value === "string" ? value : value.id;
+      return option;
+    }),
+  );
+  if (
+    desired !== undefined &&
+    [...select.options].some((option) => option.value === String(desired))
+  )
+    select.value = desired;
 };
 function drawLibrary() {
-  const nodes = library.map(item => {
-    const button = element('button', undefined, item.id === projectId ? 'selected' : '');
-    button.append(element('strong', item.title), element('small', item.completed + '/' + item.total + ' clips · ' + duration(item.duration)));
-    button.addEventListener('click', () => selectProject(item.id));
-    return button;
-  });
-  $('library').replaceChildren(...(nodes.length ? nodes : [element('p', 'No audiobooks yet')]));
+  if (projectId || editingProject) return;
+  const search = $("project-search").value.toLowerCase().trim(),
+    filter = $("project-filter").value;
+  const items = library.filter(
+    (item) =>
+      (filter === "all" ||
+        (filter === "archived") === Boolean(item.archived)) &&
+      [item.title, item.author].join(" ").toLowerCase().includes(search),
+  );
+  const signature = JSON.stringify([items, search, filter]);
+  if (libraryKey === signature) return;
+  libraryKey = signature;
+  const body = $("project-rows");
+  body.replaceChildren();
+  for (const item of items) {
+    const row = element("tr"),
+      details = element("td"),
+      title = element("a", item.title, "job-name project-link");
+    title.href = "/studio?project=" + item.id;
+    details.append(
+      title,
+      element("span", item.author || "Audiobook project", "job-metadata"),
+    );
+    const production = element("td");
+    production.dataset.label = "Production progress";
+    const status = item.archived
+      ? "Archived"
+      : item.export_state === "ready"
+        ? "Exported"
+        : item.queued
+          ? "Rendering"
+          : item.completed === item.total
+            ? "Ready to export"
+            : "Draft";
+    const tone = item.archived
+      ? "archived"
+      : item.export_state === "ready"
+        ? "completed"
+        : item.queued
+          ? "running"
+          : "draft";
+    const progress = element("progress");
+    progress.max = item.total || 1;
+    progress.value = item.completed;
+    production.append(
+      AppUI.statusBadge(status, tone),
+      progress,
+      element(
+        "span",
+        AppUI.number(item.completed) +
+          " / " +
+          AppUI.number(item.total) +
+          " clips",
+        "job-metadata",
+      ),
+    );
+    const audio = element("td", duration(item.duration));
+    audio.dataset.label = "Audio duration";
+    const actions = element("td"),
+      buttons = element("div", undefined, "row-actions");
+    const open = element("a", undefined, "mini");
+    open.href = title.href;
+    open.append(AppUI.icon("arrow-right"), document.createTextNode("Open"));
+    buttons.append(open);
+    const editing = element("button", undefined, "mini");
+    editing.type = "button";
+    editing.append(AppUI.icon("edit"), document.createTextNode("Edit"));
+    const archive = element("button", undefined, "mini");
+    archive.type = "button";
+    archive.append(
+      AppUI.icon("archive"),
+      document.createTextNode(item.archived ? "Restore" : "Archive"),
+    );
+    const locked =
+      item.queued > 0 || ["queued", "exporting"].includes(item.export_state);
+    editing.disabled = locked || item.archived;
+    archive.disabled = locked;
+    editing.onclick = () => editProject(item, row);
+    archive.onclick = () =>
+      action(async () => {
+        await api("/projects/" + item.id + "/archive", {
+          archived: !item.archived,
+        });
+        libraryKey = "";
+        notice(item.archived ? "Project restored." : "Project archived.");
+      });
+    buttons.append(editing, archive);
+    actions.append(buttons);
+    row.append(details, production, audio, actions);
+    body.append(row);
+  }
+  if (!items.length) {
+    const row = element("tr"),
+      cell = element(
+        "td",
+        search
+          ? "No matching projects."
+          : filter === "archived"
+            ? "No archived projects."
+            : "No audiobook projects yet. Create one to begin.",
+        "empty",
+      );
+    cell.colSpan = 4;
+    row.append(cell);
+    body.append(row);
+  }
+  $("projects-summary").textContent =
+    AppUI.number(items.length) +
+    " of " +
+    AppUI.number(library.length) +
+    " projects";
+}
+function editProject(item, row) {
+  if (editingProject) return;
+  editingProject = item.id;
+  const editRow = element("tr", undefined, "inline-edit-row"),
+    cell = element("td");
+  cell.colSpan = 4;
+  const form = element("form", undefined, "project-edit-form"),
+    fields = element("div", undefined, "fields");
+  const title = element("input"),
+    author = element("input"),
+    t = element("label", "Project title"),
+    a = element("label", "Author");
+  title.value = item.title;
+  title.required = true;
+  title.maxLength = 300;
+  author.value = item.author;
+  author.maxLength = 300;
+  t.append(title);
+  a.append(author);
+  fields.append(t, a);
+  const actions = element("div", undefined, "row-actions"),
+    save = element("button", "Save", "primary"),
+    cancel = element("button", "Cancel", "outline");
+  save.type = "submit";
+  cancel.type = "button";
+  cancel.onclick = () => {
+    editingProject = null;
+    libraryKey = "";
+    drawLibrary();
+  };
+  actions.append(save, cancel);
+  form.append(fields, actions);
+  cell.append(form);
+  editRow.append(cell);
+  row.after(editRow);
+  title.focus();
+  form.onsubmit = (event) => {
+    event.preventDefault();
+    action(async () => {
+      await api("/projects/" + item.id + "/metadata", {
+        title: title.value,
+        author: author.value,
+      });
+      editingProject = null;
+      libraryKey = "";
+      notice("Project details saved.");
+    });
+  };
 }
 async function loadLibrary() {
-  const result = await api('/projects');
-  library = result.projects; engines = result.engines; speeds = result.speeds;
+  const result = await api("/projects");
+  library = result.projects;
+  engines = result.engines;
+  speeds = result.speeds;
   drawLibrary();
 }
 async function selectProject(id) {
   if (busy) return;
-  if (dirty && !window.confirm('Discard unsaved clip edits?')) return;
-  projectId = id; chapterId = null; clipId = null; dirty = false;
-  productionSignature = ''; soundDirty = false;
-  try { await refresh(true); drawLibrary(); } catch (error) { notice(error.message); }
+  if (dirty && !window.confirm("Discard unsaved clip edits?")) return;
+  projectId = id;
+  chapterId = null;
+  clipId = null;
+  dirty = false;
+  productionSignature = "";
+  soundDirty = false;
+  try {
+    await refresh(true);
+    drawLibrary();
+  } catch (error) {
+    notice(error.message);
+  }
+}
+function setView(view) {
+  if (!["script", "cast", "sound", "export"].includes(view)) view = "script";
+  activeView = view;
+  for (const target of document.querySelectorAll("[data-workspace]"))
+    target.hidden = target.dataset.workspace !== view;
+  for (const button of document.querySelectorAll("[data-view]")) {
+    button.classList.toggle("active", button.dataset.view === view);
+    button.setAttribute("aria-selected", String(button.dataset.view === view));
+  }
+  if (projectId)
+    history.replaceState(
+      null,
+      "",
+      "/studio?project=" +
+        encodeURIComponent(projectId) +
+        (view === "script" ? "" : "&view=" + view),
+    );
 }
 async function refresh(force = false) {
   if (!projectId || refreshBusy) return;
   const id = projectId;
   refreshBusy = true;
   try {
-    const next = await api('/projects/' + id);
+    const next = await api("/projects/" + id);
     if (projectId !== id) return;
     book = next;
-    if (!book.chapters.some(chapter => chapter.id === chapterId)) chapterId = book.chapters[0]?.id;
-    if (!chapterClips().some(clip => clip.id === clipId)) { clipId = chapterClips()[0]?.id; force = true; }
+    if (!book.chapters.some((chapter) => chapter.id === chapterId))
+      chapterId = book.chapters[0]?.id;
+    if (!chapterClips().some((clip) => clip.id === clipId)) {
+      clipId = chapterClips()[0]?.id;
+      force = true;
+    }
     drawBook();
     if (force || !dirty) drawInspector(force);
-  } finally { refreshBusy = false; }
+  } finally {
+    refreshBusy = false;
+  }
 }
 function drawBook() {
-  $('empty').hidden = true; $('workbench').hidden = false;
-  $('book-title').textContent = book.title;
-  $('book-author').textContent = [book.author, book.chapters.length + ' chapters'].filter(Boolean).join(' · ');
-  const clips = book.segments, completed = ready(clips);
+  $("projects-view").hidden = true;
+  $("editor-view").hidden = false;
+  $("workbench").hidden = false;
+  setView(activeView);
+  $("book-title").textContent = book.title;
+  $("book-author").textContent = [
+    book.author,
+    book.chapters.length + " chapters",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const clips = book.segments,
+    completed = ready(clips);
   const totalChars = clips.reduce((n, clip) => n + clip.text.length, 0);
-  const processedChars = clips.reduce((n, clip) => n + clip.text.length *
-    (clip.state === 'completed' ? 1 : clip.state === 'rendering' ? (clip.progress || 0) / 100 : 0), 0);
-  const percent = totalChars ? Math.floor(processedChars / totalChars * 100) : 0;
-  $('book-clips').textContent = completed + ' / ' + clips.length;
-  $('book-duration').textContent = duration(book.export_state === 'ready' && Number.isFinite(book.export_duration) ? book.export_duration : sum(clips.filter(c => c.state === 'completed'), 'duration'));
-  $('book-time').textContent = duration(sum(clips.filter(c => c.state === 'completed'), 'seconds'));
-  $('book-progress').value = percent; $('book-percent').textContent = percent + '%';
+  const processedChars = clips.reduce(
+    (n, clip) =>
+      n +
+      clip.text.length *
+        (clip.state === "completed"
+          ? 1
+          : clip.state === "rendering"
+            ? (clip.progress || 0) / 100
+            : 0),
+    0,
+  );
+  const percent = totalChars
+    ? Math.floor((processedChars / totalChars) * 100)
+    : 0;
+  $("book-clips").textContent = completed + " / " + clips.length;
+  $("book-duration").textContent = duration(
+    book.export_state === "ready" && Number.isFinite(book.export_duration)
+      ? book.export_duration
+      : sum(
+          clips.filter((c) => c.state === "completed"),
+          "duration",
+        ),
+  );
+  $("book-time").textContent = duration(
+    sum(
+      clips.filter((c) => c.state === "completed"),
+      "seconds",
+    ),
+  );
+  $("book-progress").value = percent;
+  $("book-percent").textContent = percent + "%";
   const queued = clips.filter(active).length;
-  const failed = clips.filter(c => c.state === 'failed').length;
-  $('book-status').textContent = analyzing() ? 'Analyzing dialogue and emotions on Orange Pi…' : exportActive() ? 'Assembling audiobook…' :
-    book.export_state === 'ready' ? 'Audiobook ready' :
-    book.export_state === 'failed' ? 'Export failed · ' + (book.export_error || '') :
-    queued ? queued + ' clips in queue · ' + (book.paused ? 'Paused' : book.cm5_waiting ? 'Waiting for Orange Pi' : '≈ ' + duration(book.eta_seconds) + ' remaining') :
-    failed ? failed + ' clips failed · retry to continue' : completed === clips.length ? 'Ready to export' : 'Draft';
-  $('render-all').disabled = busy || analyzing() || exportActive() || !clips.some(c => ['draft','failed','cancelled'].includes(c.state));
-  $('suggest').disabled = busy || analyzing() || book.production?.analysis_state === 'ready' || exportActive() || !clips.every(c => c.state === 'draft');
-  $('render-chapter').disabled = busy || analyzing() || exportActive() || !chapterClips().some(c => ['draft','failed','cancelled'].includes(c.state));
-  $('cancel').disabled = busy || (!queued && !exportActive());
-  $('export').disabled = busy || analyzing() || completed !== clips.length || !['draft','failed'].includes(book.export_state);
-  $('download').hidden = book.export_state !== 'ready';
-  $('download').href = '/api/studio/projects/' + book.id + '/audio';
-  $('book-preview').hidden = book.export_state !== 'ready';
-  const audio = $('book-audio');
-  if (book.export_state === 'ready') {
-    if (audio.getAttribute('src') !== $('download').getAttribute('href')) audio.setAttribute('src', $('download').getAttribute('href'));
-  } else if (audio.hasAttribute('src')) { audio.pause(); audio.removeAttribute('src'); audio.load(); }
+  const failed = clips.filter((c) => c.state === "failed").length;
+  $("book-status").textContent = book.archived
+    ? "Archived project"
+    : analyzing()
+      ? "Analyzing dialogue and emotions on Orange Pi…"
+      : exportActive()
+        ? "Assembling audiobook…"
+        : book.export_state === "ready"
+          ? "Audiobook ready"
+          : book.export_state === "failed"
+            ? "Export failed · " + (book.export_error || "")
+            : queued
+              ? queued +
+                " clips in queue · " +
+                (book.paused
+                  ? "Paused"
+                  : book.cm5_waiting
+                    ? "Waiting for Orange Pi"
+                    : "≈ " + duration(book.eta_seconds) + " remaining")
+              : failed
+                ? failed + " clips failed · retry to continue"
+                : completed === clips.length
+                  ? "Ready to export"
+                  : "Draft";
+  $("restore-project").hidden = !book.archived;
+  $("render-all").disabled =
+    book.archived ||
+    busy ||
+    analyzing() ||
+    exportActive() ||
+    !clips.some((c) => ["draft", "failed", "cancelled"].includes(c.state));
+  $("suggest").disabled =
+    book.archived ||
+    busy ||
+    analyzing() ||
+    book.production?.analysis_state === "ready" ||
+    exportActive() ||
+    !clips.every((c) => c.state === "draft");
+  $("render-chapter").disabled =
+    book.archived ||
+    busy ||
+    analyzing() ||
+    exportActive() ||
+    !chapterClips().some((c) =>
+      ["draft", "failed", "cancelled"].includes(c.state),
+    );
+  $("cancel").disabled = busy || (!queued && !exportActive());
+  $("export").disabled =
+    book.archived ||
+    busy ||
+    analyzing() ||
+    completed !== clips.length ||
+    !["draft", "failed"].includes(book.export_state);
+  $("export-description").textContent =
+    book.export_state === "ready"
+      ? "The audiobook is ready. Listen below or download the M4B file."
+      : exportActive()
+        ? "Assembling chapters and soundtrack…"
+        : completed !== clips.length
+          ? AppUI.number(completed) +
+            " of " +
+            AppUI.number(clips.length) +
+            " clips rendered. Complete the remaining clips before exporting."
+          : book.export_error ||
+            "All clips are ready. Export the chaptered audiobook.";
+  $("download").hidden = book.export_state !== "ready";
+  $("download").href = "/api/studio/projects/" + book.id + "/audio";
+  $("book-preview").hidden = book.export_state !== "ready";
+  const audio = $("book-audio");
+  if (book.export_state === "ready") {
+    if (audio.getAttribute("src") !== $("download").getAttribute("href"))
+      audio.setAttribute("src", $("download").getAttribute("href"));
+  } else if (audio.hasAttribute("src")) {
+    audio.pause();
+    audio.removeAttribute("src");
+    audio.load();
+  }
   drawProduction();
-  $('chapter-count').textContent = book.chapters.length;
-  $('chapters').replaceChildren(...book.chapters.map(chapter => {
-    const items = clips.filter(c => c.chapter_id === chapter.id);
-    const button = element('button', undefined, 'chapter-card' + (chapter.id === chapterId ? ' selected' : ''));
-    const p = element('progress'); p.max = items.length; p.value = ready(items);
-    button.append(element('strong', chapter.title || 'Chapter ' + (chapter.ordinal + 1)), element('small', ready(items) + ' / ' + items.length + ' ready'), p);
-    button.onclick = () => {
-      if (dirty && !window.confirm('Discard unsaved clip edits?')) return;
-      chapterId = chapter.id; clipId = chapterClips()[0]?.id; dirty = false; drawBook(); drawInspector(true);
-    };
-    return button;
-  }));
-  const chapter = book.chapters.find(c => c.id === chapterId);
-  $('chapter-title').textContent = chapter?.title || 'Chapter';
-  $('chapter-summary').textContent = chapterClips().length + ' clips · ' + duration(sum(chapterClips(), 'duration'));
-  $('clips').replaceChildren(...chapterClips().map(clip => {
-    const button = element('button', undefined, 'clip-card' + (clip.id === clipId ? ' selected' : ''));
-    const top = element('div', undefined, 'clip-top');
-    let status = clip.state;
-    if (clip.state === 'rendering') status += ' · ' + (clip.progress || 0) + '%';
-    top.append(element('span', String(clip.ordinal + 1).padStart(2, '0') + ' · ' + (clip.speaker || 'Narrator'), 'clip-name'),
-      element('span', status, 'clip-state ' + clip.state));
-    const excerpt = element('p', clip.text.length > 420 ? clip.text.slice(0, 420) + '…' : clip.text);
-    const bottom = element('div', undefined, 'clip-bottom');
-    bottom.append(element('span', clip.prefs.voice + ' · ' + clip.prefs.style + (clip.effect && clip.effect !== 'none' ? ' · ♪ ' + clip.effect : '')), element('span', clip.duration ? duration(clip.duration) : clip.text.length + ' chars'));
-    button.append(top, excerpt, bottom);
-    button.onclick = () => {
-      if (clipId === clip.id) return;
-      if (dirty && !window.confirm('Discard unsaved clip edits?')) return;
-      clipId = clip.id; dirty = false; drawBook(); drawInspector(true);
-    };
-    return button;
-  }));
+  $("chapter-count").textContent = book.chapters.length;
+  options(
+    $("chapter-select"),
+    book.chapters.map((chapter) => ({
+      id: chapter.id,
+      label: chapter.title || "Chapter " + (chapter.ordinal + 1),
+    })),
+    chapterId,
+  );
+  $("chapters").replaceChildren(
+    ...book.chapters.map((chapter) => {
+      const items = clips.filter((c) => c.chapter_id === chapter.id);
+      const button = element(
+        "button",
+        undefined,
+        "chapter-card" + (chapter.id === chapterId ? " selected" : ""),
+      );
+      const p = element("progress");
+      p.max = items.length;
+      p.value = ready(items);
+      button.append(
+        element("strong", chapter.title || "Chapter " + (chapter.ordinal + 1)),
+        element("small", ready(items) + " / " + items.length + " ready"),
+        p,
+      );
+      button.onclick = () => {
+        if (dirty && !window.confirm("Discard unsaved clip edits?")) return;
+        chapterId = chapter.id;
+        clipId = chapterClips()[0]?.id;
+        dirty = false;
+        drawBook();
+        drawInspector(true);
+      };
+      return button;
+    }),
+  );
+  const chapter = book.chapters.find((c) => c.id === chapterId);
+  $("chapter-title").textContent = chapter?.title || "Chapter";
+  $("chapter-summary").textContent =
+    chapterClips().length +
+    " clips · " +
+    duration(sum(chapterClips(), "duration"));
+  $("clips").replaceChildren(
+    ...chapterClips().map((clip) => {
+      const button = element(
+        "button",
+        undefined,
+        "clip-card" + (clip.id === clipId ? " selected" : ""),
+      );
+      const top = element("div", undefined, "clip-top");
+      let status = clip.state;
+      if (clip.state === "rendering")
+        status += " · " + (clip.progress || 0) + "%";
+      top.append(
+        element(
+          "span",
+          String(clip.ordinal + 1).padStart(2, "0") +
+            " · " +
+            (clip.speaker || "Narrator"),
+          "clip-name",
+        ),
+        element("span", status, "clip-state " + clip.state),
+      );
+      const excerpt = element(
+        "p",
+        clip.text.length > 420 ? clip.text.slice(0, 420) + "…" : clip.text,
+      );
+      const bottom = element("div", undefined, "clip-bottom");
+      bottom.append(
+        element(
+          "span",
+          clip.prefs.voice +
+            " · " +
+            clip.prefs.style +
+            (clip.effect && clip.effect !== "none" ? " · " + clip.effect : ""),
+        ),
+        element(
+          "span",
+          clip.duration ? duration(clip.duration) : clip.text.length + " chars",
+        ),
+      );
+      button.append(top, excerpt, bottom);
+      button.onclick = () => {
+        if (clipId === clip.id) {
+          if (matchMedia("(max-width: 760px)").matches)
+            $("clip-inspector").scrollIntoView({ block: "start" });
+          return;
+        }
+        if (dirty && !window.confirm("Discard unsaved clip edits?")) return;
+        clipId = clip.id;
+        dirty = false;
+        drawBook();
+        drawInspector(true);
+        if (matchMedia("(max-width: 760px)").matches)
+          $("clip-inspector").scrollIntoView({ block: "start" });
+      };
+      return button;
+    }),
+  );
 }
 function drawProduction() {
   const p = book.production;
   if (!p) return;
-  const locked = busy || analyzing() || exportActive() || book.segments.some(active);
-  $('direction-summary').textContent = analyzing() ? 'Analyzing dialogue and scenes…' :
-    p.error ? p.error : p.analyzer ? p.analyzer + ' · ' + p.model_groups + '/' + p.dialogue_groups + ' dialogue groups attributed by model · ' +
-      book.segments.filter(c => c.effect !== 'none').length + ' effects' : 'Direct a draft to detect characters, emotions and scenes.';
+  const locked =
+    book.archived ||
+    busy ||
+    analyzing() ||
+    exportActive() ||
+    book.segments.some(active);
+  $("direction-summary").textContent = analyzing()
+    ? "Analyzing dialogue and scenes…"
+    : p.error
+      ? p.error
+      : p.analyzer
+        ? p.analyzer +
+          " · " +
+          p.model_groups +
+          "/" +
+          p.dialogue_groups +
+          " dialogue groups attributed by model · " +
+          book.segments.filter((c) => c.effect !== "none").length +
+          " effects"
+        : "Direct a draft to detect characters, emotions and scenes.";
   const signature = JSON.stringify([book.id, p.cast, locked]);
   if (signature !== productionSignature) {
     productionSignature = signature;
-    $('cast-list').replaceChildren(...p.cast.map(role => {
-      const row = element('div', undefined, 'cast-row');
-      const label = element('div'); label.append(element('strong', role.name), element('small', role.clips + ' clips' + (role.mixed ? ' · mixed voices' : '')));
-      const eng = element('select'), voice = element('select'), speed = element('select');
-      eng.setAttribute('aria-label', role.name + ' engine'); voice.setAttribute('aria-label', role.name + ' voice'); speed.setAttribute('aria-label', role.name + ' speed');
-      options(eng, engines.map(e => ({id:e.id,label:e.name+' · '+e.backend})), role.engine);
-      const update = (desired, desiredSpeed) => {
-        const selectedEngine = engines.find(e=>e.id===eng.value);
-        options(voice, selectedEngine?.voices || [], desired);
-        options(speed,(selectedEngine?.speeds || speeds).map(s=>({id:s,label:s.toFixed(1)+'×'})),desiredSpeed ?? 1);
-      };
-      update(role.voice,role.speed); eng.onchange = () => update();
-      const apply = element('button','Apply','outline'); apply.type='button';
-      apply.onclick = () => action(async () => {
-        await api('/projects/'+book.id+'/cast',{speaker:role.name,engine:eng.value,voice:voice.value,speed:Number(speed.value)});
-        $('clip-form').dataset.clip = '';
-      });
-      for (const control of [eng,voice,speed,apply]) control.disabled = locked;
-      row.append(label,eng,voice,speed,apply); return row;
-    }));
+    $("cast-list").replaceChildren(
+      ...p.cast.map((role) => {
+        const row = element("div", undefined, "cast-row");
+        const label = element("div");
+        label.append(
+          element("strong", role.name),
+          element(
+            "small",
+            role.clips + " clips" + (role.mixed ? " · mixed voices" : ""),
+          ),
+        );
+        const eng = element("select"),
+          voice = element("select"),
+          speed = element("select");
+        eng.setAttribute("aria-label", role.name + " engine");
+        voice.setAttribute("aria-label", role.name + " voice");
+        speed.setAttribute("aria-label", role.name + " speed");
+        options(
+          eng,
+          engines.map((e) => ({ id: e.id, label: e.name + " · " + e.backend })),
+          role.engine,
+        );
+        const update = (desired, desiredSpeed) => {
+          const selectedEngine = engines.find((e) => e.id === eng.value);
+          options(voice, selectedEngine?.voices || [], desired);
+          options(
+            speed,
+            (selectedEngine?.speeds || speeds).map((s) => ({
+              id: s,
+              label: s.toFixed(1) + "×",
+            })),
+            desiredSpeed ?? 1,
+          );
+        };
+        update(role.voice, role.speed);
+        eng.onchange = () => update();
+        const apply = element("button", "Apply", "outline");
+        apply.type = "button";
+        apply.onclick = () =>
+          action(async () => {
+            await api("/projects/" + book.id + "/cast", {
+              speaker: role.name,
+              engine: eng.value,
+              voice: voice.value,
+              speed: Number(speed.value),
+            });
+            $("clip-form").dataset.clip = "";
+          });
+        for (const control of [eng, voice, speed, apply])
+          control.disabled = locked;
+        row.append(label, eng, voice, speed, apply);
+        return row;
+      }),
+    );
   }
   if (!soundDirty) {
-    $('sound-enabled').checked = p.sound.enabled;
-    for (const key of ['music','ambience','effect']) $(key+'-level').value = Math.round(p.sound[key]*100);
+    $("sound-enabled").checked = p.sound.enabled;
+    for (const key of ["music", "ambience", "effect"])
+      $(key + "-level").value = Math.round(p.sound[key] * 100);
     drawSoundLevels();
   }
-  for (const id of ['sound-enabled','music-level','ambience-level','effect-level','save-sound']) $(id).disabled = locked;
+  for (const id of [
+    "sound-enabled",
+    "music-level",
+    "ambience-level",
+    "effect-level",
+    "save-sound",
+  ])
+    $(id).disabled = locked;
 }
 function drawSoundLevels() {
-  for (const key of ['music','ambience','effect']) $(key+'-value').textContent = $(key+'-level').value + '%';
+  for (const key of ["music", "ambience", "effect"])
+    $(key + "-value").textContent = $(key + "-level").value + "%";
 }
 function voiceOptions(prefs = {}) {
-  const engine = engines.find(e => e.id === $('engine').value);
+  const engine = engines.find((e) => e.id === $("engine").value);
   if (!engine) return;
-  options($('voice'), engine.voices, prefs.voice);
-  options($('style'), engine.styles, prefs.style);
-  options($('speed'),(engine.speeds||speeds).map(speed=>({id:speed,label:speed.toFixed(1)+'×'})),prefs.speed ?? Number($('speed').value||1));
-  $('engine-hint').textContent = engine.backend === 'CUDA' ? 'Jetson CUDA · streaming' : engine.backend.includes('NPU') ? 'Orange Pi ' + engine.backend + ' · streaming' : /-cm5-/.test(engine.id) ? 'Orange Pi CPU · streaming' : 'Jetson CPU · streaming';
+  options($("voice"), engine.voices, prefs.voice);
+  options($("style"), engine.styles, prefs.style);
+  options(
+    $("speed"),
+    (engine.speeds || speeds).map((speed) => ({
+      id: speed,
+      label: speed.toFixed(1) + "×",
+    })),
+    prefs.speed ?? Number($("speed").value || 1),
+  );
+  $("engine-hint").textContent =
+    engine.backend === "CUDA"
+      ? "Jetson CUDA · streaming"
+      : engine.backend.includes("NPU")
+        ? "Orange Pi " + engine.backend + " · streaming"
+        : /-cm5-/.test(engine.id)
+          ? "Orange Pi CPU · streaming"
+          : "Jetson CPU · streaming";
 }
 function drawInspector(force = false) {
   const clip = selected();
   if (!clip) return;
-  const locked = active(clip) || analyzing() || exportActive() || busy;
-  $('clip-position').textContent = 'Clip ' + (clip.ordinal + 1) + ' · ' + clip.state;
-  if (force || $('clip-form').dataset.clip !== clip.id) {
-    $('clip-form').dataset.clip = clip.id;
-    $('speaker').value = clip.speaker;
-    $('clip-text').value = clip.text;
-    options($('engine'), engines.map(e => ({id: e.id, label: e.name + ' · ' + e.backend})), clip.prefs.engine);
+  const locked =
+    book.archived || active(clip) || analyzing() || exportActive() || busy;
+  $("clip-position").textContent =
+    "Clip " + (clip.ordinal + 1) + " · " + clip.state;
+  if (force || $("clip-form").dataset.clip !== clip.id) {
+    $("clip-form").dataset.clip = clip.id;
+    $("speaker").value = clip.speaker;
+    $("clip-text").value = clip.text;
+    options(
+      $("engine"),
+      engines.map((e) => ({ id: e.id, label: e.name + " · " + e.backend })),
+      clip.prefs.engine,
+    );
     voiceOptions(clip.prefs);
     dirty = false;
-    $('detected-emotion').textContent = 'Detected emotion · ' + (clip.emotion || 'neutral') + ' · ' + (clip.direction_method || 'manual');
-    $('ambient').value = clip.ambient; $('effect').value = clip.effect; $('offset').value = clip.offset_ms;
+    $("detected-emotion").textContent =
+      "Detected emotion · " +
+      (clip.emotion || "neutral") +
+      " · " +
+      (clip.direction_method || "manual");
+    $("ambient").value = clip.ambient;
+    $("effect").value = clip.effect;
+    $("offset").value = clip.offset_ms;
   }
-  for (const id of ['speaker','clip-text','engine','voice','style','speed','save']) $(id).disabled = locked;
-  $('render-clip').disabled = locked || (clip.state === 'completed' && !dirty);
-  $('save').disabled = locked || !dirty;
-  for (const id of ['ambient','effect','offset','save-cue']) $(id).disabled = locked || book.segments.some(active);
-  $('preview').hidden = clip.state !== 'completed';
-  $('clip-feedback').textContent = clip.error || (dirty ? 'Unsaved changes' : clip.state === 'rendering' ? 'Generating speech…' : '');
-  if (clip.state === 'completed') {
-    const src = '/api/studio/segments/' + clip.id + '/audio';
-    if ($('clip-audio').getAttribute('src') !== src) $('clip-audio').src = src;
-    $('preview-meta').textContent = duration(clip.duration) + ' audio · ' + duration(clip.seconds) + ' generation';
-  } else if ($('clip-audio').hasAttribute('src')) {
-    $('clip-audio').pause(); $('clip-audio').removeAttribute('src'); $('clip-audio').load();
+  for (const id of [
+    "speaker",
+    "clip-text",
+    "engine",
+    "voice",
+    "style",
+    "speed",
+    "save",
+  ])
+    $(id).disabled = locked;
+  $("render-clip").disabled = locked || (clip.state === "completed" && !dirty);
+  $("save").disabled = locked || !dirty;
+  for (const id of ["ambient", "effect", "offset", "save-cue"])
+    $(id).disabled = locked || book.segments.some(active);
+  $("preview").hidden = clip.state !== "completed";
+  $("clip-feedback").textContent =
+    clip.error ||
+    (dirty
+      ? "Unsaved changes"
+      : clip.state === "rendering"
+        ? "Generating speech…"
+        : "");
+  if (clip.state === "completed") {
+    const src = "/api/studio/segments/" + clip.id + "/audio";
+    if ($("clip-audio").getAttribute("src") !== src) $("clip-audio").src = src;
+    $("preview-meta").textContent =
+      duration(clip.duration) +
+      " audio · " +
+      duration(clip.seconds) +
+      " generation";
+  } else if ($("clip-audio").hasAttribute("src")) {
+    $("clip-audio").pause();
+    $("clip-audio").removeAttribute("src");
+    $("clip-audio").load();
   }
 }
 async function action(callback) {
   if (busy) return;
-  busy = true; notice('');
-  try { await callback(); } catch (error) { notice(error.message); }
-  finally {
+  busy = true;
+  notice("");
+  try {
+    await callback();
+  } catch (error) {
+    notice(error.message);
+  } finally {
     busy = false;
-    try { await loadLibrary(); await refresh(); } catch (error) { notice(error.message); }
+    try {
+      await loadLibrary();
+      await refresh();
+    } catch (error) {
+      notice(error.message);
+    }
   }
 }
 async function save() {
   const clip = selected();
   if (!dirty || !clip) return;
-  await api('/segments/' + clip.id, {text: $('clip-text').value, speaker: $('speaker').value,
-    prefs: {engine: $('engine').value, voice: $('voice').value, style: $('style').value, speed: Number($('speed').value), format: 'wav'}});
+  await api("/segments/" + clip.id, {
+    text: $("clip-text").value,
+    speaker: $("speaker").value,
+    prefs: {
+      engine: $("engine").value,
+      voice: $("voice").value,
+      style: $("style").value,
+      speed: Number($("speed").value),
+      format: "wav",
+    },
+  });
   dirty = false;
 }
-const queue = scope => action(async () => {
-  if (dirty) await save();
-  await api('/projects/' + projectId + '/render', scope);
-});
-$('render-all').onclick = () => queue({});
-$('suggest').onclick = () => action(async () => {
-  if (dirty) await save();
-  await api('/projects/' + projectId + '/direct', {});
-  $('clip-form').dataset.clip = '';
-  notice('Book direction started. Character voices and soundtrack cues will appear when analysis finishes.');
-});
-$('sound-form').oninput = () => { soundDirty = true; drawSoundLevels(); };
-$('sound-form').onsubmit = event => {
+const queue = (scope) =>
+  action(async () => {
+    if (dirty) await save();
+    await api("/projects/" + projectId + "/render", scope);
+  });
+$("render-all").onclick = () => queue({});
+$("suggest").onclick = () =>
+  action(async () => {
+    if (dirty) await save();
+    await api("/projects/" + projectId + "/direct", {});
+    $("clip-form").dataset.clip = "";
+    notice(
+      "Book direction started. Character voices and soundtrack cues will appear when analysis finishes.",
+    );
+  });
+$("sound-form").oninput = () => {
+  soundDirty = true;
+  drawSoundLevels();
+};
+$("sound-form").onsubmit = (event) => {
   event.preventDefault();
   action(async () => {
-    await api('/projects/'+projectId+'/sound',{enabled:$('sound-enabled').checked,music:Number($('music-level').value)/100,
-      ambience:Number($('ambience-level').value)/100,effect:Number($('effect-level').value)/100});
+    await api("/projects/" + projectId + "/sound", {
+      enabled: $("sound-enabled").checked,
+      music: Number($("music-level").value) / 100,
+      ambience: Number($("ambience-level").value) / 100,
+      effect: Number($("effect-level").value) / 100,
+    });
     soundDirty = false;
   });
 };
-$('cue-form').onsubmit = event => {
+$("cue-form").onsubmit = (event) => {
   event.preventDefault();
   action(async () => {
-    await api('/segments/'+clipId+'/cue',{ambient:$('ambient').value,effect:$('effect').value,offset_ms:Number($('offset').value)});
-    $('clip-form').dataset.clip = '';
+    await api("/segments/" + clipId + "/cue", {
+      ambient: $("ambient").value,
+      effect: $("effect").value,
+      offset_ms: Number($("offset").value),
+    });
+    $("clip-form").dataset.clip = "";
   });
 };
-$('render-chapter').onclick = () => queue({chapter_id: chapterId});
-$('render-clip').onclick = () => queue({segment_id: clipId});
-$('cancel').onclick = () => action(() => api('/projects/' + projectId + '/cancel', {}));
-$('export').onclick = () => action(() => api('/projects/' + projectId + '/export', {}));
-$('clip-form').onsubmit = event => { event.preventDefault(); action(save); };
-$('clip-form').oninput = () => { dirty = true; drawInspector(); };
-$('engine').onchange = () => { voiceOptions(); dirty = true; drawInspector(); };
-const showNew = () => $('new-dialog').showModal();
-for (const id of ['new','new-book','empty-create']) $(id).onclick = showNew;
-$('close-dialog').onclick = () => $('new-dialog').close();
-$('import-button').onclick = () => $('book-file').click();
-$('dialog-import').onclick = () => { $('new-dialog').close(); $('book-file').click(); };
-$('new-form').onsubmit = event => {
+$("render-chapter").onclick = () => queue({ chapter_id: chapterId });
+$("render-clip").onclick = () => queue({ segment_id: clipId });
+$("cancel").onclick = () =>
+  action(() => api("/projects/" + projectId + "/cancel", {}));
+$("export").onclick = () =>
+  action(() => api("/projects/" + projectId + "/export", {}));
+$("clip-form").onsubmit = (event) => {
+  event.preventDefault();
+  action(save);
+};
+$("clip-form").oninput = () => {
+  dirty = true;
+  drawInspector();
+};
+$("engine").onchange = () => {
+  voiceOptions();
+  dirty = true;
+  drawInspector();
+};
+function showNew(show) {
+  $("create-panel").hidden = !show;
+  $("new-book").setAttribute("aria-expanded", String(show));
+  if (show) $("title").focus();
+}
+$("new-book").onclick = () => showNew($("create-panel").hidden);
+$("close-create").onclick = () => showNew(false);
+$("import-button").onclick = () => $("book-file").click();
+$("new-form").onsubmit = (event) => {
   event.preventDefault();
   action(async () => {
     const chapterTitle = /^(?:#{1,3}\s+.+|(?:Chapter|Розділ|Частина)\s+.+)$/i;
-    const chapters = []; let title = 'Chapter 1', lines = [];
-    for (const line of $('book-text').value.split(/\r?\n/)) {
+    const chapters = [];
+    let title = "Chapter 1",
+      lines = [];
+    for (const line of $("book-text").value.split(/\r?\n/)) {
       if (chapterTitle.test(line.trim())) {
-        if (lines.join('\n').trim()) chapters.push({title, text: lines.join('\n')});
-        title = line.trim().replace(/^#+\s*/, ''); lines = [];
+        if (lines.join("\n").trim())
+          chapters.push({ title, text: lines.join("\n") });
+        title = line.trim().replace(/^#+\s*/, "");
+        lines = [];
       } else lines.push(line);
     }
-    if (lines.join('\n').trim()) chapters.push({title, text: lines.join('\n')});
-    const result = await api('/projects', {title: $('title').value, author: $('author').value, chapters});
-    $('new-dialog').close(); $('new-form').reset();
-    projectId = result.id; chapterId = null; clipId = null; dirty = false;
+    if (lines.join("\n").trim())
+      chapters.push({ title, text: lines.join("\n") });
+    const result = await api("/projects", {
+      title: $("title").value,
+      author: $("author").value,
+      chapters,
+    });
+    showNew(false);
+    $("new-form").reset();
+    activeView = "script";
+    projectId = result.id;
+    chapterId = null;
+    clipId = null;
+    dirty = false;
+    activeView = "script";
   });
 };
-$('book-file').onchange = () => {
-  const file = $('book-file').files[0];
+$("book-file").onchange = () => {
+  const file = $("book-file").files[0];
   if (!file) return;
   action(async () => {
-    const result = await api('/import?filename=' + encodeURIComponent(file.name), file, true);
-    projectId = result.id; chapterId = null; clipId = null; dirty = false;
+    const result = await api(
+      "/import?filename=" + encodeURIComponent(file.name),
+      file,
+      true,
+    );
+    projectId = result.id;
+    chapterId = null;
+    clipId = null;
+    dirty = false;
+    activeView = "script";
   });
-  $('book-file').value = '';
+  $("book-file").value = "";
 };
-window.addEventListener('beforeunload', event => { if (dirty) { event.preventDefault(); event.returnValue = ''; } });
+$("project-search").oninput = () => {
+  libraryKey = "";
+  drawLibrary();
+};
+$("project-filter").onchange = () => {
+  editingProject = null;
+  libraryKey = "";
+  drawLibrary();
+};
+$("chapter-select").onchange = () => {
+  if (dirty && !window.confirm("Discard unsaved clip edits?")) {
+    $("chapter-select").value = chapterId;
+    return;
+  }
+  chapterId = $("chapter-select").value;
+  clipId = chapterClips()[0]?.id;
+  dirty = false;
+  drawBook();
+  drawInspector(true);
+};
+for (const button of document.querySelectorAll("[data-view]"))
+  button.onclick = () => setView(button.dataset.view);
+$("restore-project").onclick = () =>
+  action(() => api("/projects/" + projectId + "/archive", { archived: false }));
+window.addEventListener("beforeunload", (event) => {
+  if (dirty) {
+    event.preventDefault();
+    event.returnValue = "";
+  }
+});
 (async () => {
   try {
     await loadLibrary();
-    const requested = new URLSearchParams(location.search).get('project');
-    if (library.length) await selectProject(library.find(item => item.id === requested)?.id || library[0].id);
-  } catch (error) { notice(error.message); }
+    const params = new URLSearchParams(location.search),
+      requested = params.get("project");
+    activeView = params.get("view") || "script";
+    if (requested) await selectProject(requested);
+    else if (params.has("new")) showNew(true);
+  } catch (error) {
+    notice(error.message);
+  }
   setInterval(async () => {
     if (busy) return;
     try {
       await loadLibrary();
-      const current = library.find(item => item.id === projectId);
-      if (!book || book.id !== projectId || book.segments.some(active) || exportActive() || analyzing() ||
-          current?.queued || current?.completed !== ready(book.segments) || current?.export_state !== book.export_state) await refresh();
-    } catch (error) { notice(error.message); }
+      const current = library.find((item) => item.id === projectId);
+      if (
+        !book ||
+        book.id !== projectId ||
+        book.segments.some(active) ||
+        exportActive() ||
+        analyzing() ||
+        current?.queued ||
+        current?.completed !== ready(book.segments) ||
+        current?.export_state !== book.export_state
+      )
+        await refresh();
+    } catch (error) {
+      notice(error.message);
+    }
   }, 3000);
 })();

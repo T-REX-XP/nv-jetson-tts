@@ -1,0 +1,912 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-22T21:39:40.181Z",
+  "title": "Design System: Jetson TTS",
+  "extensions": {
+    "colorMeta": {
+      "accent": {
+        "role": "primary",
+        "displayName": "Electric Indigo",
+        "tonalRamp": [
+          "oklch(15% 0.211 276.4)",
+          "oklch(26% 0.211 276.4)",
+          "oklch(38% 0.211 276.4)",
+          "oklch(49% 0.211 276.4)",
+          "oklch(60% 0.211 276.4)",
+          "oklch(72% 0.211 276.4)",
+          "oklch(83% 0.211 276.4)",
+          "oklch(95% 0.211 276.4)"
+        ]
+      },
+      "accent-hover": {
+        "role": "primary",
+        "displayName": "Deep Indigo",
+        "tonalRamp": [
+          "oklch(15% 0.207 274.8)",
+          "oklch(26% 0.207 274.8)",
+          "oklch(38% 0.207 274.8)",
+          "oklch(49% 0.207 274.8)",
+          "oklch(60% 0.207 274.8)",
+          "oklch(72% 0.207 274.8)",
+          "oklch(83% 0.207 274.8)",
+          "oklch(95% 0.207 274.8)"
+        ]
+      },
+      "accent-soft": {
+        "role": "primary",
+        "displayName": "Indigo Wash",
+        "tonalRamp": [
+          "oklch(15% 0.070 274.8)",
+          "oklch(26% 0.070 274.8)",
+          "oklch(38% 0.070 274.8)",
+          "oklch(49% 0.070 274.8)",
+          "oklch(60% 0.070 274.8)",
+          "oklch(72% 0.070 274.8)",
+          "oklch(83% 0.070 274.8)",
+          "oklch(95% 0.070 274.8)"
+        ]
+      },
+      "accent-ink": {
+        "role": "primary",
+        "displayName": "Indigo Ink",
+        "tonalRamp": [
+          "oklch(15% 0.187 275.3)",
+          "oklch(26% 0.187 275.3)",
+          "oklch(38% 0.187 275.3)",
+          "oklch(49% 0.187 275.3)",
+          "oklch(60% 0.187 275.3)",
+          "oklch(72% 0.187 275.3)",
+          "oklch(83% 0.187 275.3)",
+          "oklch(95% 0.187 275.3)"
+        ]
+      },
+      "accent-dark": {
+        "role": "primary",
+        "displayName": "Luminous Indigo",
+        "tonalRamp": [
+          "oklch(15% 0.187 280.7)",
+          "oklch(26% 0.187 280.7)",
+          "oklch(38% 0.187 280.7)",
+          "oklch(49% 0.187 280.7)",
+          "oklch(60% 0.187 280.7)",
+          "oklch(72% 0.187 280.7)",
+          "oklch(83% 0.187 280.7)",
+          "oklch(95% 0.187 280.7)"
+        ]
+      },
+      "accent-hover-dark": {
+        "role": "primary",
+        "displayName": "Luminous Indigo Hover",
+        "tonalRamp": [
+          "oklch(15% 0.166 281.8)",
+          "oklch(26% 0.166 281.8)",
+          "oklch(38% 0.166 281.8)",
+          "oklch(49% 0.166 281.8)",
+          "oklch(60% 0.166 281.8)",
+          "oklch(72% 0.166 281.8)",
+          "oklch(83% 0.166 281.8)",
+          "oklch(95% 0.166 281.8)"
+        ]
+      },
+      "accent-soft-dark": {
+        "role": "primary",
+        "displayName": "Dark Indigo Wash",
+        "tonalRamp": [
+          "oklch(15% 0.082 276.1)",
+          "oklch(26% 0.082 276.1)",
+          "oklch(38% 0.082 276.1)",
+          "oklch(49% 0.082 276.1)",
+          "oklch(60% 0.082 276.1)",
+          "oklch(72% 0.082 276.1)",
+          "oklch(83% 0.082 276.1)",
+          "oklch(95% 0.082 276.1)"
+        ]
+      },
+      "accent-ink-dark": {
+        "role": "primary",
+        "displayName": "Pale Indigo Ink",
+        "tonalRamp": [
+          "oklch(15% 0.131 281.1)",
+          "oklch(26% 0.131 281.1)",
+          "oklch(38% 0.131 281.1)",
+          "oklch(49% 0.131 281.1)",
+          "oklch(60% 0.131 281.1)",
+          "oklch(72% 0.131 281.1)",
+          "oklch(83% 0.131 281.1)",
+          "oklch(95% 0.131 281.1)"
+        ]
+      },
+      "success": {
+        "role": "semantic",
+        "displayName": "Success Green",
+        "tonalRamp": [
+          "oklch(15% 0.100 173.2)",
+          "oklch(26% 0.100 173.2)",
+          "oklch(38% 0.100 173.2)",
+          "oklch(49% 0.100 173.2)",
+          "oklch(60% 0.100 173.2)",
+          "oklch(72% 0.100 173.2)",
+          "oklch(83% 0.100 173.2)",
+          "oklch(95% 0.100 173.2)"
+        ]
+      },
+      "success-bg": {
+        "role": "semantic",
+        "displayName": "Mint Wash",
+        "tonalRamp": [
+          "oklch(15% 0.048 243.4)",
+          "oklch(26% 0.048 243.4)",
+          "oklch(38% 0.048 243.4)",
+          "oklch(49% 0.048 243.4)",
+          "oklch(60% 0.048 243.4)",
+          "oklch(72% 0.048 243.4)",
+          "oklch(83% 0.048 243.4)",
+          "oklch(95% 0.048 243.4)"
+        ]
+      },
+      "warning": {
+        "role": "semantic",
+        "displayName": "Waiting Amber",
+        "tonalRamp": [
+          "oklch(15% 0.095 50.5)",
+          "oklch(26% 0.095 50.5)",
+          "oklch(38% 0.095 50.5)",
+          "oklch(49% 0.095 50.5)",
+          "oklch(60% 0.095 50.5)",
+          "oklch(72% 0.095 50.5)",
+          "oklch(83% 0.095 50.5)",
+          "oklch(95% 0.095 50.5)"
+        ]
+      },
+      "warning-bg": {
+        "role": "semantic",
+        "displayName": "Amber Wash",
+        "tonalRamp": [
+          "oklch(15% 0.018 292.0)",
+          "oklch(26% 0.018 292.0)",
+          "oklch(38% 0.018 292.0)",
+          "oklch(49% 0.018 292.0)",
+          "oklch(60% 0.018 292.0)",
+          "oklch(72% 0.018 292.0)",
+          "oklch(83% 0.018 292.0)",
+          "oklch(95% 0.018 292.0)"
+        ]
+      },
+      "danger": {
+        "role": "semantic",
+        "displayName": "Failure Rose",
+        "tonalRamp": [
+          "oklch(15% 0.167 5.9)",
+          "oklch(26% 0.167 5.9)",
+          "oklch(38% 0.167 5.9)",
+          "oklch(49% 0.167 5.9)",
+          "oklch(60% 0.167 5.9)",
+          "oklch(72% 0.167 5.9)",
+          "oklch(83% 0.167 5.9)",
+          "oklch(95% 0.167 5.9)"
+        ]
+      },
+      "danger-bg": {
+        "role": "semantic",
+        "displayName": "Rose Wash",
+        "tonalRamp": [
+          "oklch(15% 0.054 291.0)",
+          "oklch(26% 0.054 291.0)",
+          "oklch(38% 0.054 291.0)",
+          "oklch(49% 0.054 291.0)",
+          "oklch(60% 0.054 291.0)",
+          "oklch(72% 0.054 291.0)",
+          "oklch(83% 0.054 291.0)",
+          "oklch(95% 0.054 291.0)"
+        ]
+      },
+      "success-dark": {
+        "role": "semantic",
+        "displayName": "Light Success Green",
+        "tonalRamp": [
+          "oklch(15% 0.119 181.4)",
+          "oklch(26% 0.119 181.4)",
+          "oklch(38% 0.119 181.4)",
+          "oklch(49% 0.119 181.4)",
+          "oklch(60% 0.119 181.4)",
+          "oklch(72% 0.119 181.4)",
+          "oklch(83% 0.119 181.4)",
+          "oklch(95% 0.119 181.4)"
+        ]
+      },
+      "success-bg-dark": {
+        "role": "semantic",
+        "displayName": "Dark Mint Wash",
+        "tonalRamp": [
+          "oklch(15% 0.050 196.1)",
+          "oklch(26% 0.050 196.1)",
+          "oklch(38% 0.050 196.1)",
+          "oklch(49% 0.050 196.1)",
+          "oklch(60% 0.050 196.1)",
+          "oklch(72% 0.050 196.1)",
+          "oklch(83% 0.050 196.1)",
+          "oklch(95% 0.050 196.1)"
+        ]
+      },
+      "warning-dark": {
+        "role": "semantic",
+        "displayName": "Light Waiting Amber",
+        "tonalRamp": [
+          "oklch(15% 0.073 59.6)",
+          "oklch(26% 0.073 59.6)",
+          "oklch(38% 0.073 59.6)",
+          "oklch(49% 0.073 59.6)",
+          "oklch(60% 0.073 59.6)",
+          "oklch(72% 0.073 59.6)",
+          "oklch(83% 0.073 59.6)",
+          "oklch(95% 0.073 59.6)"
+        ]
+      },
+      "warning-bg-dark": {
+        "role": "semantic",
+        "displayName": "Dark Amber Wash",
+        "tonalRamp": [
+          "oklch(15% 0.024 47.1)",
+          "oklch(26% 0.024 47.1)",
+          "oklch(38% 0.024 47.1)",
+          "oklch(49% 0.024 47.1)",
+          "oklch(60% 0.024 47.1)",
+          "oklch(72% 0.024 47.1)",
+          "oklch(83% 0.024 47.1)",
+          "oklch(95% 0.024 47.1)"
+        ]
+      },
+      "danger-dark": {
+        "role": "semantic",
+        "displayName": "Light Failure Rose",
+        "tonalRamp": [
+          "oklch(15% 0.127 349.1)",
+          "oklch(26% 0.127 349.1)",
+          "oklch(38% 0.127 349.1)",
+          "oklch(49% 0.127 349.1)",
+          "oklch(60% 0.127 349.1)",
+          "oklch(72% 0.127 349.1)",
+          "oklch(83% 0.127 349.1)",
+          "oklch(95% 0.127 349.1)"
+        ]
+      },
+      "danger-bg-dark": {
+        "role": "semantic",
+        "displayName": "Dark Rose Wash",
+        "tonalRamp": [
+          "oklch(15% 0.061 336.2)",
+          "oklch(26% 0.061 336.2)",
+          "oklch(38% 0.061 336.2)",
+          "oklch(49% 0.061 336.2)",
+          "oklch(60% 0.061 336.2)",
+          "oklch(72% 0.061 336.2)",
+          "oklch(83% 0.061 336.2)",
+          "oklch(95% 0.061 336.2)"
+        ]
+      },
+      "bg": {
+        "role": "neutral",
+        "displayName": "Slate Canvas",
+        "tonalRamp": [
+          "oklch(15% 0.057 269.8)",
+          "oklch(26% 0.057 269.8)",
+          "oklch(38% 0.057 269.8)",
+          "oklch(49% 0.057 269.8)",
+          "oklch(60% 0.057 269.8)",
+          "oklch(72% 0.057 269.8)",
+          "oklch(83% 0.057 269.8)",
+          "oklch(95% 0.057 269.8)"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Paper White",
+        "tonalRamp": [
+          "oklch(15% 0.052 270.0)",
+          "oklch(26% 0.052 270.0)",
+          "oklch(38% 0.052 270.0)",
+          "oklch(49% 0.052 270.0)",
+          "oklch(60% 0.052 270.0)",
+          "oklch(72% 0.052 270.0)",
+          "oklch(83% 0.052 270.0)",
+          "oklch(95% 0.052 270.0)"
+        ]
+      },
+      "surface-alt": {
+        "role": "neutral",
+        "displayName": "Cool Inset Surface",
+        "tonalRamp": [
+          "oklch(15% 0.055 270.1)",
+          "oklch(26% 0.055 270.1)",
+          "oklch(38% 0.055 270.1)",
+          "oklch(49% 0.055 270.1)",
+          "oklch(60% 0.055 270.1)",
+          "oklch(72% 0.055 270.1)",
+          "oklch(83% 0.055 270.1)",
+          "oklch(95% 0.055 270.1)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Graphite Ink",
+        "tonalRamp": [
+          "oklch(15% 0.057 264.8)",
+          "oklch(26% 0.057 264.8)",
+          "oklch(38% 0.057 264.8)",
+          "oklch(49% 0.057 264.8)",
+          "oklch(60% 0.057 264.8)",
+          "oklch(72% 0.057 264.8)",
+          "oklch(83% 0.057 264.8)",
+          "oklch(95% 0.057 264.8)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Slate Text",
+        "tonalRamp": [
+          "oklch(15% 0.063 263.1)",
+          "oklch(26% 0.063 263.1)",
+          "oklch(38% 0.063 263.1)",
+          "oklch(49% 0.063 263.1)",
+          "oklch(60% 0.063 263.1)",
+          "oklch(72% 0.063 263.1)",
+          "oklch(83% 0.063 263.1)",
+          "oklch(95% 0.063 263.1)"
+        ]
+      },
+      "subtle": {
+        "role": "neutral",
+        "displayName": "Quiet Slate",
+        "tonalRamp": [
+          "oklch(15% 0.063 262.8)",
+          "oklch(26% 0.063 262.8)",
+          "oklch(38% 0.063 262.8)",
+          "oklch(49% 0.063 262.8)",
+          "oklch(60% 0.063 262.8)",
+          "oklch(72% 0.063 262.8)",
+          "oklch(83% 0.063 262.8)",
+          "oklch(95% 0.063 262.8)"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Slate Divider",
+        "tonalRamp": [
+          "oklch(15% 0.060 268.3)",
+          "oklch(26% 0.060 268.3)",
+          "oklch(38% 0.060 268.3)",
+          "oklch(49% 0.060 268.3)",
+          "oklch(60% 0.060 268.3)",
+          "oklch(72% 0.060 268.3)",
+          "oklch(83% 0.060 268.3)",
+          "oklch(95% 0.060 268.3)"
+        ]
+      },
+      "line-strong": {
+        "role": "neutral",
+        "displayName": "Control Border",
+        "tonalRamp": [
+          "oklch(15% 0.067 266.2)",
+          "oklch(26% 0.067 266.2)",
+          "oklch(38% 0.067 266.2)",
+          "oklch(49% 0.067 266.2)",
+          "oklch(60% 0.067 266.2)",
+          "oklch(72% 0.067 266.2)",
+          "oklch(83% 0.067 266.2)",
+          "oklch(95% 0.067 266.2)"
+        ]
+      },
+      "sidebar": {
+        "role": "neutral",
+        "displayName": "Graphite Navigation",
+        "tonalRamp": [
+          "oklch(15% 0.044 263.1)",
+          "oklch(26% 0.044 263.1)",
+          "oklch(38% 0.044 263.1)",
+          "oklch(49% 0.044 263.1)",
+          "oklch(60% 0.044 263.1)",
+          "oklch(72% 0.044 263.1)",
+          "oklch(83% 0.044 263.1)",
+          "oklch(95% 0.044 263.1)"
+        ]
+      },
+      "sidebar-text": {
+        "role": "neutral",
+        "displayName": "Navigation Text",
+        "tonalRamp": [
+          "oklch(15% 0.066 268.0)",
+          "oklch(26% 0.066 268.0)",
+          "oklch(38% 0.066 268.0)",
+          "oklch(49% 0.066 268.0)",
+          "oklch(60% 0.066 268.0)",
+          "oklch(72% 0.066 268.0)",
+          "oklch(83% 0.066 268.0)",
+          "oklch(95% 0.066 268.0)"
+        ]
+      },
+      "sidebar-muted": {
+        "role": "neutral",
+        "displayName": "Quiet Navigation Text",
+        "tonalRamp": [
+          "oklch(15% 0.074 262.5)",
+          "oklch(26% 0.074 262.5)",
+          "oklch(38% 0.074 262.5)",
+          "oklch(49% 0.074 262.5)",
+          "oklch(60% 0.074 262.5)",
+          "oklch(72% 0.074 262.5)",
+          "oklch(83% 0.074 262.5)",
+          "oklch(95% 0.074 262.5)"
+        ]
+      },
+      "sidebar-line": {
+        "role": "neutral",
+        "displayName": "Navigation Divider",
+        "tonalRamp": [
+          "oklch(15% 0.053 262.4)",
+          "oklch(26% 0.053 262.4)",
+          "oklch(38% 0.053 262.4)",
+          "oklch(49% 0.053 262.4)",
+          "oklch(60% 0.053 262.4)",
+          "oklch(72% 0.053 262.4)",
+          "oklch(83% 0.053 262.4)",
+          "oklch(95% 0.053 262.4)"
+        ]
+      },
+      "sidebar-active": {
+        "role": "primary",
+        "displayName": "Indigo Slate Selection",
+        "tonalRamp": [
+          "oklch(15% 0.085 276.3)",
+          "oklch(26% 0.085 276.3)",
+          "oklch(38% 0.085 276.3)",
+          "oklch(49% 0.085 276.3)",
+          "oklch(60% 0.085 276.3)",
+          "oklch(72% 0.085 276.3)",
+          "oklch(83% 0.085 276.3)",
+          "oklch(95% 0.085 276.3)"
+        ]
+      },
+      "bg-dark": {
+        "role": "neutral",
+        "displayName": "Night Canvas",
+        "tonalRamp": [
+          "oklch(15% 0.036 265.7)",
+          "oklch(26% 0.036 265.7)",
+          "oklch(38% 0.036 265.7)",
+          "oklch(49% 0.036 265.7)",
+          "oklch(60% 0.036 265.7)",
+          "oklch(72% 0.036 265.7)",
+          "oklch(83% 0.036 265.7)",
+          "oklch(95% 0.036 265.7)"
+        ]
+      },
+      "surface-dark": {
+        "role": "neutral",
+        "displayName": "Night Surface",
+        "tonalRamp": [
+          "oklch(15% 0.045 261.9)",
+          "oklch(26% 0.045 261.9)",
+          "oklch(38% 0.045 261.9)",
+          "oklch(49% 0.045 261.9)",
+          "oklch(60% 0.045 261.9)",
+          "oklch(72% 0.045 261.9)",
+          "oklch(83% 0.045 261.9)",
+          "oklch(95% 0.045 261.9)"
+        ]
+      },
+      "surface-alt-dark": {
+        "role": "neutral",
+        "displayName": "Night Inset Surface",
+        "tonalRamp": [
+          "oklch(15% 0.050 262.4)",
+          "oklch(26% 0.050 262.4)",
+          "oklch(38% 0.050 262.4)",
+          "oklch(49% 0.050 262.4)",
+          "oklch(60% 0.050 262.4)",
+          "oklch(72% 0.050 262.4)",
+          "oklch(83% 0.050 262.4)",
+          "oklch(95% 0.050 262.4)"
+        ]
+      },
+      "surface-raised-dark": {
+        "role": "neutral",
+        "displayName": "Night Raised Surface",
+        "tonalRamp": [
+          "oklch(15% 0.053 263.8)",
+          "oklch(26% 0.053 263.8)",
+          "oklch(38% 0.053 263.8)",
+          "oklch(49% 0.053 263.8)",
+          "oklch(60% 0.053 263.8)",
+          "oklch(72% 0.053 263.8)",
+          "oklch(83% 0.053 263.8)",
+          "oklch(95% 0.053 263.8)"
+        ]
+      },
+      "ink-dark": {
+        "role": "neutral",
+        "displayName": "Night Ink",
+        "tonalRamp": [
+          "oklch(15% 0.060 268.6)",
+          "oklch(26% 0.060 268.6)",
+          "oklch(38% 0.060 268.6)",
+          "oklch(49% 0.060 268.6)",
+          "oklch(60% 0.060 268.6)",
+          "oklch(72% 0.060 268.6)",
+          "oklch(83% 0.060 268.6)",
+          "oklch(95% 0.060 268.6)"
+        ]
+      },
+      "muted-dark": {
+        "role": "neutral",
+        "displayName": "Night Slate Text",
+        "tonalRamp": [
+          "oklch(15% 0.071 265.6)",
+          "oklch(26% 0.071 265.6)",
+          "oklch(38% 0.071 265.6)",
+          "oklch(49% 0.071 265.6)",
+          "oklch(60% 0.071 265.6)",
+          "oklch(72% 0.071 265.6)",
+          "oklch(83% 0.071 265.6)",
+          "oklch(95% 0.071 265.6)"
+        ]
+      },
+      "subtle-dark": {
+        "role": "neutral",
+        "displayName": "Quiet Night Text",
+        "tonalRamp": [
+          "oklch(15% 0.073 264.0)",
+          "oklch(26% 0.073 264.0)",
+          "oklch(38% 0.073 264.0)",
+          "oklch(49% 0.073 264.0)",
+          "oklch(60% 0.073 264.0)",
+          "oklch(72% 0.073 264.0)",
+          "oklch(83% 0.073 264.0)",
+          "oklch(95% 0.073 264.0)"
+        ]
+      },
+      "line-dark": {
+        "role": "neutral",
+        "displayName": "Night Divider",
+        "tonalRamp": [
+          "oklch(15% 0.054 261.4)",
+          "oklch(26% 0.054 261.4)",
+          "oklch(38% 0.054 261.4)",
+          "oklch(49% 0.054 261.4)",
+          "oklch(60% 0.054 261.4)",
+          "oklch(72% 0.054 261.4)",
+          "oklch(83% 0.054 261.4)",
+          "oklch(95% 0.054 261.4)"
+        ]
+      },
+      "line-strong-dark": {
+        "role": "neutral",
+        "displayName": "Night Control Border",
+        "tonalRamp": [
+          "oklch(15% 0.067 262.3)",
+          "oklch(26% 0.067 262.3)",
+          "oklch(38% 0.067 262.3)",
+          "oklch(49% 0.067 262.3)",
+          "oklch(60% 0.067 262.3)",
+          "oklch(72% 0.067 262.3)",
+          "oklch(83% 0.067 262.3)",
+          "oklch(95% 0.067 262.3)"
+        ]
+      },
+      "sidebar-dark": {
+        "role": "neutral",
+        "displayName": "Night Graphite Navigation",
+        "tonalRamp": [
+          "oklch(15% 0.036 263.5)",
+          "oklch(26% 0.036 263.5)",
+          "oklch(38% 0.036 263.5)",
+          "oklch(49% 0.036 263.5)",
+          "oklch(60% 0.036 263.5)",
+          "oklch(72% 0.036 263.5)",
+          "oklch(83% 0.036 263.5)",
+          "oklch(95% 0.036 263.5)"
+        ]
+      },
+      "sidebar-text-dark": {
+        "role": "neutral",
+        "displayName": "Night Navigation Text",
+        "tonalRamp": [
+          "oklch(15% 0.065 267.3)",
+          "oklch(26% 0.065 267.3)",
+          "oklch(38% 0.065 267.3)",
+          "oklch(49% 0.065 267.3)",
+          "oklch(60% 0.065 267.3)",
+          "oklch(72% 0.065 267.3)",
+          "oklch(83% 0.065 267.3)",
+          "oklch(95% 0.065 267.3)"
+        ]
+      },
+      "sidebar-muted-dark": {
+        "role": "neutral",
+        "displayName": "Quiet Night Navigation Text",
+        "tonalRamp": [
+          "oklch(15% 0.072 265.4)",
+          "oklch(26% 0.072 265.4)",
+          "oklch(38% 0.072 265.4)",
+          "oklch(49% 0.072 265.4)",
+          "oklch(60% 0.072 265.4)",
+          "oklch(72% 0.072 265.4)",
+          "oklch(83% 0.072 265.4)",
+          "oklch(95% 0.072 265.4)"
+        ]
+      },
+      "sidebar-line-dark": {
+        "role": "neutral",
+        "displayName": "Night Navigation Divider",
+        "tonalRamp": [
+          "oklch(15% 0.054 262.9)",
+          "oklch(26% 0.054 262.9)",
+          "oklch(38% 0.054 262.9)",
+          "oklch(49% 0.054 262.9)",
+          "oklch(60% 0.054 262.9)",
+          "oklch(72% 0.054 262.9)",
+          "oklch(83% 0.054 262.9)",
+          "oklch(95% 0.054 262.9)"
+        ]
+      },
+      "sidebar-active-dark": {
+        "role": "primary",
+        "displayName": "Night Indigo Selection",
+        "tonalRamp": [
+          "oklch(15% 0.071 270.5)",
+          "oklch(26% 0.071 270.5)",
+          "oklch(38% 0.071 270.5)",
+          "oklch(49% 0.071 270.5)",
+          "oklch(60% 0.071 270.5)",
+          "oklch(72% 0.071 270.5)",
+          "oklch(83% 0.071 270.5)",
+          "oklch(95% 0.071 270.5)"
+        ]
+      },
+      "on-accent-dark": {
+        "role": "neutral",
+        "displayName": "Night Primary Action Ink",
+        "tonalRamp": [
+          "oklch(15% 0.048 267.7)",
+          "oklch(26% 0.048 267.7)",
+          "oklch(38% 0.048 267.7)",
+          "oklch(49% 0.048 267.7)",
+          "oklch(60% 0.048 267.7)",
+          "oklch(72% 0.048 267.7)",
+          "oklch(83% 0.048 267.7)",
+          "oklch(95% 0.048 267.7)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Page headline",
+        "purpose": "Page and resource names."
+      },
+      "title": {
+        "displayName": "Panel title",
+        "purpose": "Primary headings within cards and panels."
+      },
+      "subtitle": {
+        "displayName": "Dense section title",
+        "purpose": "Editor regions and compact lists."
+      },
+      "body": {
+        "displayName": "Interface body",
+        "purpose": "Shared administrative prose and default interactive controls."
+      },
+      "content": {
+        "displayName": "Operational details",
+        "purpose": "Tables, metadata, form content and supporting copy."
+      },
+      "label": {
+        "displayName": "Field label",
+        "purpose": "Text immediately above editable fields."
+      },
+      "button": {
+        "displayName": "Action label",
+        "purpose": "Shared button text at default density."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Compact metadata and metric notes."
+      },
+      "metric": {
+        "displayName": "Production metric",
+        "purpose": "Tabular overview totals and live measurements."
+      },
+      "book-text": {
+        "displayName": "Book text",
+        "purpose": "Long-form reading inside the dedicated book reader."
+      }
+    },
+    "shadows": [
+      {
+        "name": "segment-active",
+        "value": "0 1px 3px #10162c15",
+        "purpose": "A light lift for the selected segmented control."
+      },
+      {
+        "name": "book-cover",
+        "value": "0 2px 6px #10172a18",
+        "purpose": "Subtle depth behind physical-looking book covers."
+      },
+      {
+        "name": "dialog",
+        "value": "0 18px 60px #10182d33",
+        "purpose": "Ambient lift for a focused modal dialog."
+      }
+    ],
+    "motion": [
+      {
+        "name": "control-paint",
+        "value": "background 0.15s ease, border-color 0.15s ease, color 0.15s ease",
+        "purpose": "Standard button state changes."
+      },
+      {
+        "name": "mobile-nav",
+        "value": "transform 0.2s ease-out",
+        "purpose": "Slide the off-canvas drawer."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "none",
+        "purpose": "Suppress transitions and smooth scrolling when reduced motion is requested."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "phone",
+        "value": "760px"
+      },
+      {
+        "name": "overview-stack",
+        "value": "980px"
+      },
+      {
+        "name": "library-one-column",
+        "value": "1000px"
+      },
+      {
+        "name": "voice-controls",
+        "value": "1020px"
+      },
+      {
+        "name": "compact-rail",
+        "value": "1100px"
+      },
+      {
+        "name": "studio-chapter-picker",
+        "value": "1180px"
+      },
+      {
+        "name": "studio-wide",
+        "value": "1500px"
+      },
+      {
+        "name": "library-three-columns",
+        "value": "1650px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary action",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Filled indigo carries the principal operation.",
+      "html": "<button type=\"button\" class=\"ds-primary\"><svg width=\"17\" height=\"17\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 13v-2a9 9 0 0 1 18 0v2M3 13h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5ZM21 13h-3a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-5Z\"/></svg>Open Studio</button>",
+      "css": ".ds-primary { display:inline-flex; align-items:center; justify-content:center; gap:7px; border-radius:7px; min-height:38px; padding:8px 13px; font:550 14px/1.25 \"IBM Plex Sans\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif; text-decoration:none; white-space:nowrap; cursor:pointer; transition:background .15s ease,border-color .15s ease,color .15s ease; } .ds-primary:disabled { opacity:.5; cursor:not-allowed; } .ds-primary:focus-visible { outline: 2px solid var(--accent, #4b4ac6); outline-offset: 3px; } .ds-primary { background:var(--accent, #4b4ac6); border:1px solid var(--accent, #4b4ac6); color:#fff; } .ds-primary:hover { background:var(--accent-hover, #3938b2); border-color:var(--accent-hover, #3938b2); } :host-context([data-theme=dark]) .ds-primary { color:#11182a; }"
+    },
+    {
+      "name": "Outline action",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "A secondary operation or an ordinary row action.",
+      "html": "<button type=\"button\" class=\"ds-outline\"><svg width=\"17\" height=\"17\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 5v14M5 12h14\"/></svg>New synthesis</button>",
+      "css": ".ds-outline { display:inline-flex; align-items:center; justify-content:center; gap:7px; border-radius:7px; min-height:38px; padding:8px 13px; font:550 14px/1.25 \"IBM Plex Sans\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif; text-decoration:none; white-space:nowrap; cursor:pointer; transition:background .15s ease,border-color .15s ease,color .15s ease; } .ds-outline:disabled { opacity:.5; cursor:not-allowed; } .ds-outline:focus-visible { outline: 2px solid var(--accent, #4b4ac6); outline-offset: 3px; } .ds-outline { background:var(--surface, #ffffff); color:var(--ink, #172238); border:1px solid var(--line-strong, #bec8d8); } .ds-outline:hover { background:var(--surface-alt, #f8f9fc); border-color:var(--accent, #4b4ac6); color:var(--accent-ink, #34339e); }"
+    },
+    {
+      "name": "Ghost action",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Quiet utility action inside an existing work area.",
+      "html": "<button type=\"button\" class=\"ds-ghost\"><svg width=\"17\" height=\"17\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m14 5 5 5M4 14 15.8 2.2 21 7.4 9.2 19.2 3 21Z\"/></svg>Edit details</button>",
+      "css": ".ds-ghost { display:inline-flex; align-items:center; justify-content:center; gap:7px; border-radius:7px; min-height:38px; padding:8px 13px; font:550 14px/1.25 \"IBM Plex Sans\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif; text-decoration:none; white-space:nowrap; cursor:pointer; transition:background .15s ease,border-color .15s ease,color .15s ease; } .ds-ghost:disabled { opacity:.5; cursor:not-allowed; } .ds-ghost:focus-visible { outline: 2px solid var(--accent, #4b4ac6); outline-offset: 3px; } .ds-ghost { background:transparent; color:var(--muted, #58667b); border:1px solid transparent; } .ds-ghost:hover { background:var(--surface-alt, #f8f9fc); color:var(--ink, #172238); }"
+    },
+    {
+      "name": "Search field",
+      "kind": "input",
+      "refersTo": "input-text",
+      "description": "Search controls inherit the same treatment as ordinary fields.",
+      "html": "<label class=\"ds-search\"><span class=\"ds-field-label\">Search</span><span class=\"ds-search-wrap\"><svg width=\"17\" height=\"17\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"10.5\" cy=\"10.5\" r=\"6.5\"/><path d=\"m16 16 4 4\"/></svg><input type=\"search\" placeholder=\"Search title or author\"></span></label>",
+      "css": ".ds-search { display:block; font-family:\"IBM Plex Sans\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif; } .ds-field-label { color:var(--muted, #58667b); font-size:12px; font-weight:570; display:block; margin-bottom:6px; } .ds-search-wrap { display:block; position:relative; } .ds-search-wrap svg { position:absolute; top:11px; left:10px; color:var(--subtle, #616f83); pointer-events:none; } .ds-search input { box-sizing:border-box; width:100%; min-height:39px; border:1px solid var(--line-strong, #bec8d8); background:var(--surface, #ffffff); color:var(--ink, #172238); caret-color:var(--accent, #4b4ac6); border-radius:7px; padding:9px 11px 9px 34px; font:400 13px/1.4 \"IBM Plex Sans\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif; } .ds-search input::placeholder { color:var(--subtle, #616f83); opacity:1; } .ds-search input:focus-visible { outline: 2px solid var(--accent, #4b4ac6); outline-offset: 3px; } .ds-search input:disabled { opacity:.5; cursor:not-allowed; }"
+    },
+    {
+      "name": "Sidebar links",
+      "kind": "nav",
+      "refersTo": "nav-link-active",
+      "description": "The active page is marked by the indigo-graphite row treatment.",
+      "html": "<nav class=\"ds-nav\" aria-label=\"Workspace\"><a class=\"ds-nav-link\" href=\"#overview\"><svg width=\"19\" height=\"19\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"3\" y=\"3\" width=\"7\" height=\"7\" rx=\"1.4\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"7\" rx=\"1.4\"/><rect x=\"3\" y=\"14\" width=\"7\" height=\"7\" rx=\"1.4\"/><rect x=\"14\" y=\"14\" width=\"7\" height=\"7\" rx=\"1.4\"/></svg><span>Overview</span></a><a class=\"ds-nav-link\" href=\"#studio\" aria-current=\"page\"><svg width=\"19\" height=\"19\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 13v-2a9 9 0 0 1 18 0v2M3 13h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5ZM21 13h-3a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-5Z\"/></svg><span>Audiobook Studio</span></a></nav>",
+      "css": ".ds-nav { display:grid; gap:3px; background:var(--sidebar, #192231); padding:13px; } .ds-nav-link { display:flex; align-items:center; gap:12px; min-height:40px; box-sizing:border-box; padding:9px 10px; border-radius:7px; color:var(--sidebar-text, #dbe2ef); font:500 13px \"IBM Plex Sans\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif; text-decoration:none; white-space:nowrap; } .ds-nav-link svg { color:var(--sidebar-muted, #9aabc1); flex:none; } .ds-nav-link:hover { background:#2b384b; color:#fff; } .ds-nav-link[aria-current=page] { background:var(--sidebar-active, #363a61); color:#fff; font-weight:600; } .ds-nav-link[aria-current=page] svg { color:#b4b0ff; } .ds-nav-link:focus-visible { outline: 2px solid var(--accent, #4b4ac6); outline-offset: 3px; }"
+    },
+    {
+      "name": "Job state badges",
+      "kind": "chip",
+      "refersTo": "state-completed",
+      "description": "Visible state labels pair foreground and background colors.",
+      "html": "<div class=\"ds-states\"><span class=\"ds-state ds-ready\"><i></i>Completed</span><span class=\"ds-state ds-running\"><i></i>Running</span><span class=\"ds-state ds-waiting\"><i></i>Queued</span><span class=\"ds-state ds-failed\"><i></i>Failed</span></div>",
+      "css": ".ds-states { display:flex; flex-wrap:wrap; gap:8px; align-items:center; } .ds-state { display:inline-flex; align-items:center; gap:5px; font:550 11px/1.3 \"IBM Plex Sans\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif; padding:4px 7px; border-radius:5px; white-space:nowrap; } .ds-state i { background:currentColor; width:6px; height:6px; border-radius:50%; } .ds-ready { background:var(--success-bg, #e3f5ec); color:var(--success, #10734c); } .ds-running { background:var(--accent-soft, #ececfc); color:var(--accent-ink, #34339e); } .ds-waiting { background:var(--warning-bg, #fff0d9); color:var(--warning, #a05b13); } .ds-failed { background:var(--danger-bg, #fcebf0); color:var(--danger, #be344a); }"
+    },
+    {
+      "name": "Production panel",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "A section header, scoped action, row and progress indicator hold work together.",
+      "html": "<section class=\"ds-panel\"><header class=\"ds-panel-head\"><div><h2>Audiobook projects</h2><p>Recent production activity</p></div><a href=\"#projects\" class=\"ds-all\">All projects <svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m9 6 6 6-6 6\"/></svg></a></header><div class=\"ds-panel-body\"><div class=\"ds-project-line\"><strong>Сад кісток</strong><span>0 / 5,184 clips</span></div><p>Тесс Ґеррітсен</p><progress value=\"0\" max=\"5184\" aria-label=\"Clips completed\"></progress></div></section>",
+      "css": ".ds-panel { background:var(--surface, #ffffff); color:var(--ink, #172238); border:1px solid var(--line, #dce1ea); border-radius:var(--radius,12px); overflow:hidden; font:400 14px \"IBM Plex Sans\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif; min-width:0; } .ds-panel-head { padding:18px 20px; border-bottom:1px solid var(--line, #dce1ea); display:flex; align-items:center; justify-content:space-between; gap:12px; } .ds-panel-head h2 { font-size:18px; font-weight:630; line-height:1.3; letter-spacing:-.015em; margin:0; } .ds-panel-head p { font-size:13px; color:var(--muted, #58667b); margin:4px 0 0; line-height:1.5; } .ds-all { display:inline-flex; align-items:center; gap:5px; text-decoration:none; color:var(--accent-ink, #34339e); font-size:13px; font-weight:600; white-space:nowrap; } .ds-all:hover { text-decoration:underline; text-underline-offset:3px; } .ds-all:focus-visible { outline: 2px solid var(--accent, #4b4ac6); outline-offset: 3px; } .ds-panel-body { padding:14px 18px; } .ds-project-line { display:flex; justify-content:space-between; align-items:center; gap:12px; } .ds-project-line strong { font-size:15px; font-weight:620; } .ds-project-line span,.ds-panel-body p { font:400 12px/1.5 \"IBM Plex Sans\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif; color:var(--muted, #58667b); } .ds-panel-body p { margin:4px 0 10px; } .ds-panel progress { display:block; height:6px; width:100%; border:0; border-radius:10px; appearance:none; overflow:hidden; color:var(--accent, #4b4ac6); background:var(--line, #dce1ea); } .ds-panel progress::-webkit-progress-bar { background:var(--line, #dce1ea); } .ds-panel progress::-webkit-progress-value,.ds-panel progress::-moz-progress-bar { background:var(--accent, #4b4ac6); }"
+    },
+    {
+      "name": "Selected Studio clip",
+      "kind": "card",
+      "refersTo": "selected-clip",
+      "description": "Selected content stays readable while its border and surface identify the edit target.",
+      "html": "<button class=\"ds-clip\" type=\"button\" aria-pressed=\"true\"><span class=\"ds-clip-top\"><strong>01 · Narrator</strong><span class=\"ds-clip-state\">draft</span></span><span class=\"ds-clip-text\">Пам’яті Ернеста Брюна Тома, який завжди вчив мене тягнутися до зірок</span><span class=\"ds-clip-meta\"><span>Siren · neutral</span><span>67 chars</span></span></button>",
+      "css": ".ds-clip { display:block; width:100%; min-width:0; text-align:left; font:400 13px \"IBM Plex Sans\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif; background:transparent; border:1px solid var(--line, #dce1ea); color:var(--ink, #172238); padding:10px 12px; border-radius:8px; cursor:pointer; transition:background .15s ease,border-color .15s ease,color .15s ease; } .ds-clip:hover { background:var(--surface-alt, #f8f9fc); border-color:var(--accent, #4b4ac6); } .ds-clip[aria-pressed=true] { border-color:var(--accent, #4b4ac6); background:var(--accent-soft, #ececfc); } .ds-clip:focus-visible { outline: 2px solid var(--accent, #4b4ac6); outline-offset: 3px; } .ds-clip-top,.ds-clip-meta { display:flex; justify-content:space-between; gap:6px; align-items:flex-start; } .ds-clip-top strong { font-size:12px; font-weight:620; line-height:1.35; } .ds-clip-state { font-size:10px; padding:3px 6px; border-radius:5px; color:var(--muted, #58667b); background:var(--surface-alt, #f8f9fc); } .ds-clip-text { display:block; font-size:13px; line-height:1.5; margin:8px 0; overflow-wrap:anywhere; } .ds-clip-meta { font-size:11px; color:var(--muted, #58667b); line-height:1.35; }"
+    },
+    {
+      "name": "Production progress",
+      "kind": "custom",
+      "refersTo": "progress",
+      "description": "A concise, labeled track compares actual completion or utilization.",
+      "html": "<div class=\"ds-meter\"><div class=\"ds-meter-caption\"><span>Clips ready</span><strong>68 / 68</strong></div><progress aria-label=\"Clips ready\" value=\"68\" max=\"68\"></progress></div>",
+      "css": ".ds-meter { font:400 12px \"IBM Plex Sans\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif; color:var(--muted, #58667b); } .ds-meter-caption { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; } .ds-meter-caption strong { font-weight:620; font-variant-numeric:tabular-nums; } .ds-meter progress { display:block; width:100%; height:6px; appearance:none; border:0; border-radius:10px; background:var(--line, #dce1ea); color:var(--accent, #4b4ac6); overflow:hidden; } .ds-meter progress::-webkit-progress-bar { background:var(--line, #dce1ea); border-radius:10px; } .ds-meter progress::-webkit-progress-value { background:var(--accent, #4b4ac6); border-radius:10px; } .ds-meter progress::-moz-progress-bar { background:var(--accent, #4b4ac6); border-radius:10px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Studio slate",
+    "overview": "Studio slate is a calm production workspace where audiobook projects, synthesis jobs and processing-node telemetry share one visual language. A persistent dark graphite navigator frames a cool, light working canvas. Indigo emphasizes actions, selection and live work. Thin divisions, aligned metadata and compact controls preserve the order of information during long sessions.\n\nThe coordinated dark theme keeps the same hierarchy and state semantics. The interface favors clear page headings, resource-specific operations and compact lists with meaningful status and progress. Book covers and the dedicated reading paper give the book library its own material character within the working environment.\n\nThe visual direction was selected in the code-first direction roll `1593160f`.",
+    "keyCharacteristics": [
+      "Graphite navigation with a compact persistent top bar.",
+      "Cool, bordered panels laid out on a slate-tinted canvas.",
+      "Indigo selection and primary actions across light and dark themes.",
+      "IBM Plex Sans with Ukrainian character coverage and tabular measurements.",
+      "A shared line-icon vocabulary, descriptive status labels and actual book covers."
+    ],
+    "rules": [
+      {
+        "name": "The Semantic State Rule",
+        "section": "colors",
+        "body": "Indigo indicates action, active work or selection. Green indicates ready or completed work. Amber describes waiting or paused work, and rose indicates failed, blocked or offline work. Pair color with a readable state label."
+      },
+      {
+        "name": "The Paired Theme Rule",
+        "section": "colors",
+        "body": "Use the shared semantic CSS properties for app surfaces and controls. The dark theme changes the values of those roles together and uses deep ink on the luminous primary button."
+      },
+      {
+        "name": "The Operational Type Rule",
+        "section": "typography",
+        "body": "Use IBM Plex Sans for the administrative interface and tabular figures for comparable telemetry, queue counts and production timing. Reserve the Georgia serif treatment for the actual book text."
+      },
+      {
+        "name": "The Contained Depth Rule",
+        "section": "elevation",
+        "body": "Separate work areas with tone, a thin divider and spacing. Reserve the substantial ambient shadow for the focused dialog."
+      }
+    ],
+    "dos": [
+      "Do use the shared color roles and keep comparable semantic states consistent in both themes.",
+      "Do make the principal action visually dominant and keep resource-specific editing and secondary operations adjacent to their data.",
+      "Do use the common page, panel, table, field, tab and progress patterns for administrative surfaces.",
+      "Do retain visible focus, meaningful labels, real data states and narrow-screen control access.",
+      "Do use real book covers in the library and comfortable serif typography in the reading workspace."
+    ],
+    "donts": [
+      "Don't introduce competing accent colors for ordinary navigation or secondary actions.",
+      "Don't use decorative gradients or gratuitous elevation on operational panels.",
+      "Don't use decorative artwork in job tables, node telemetry or the synthesis editor.",
+      "Don't use arbitrary corner shapes, pill treatments for every control or unrelated icon families.",
+      "Don't place multiple unrelated resource workflows in the same form or conceal primary row actions on narrow screens."
+    ]
+  }
+}

@@ -1,0 +1,269 @@
+{
+  "browser": "Chrome (Playwright)",
+  "viewport_sizes": [
+    "1440x900",
+    "390x844"
+  ],
+  "workflow_viewport": "1280x800",
+  "deployed_devices": [
+    "Jetson Nano 4 GB",
+    "Orange Pi CM5 RK3588"
+  ],
+  "pages": [
+    {
+      "device": "desktop",
+      "page": "overview",
+      "overflow": false,
+      "heading": "Overview",
+      "active": "overview",
+      "mainWidth": 1208
+    },
+    {
+      "device": "desktop",
+      "page": "jobs",
+      "overflow": false,
+      "heading": "Synthesis jobs",
+      "active": "jobs",
+      "mainWidth": 1208
+    },
+    {
+      "device": "desktop",
+      "page": "books",
+      "overflow": false,
+      "heading": "Book library",
+      "active": "books",
+      "mainWidth": 1208
+    },
+    {
+      "device": "desktop",
+      "page": "reader",
+      "overflow": false,
+      "heading": "Сад кісток",
+      "active": "books",
+      "mainWidth": 1208
+    },
+    {
+      "device": "desktop",
+      "page": "projects",
+      "overflow": false,
+      "heading": "Audiobook Studio",
+      "active": "studio",
+      "mainWidth": 1208
+    },
+    {
+      "device": "desktop",
+      "page": "studio",
+      "overflow": false,
+      "heading": "Сад кісток",
+      "active": "studio",
+      "mainWidth": 1208
+    },
+    {
+      "device": "desktop",
+      "page": "sandbox",
+      "overflow": false,
+      "heading": "Voice lab",
+      "active": "sandbox",
+      "mainWidth": 1208
+    },
+    {
+      "device": "desktop",
+      "page": "sound-lab",
+      "overflow": false,
+      "heading": "Sound lab",
+      "active": "sound-lab",
+      "mainWidth": 1208
+    },
+    {
+      "device": "desktop",
+      "page": "nodes",
+      "overflow": false,
+      "heading": "Compute nodes",
+      "active": "nodes",
+      "mainWidth": 1208
+    },
+    {
+      "device": "desktop",
+      "page": "users",
+      "overflow": false,
+      "heading": "Users",
+      "active": "users",
+      "mainWidth": 1208
+    },
+    {
+      "device": "desktop",
+      "page": "engines",
+      "overflow": false,
+      "heading": "Engines & limits",
+      "active": "engines",
+      "mainWidth": 1208
+    },
+    {
+      "device": "mobile",
+      "page": "overview",
+      "overflow": false,
+      "heading": "Overview",
+      "active": "overview",
+      "mainWidth": 390,
+      "mobileHealthVisible": true,
+      "mobileHealthText": "2/2 online",
+      "searchWidth": null,
+      "toolbarWidth": null
+    },
+    {
+      "device": "mobile",
+      "page": "jobs",
+      "overflow": false,
+      "heading": "Synthesis jobs",
+      "active": "jobs",
+      "mainWidth": 390,
+      "mobileHealthVisible": true,
+      "mobileHealthText": "2/2 online",
+      "searchWidth": 332,
+      "toolbarWidth": 360
+    },
+    {
+      "device": "mobile",
+      "page": "books",
+      "overflow": false,
+      "heading": "Book library",
+      "active": "books",
+      "mainWidth": 390,
+      "mobileHealthVisible": true,
+      "mobileHealthText": "2/2 online",
+      "searchWidth": null,
+      "toolbarWidth": null
+    },
+    {
+      "device": "mobile",
+      "page": "reader",
+      "overflow": false,
+      "heading": "Сад кісток",
+      "active": "books",
+      "mainWidth": 390,
+      "mobileHealthVisible": true,
+      "mobileHealthText": "2/2 online",
+      "searchWidth": null,
+      "toolbarWidth": null
+    },
+    {
+      "device": "mobile",
+      "page": "projects",
+      "overflow": false,
+      "heading": "Audiobook Studio",
+      "active": "studio",
+      "mainWidth": 390,
+      "mobileHealthVisible": true,
+      "mobileHealthText": "2/2 online",
+      "searchWidth": 332,
+      "toolbarWidth": 360
+    },
+    {
+      "device": "mobile",
+      "page": "studio",
+      "overflow": false,
+      "heading": "Сад кісток",
+      "active": "studio",
+      "mainWidth": 390,
+      "mobileHealthVisible": true,
+      "mobileHealthText": "2/2 online",
+      "searchWidth": 0,
+      "toolbarWidth": 0
+    },
+    {
+      "device": "mobile",
+      "page": "sandbox",
+      "overflow": false,
+      "heading": "Voice lab",
+      "active": "sandbox",
+      "mainWidth": 390,
+      "mobileHealthVisible": true,
+      "mobileHealthText": "2/2 online",
+      "searchWidth": null,
+      "toolbarWidth": null
+    },
+    {
+      "device": "mobile",
+      "page": "sound-lab",
+      "overflow": false,
+      "heading": "Sound lab",
+      "active": "sound-lab",
+      "mainWidth": 390,
+      "mobileHealthVisible": true,
+      "mobileHealthText": "2/2 online",
+      "searchWidth": null,
+      "toolbarWidth": null
+    },
+    {
+      "device": "mobile",
+      "page": "nodes",
+      "overflow": false,
+      "heading": "Compute nodes",
+      "active": "nodes",
+      "mainWidth": 390,
+      "mobileHealthVisible": true,
+      "mobileHealthText": "2/2 online",
+      "searchWidth": null,
+      "toolbarWidth": null
+    },
+    {
+      "device": "mobile",
+      "page": "users",
+      "overflow": false,
+      "heading": "Users",
+      "active": "users",
+      "mainWidth": 390,
+      "mobileHealthVisible": true,
+      "mobileHealthText": "2/2 online",
+      "searchWidth": 332,
+      "toolbarWidth": 360
+    },
+    {
+      "device": "mobile",
+      "page": "engines",
+      "overflow": false,
+      "heading": "Engines & limits",
+      "active": "engines",
+      "mainWidth": 390,
+      "mobileHealthVisible": true,
+      "mobileHealthText": "2/2 online",
+      "searchWidth": 332,
+      "toolbarWidth": 360
+    }
+  ],
+  "browser_errors": [],
+  "theme_persistence": true,
+  "mobile_navigation": true,
+  "mobile_search_full_width": true,
+  "unicode_user_initials": true,
+  "light_theme_subtle_contrast": {
+    "on_white": 5.11,
+    "on_canvas": 4.73
+  },
+  "detector_findings": 0,
+  "workflows": {
+    "project_create_and_clip_edit": true,
+    "studio_views": true,
+    "project_metadata_archive_restore": true,
+    "book_metadata_archive_restore": true,
+    "job_creation_details_download": true,
+    "voice_comparison_streams": true,
+    "sound_lab_mix": true,
+    "node_control": true,
+    "browser_errors": []
+  },
+  "rust_release_build": "passed",
+  "books_parser_test": "passed",
+  "impeccable_review": {
+    "disposition": "ship",
+    "scope": "Five final review fixes",
+    "fixes": [
+      "Direction seed preserved",
+      "Light text contrast",
+      "Full-width mobile search",
+      "Mobile cluster health label",
+      "Unicode-safe account initials"
+    ],
+    "resolved": 5
+  }
+}

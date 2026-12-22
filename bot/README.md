@@ -17,6 +17,26 @@ A Rust service for public Telegram access to the local Jetson Nano TTS engines. 
 
 Available engines include liltts CUDA and CPU (Siren and Boyd, 12 emotional styles plus neutral), HolosTTS CPU and CUDA, and the Piper voice families. The CM5 adds HolosTTS with an RK3588 acoustic network, Supertonic 3 with NPU and CPU modes, and native GrainSpeech on CPU. Engine changes preserve compatible preferences. liltts uses the Jetson-specific opset-16 and overlap-add graph when running on CUDA.
 
+## Administration workspace
+
+The web console uses a shared application shell, light and dark themes, responsive navigation and common controls. The coordinator serves these dedicated pages:
+
+| Page | Purpose |
+|---|---|
+| [Overview](http://192.168.1.153:8098/) | Recent projects, synthesis activity and cluster health |
+| [Synthesis jobs](http://192.168.1.153:8098/jobs) | Create jobs inline, search job history, inspect scripts, download, cancel and retry |
+| [Book library](http://192.168.1.153:8098/books) | Browse and download books, read, edit details, archive or restore |
+| [Audiobook Studio](http://192.168.1.153:8098/studio) | Manage projects and edit their clips, cast, soundtrack and export workspaces |
+| [Voice lab](http://192.168.1.153:8098/sandbox) | Compare voice engines and live audio |
+| [Sound lab](http://192.168.1.153:8098/sound-lab) | Audition and adjust a reference soundtrack mix |
+| [Compute nodes](http://192.168.1.153:8098/nodes) | Hardware telemetry and independent node pause controls |
+| [Users](http://192.168.1.153:8098/users) | Telegram account preferences and access controls |
+| [Engines & limits](http://192.168.1.153:8098/engines) | Model capabilities and configured resource limits |
+
+Book and audiobook project archives are reversible and retain their downloaded text and audio. Project editing and archiving are blocked during conflicting production work. Restoring an archived project makes the existing production assets available for editing and rendering again.
+
+The [shared design system](../DESIGN.md) describes the shell, typography, theme tokens and responsive controls. The [live browser verification report](../results/ui-redesign/browser-verification.json) covers the phone and laptop layouts and the functional production workflows on both devices.
+
 ## Audiobook Studio
 
 ### Book library and web reader
