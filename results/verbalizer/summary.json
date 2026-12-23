@@ -1,0 +1,520 @@
+{
+  "environment": {
+    "host": "DESKTOP-UAN25LL",
+    "python": "3.14.8",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "machine": "AMD64",
+    "threads": 1,
+    "onnxruntime": "1.32.0",
+    "numpy": "2.5.5",
+    "lilstressor-uk": "1.0.0",
+    "ukrainian-word-stress": "2.1.0"
+  },
+  "model": {
+    "repo": "skypro1111/lilnormalizer-uk",
+    "revision": "fa5345a614b4890d93d2b7f4baccee70e0c00fa0",
+    "dir": "D:\\Projects\\My\\nv-jetson-tts\\.cache\\models\\lilnormalizer-uk",
+    "files": [
+      "config.json",
+      "encoder.onnx",
+      "spans.onnx",
+      "decoder_step.onnx"
+    ],
+    "params": {
+      "part1": 5421637,
+      "part2": 740257,
+      "part3": 6531840,
+      "total": 12693734
+    },
+    "version": "v10"
+  },
+  "totals": {
+    "cases": 21,
+    "expected_matched": 20,
+    "digits_removed": 21,
+    "raw_chain_ms": 1.95,
+    "full_chain_ms": 1459.85,
+    "verbalizer_ms": 1453.43
+  },
+  "cases": [
+    {
+      "id": "year",
+      "input": "У 1985 році він закінчив школу.",
+      "expected": [
+        "тисяч",
+        "дев'ятсот",
+        "вісімдесят",
+        "п'ят"
+      ],
+      "raw_chain": {
+        "output": "У 1985 ро́ці він закі́нчи́в шко́лу.",
+        "ms": 0.08
+      },
+      "full_chain": {
+        "output": "У ти́сяча дев'ятсо́т вісімдеся́т п'я́тому ро́ці він закі́нчи́в шко́лу.",
+        "ms": 100.91,
+        "verbalizer_ms": 100.71
+      },
+      "expected_found": [
+        "тисяч",
+        "дев'ятсот",
+        "вісімдесят",
+        "п'ят"
+      ],
+      "expected_missing": [],
+      "expected_match": true,
+      "digits_removed": true
+    },
+    {
+      "id": "ordinal",
+      "input": "Квартира на 21-му поверсі.",
+      "expected": [
+        "двадцять",
+        "перш"
+      ],
+      "raw_chain": {
+        "output": "Кварти́ра на 21-му по́версі.",
+        "ms": 0.07
+      },
+      "full_chain": {
+        "output": "Кварти́ра на два́дцять пе́ршому по́версі.",
+        "ms": 47.88,
+        "verbalizer_ms": 47.67
+      },
+      "expected_found": [
+        "двадцять",
+        "перш"
+      ],
+      "expected_missing": [],
+      "expected_match": true,
+      "digits_removed": true
+    },
+    {
+      "id": "float-comma",
+      "input": "Зразок важив 2,5 кілограма.",
+      "expected": [
+        "п'ять"
+      ],
+      "raw_chain": {
+        "output": "Зразо́к ва́жив 2,5 кілогра́ма.",
+        "ms": 0.08
+      },
+      "full_chain": {
+        "output": "Зразо́к ва́жив дві ці́лих п'ять деся́тих кілогра́ма.",
+        "ms": 65.33,
+        "verbalizer_ms": 65.04
+      },
+      "expected_found": [
+        "п'ять"
+      ],
+      "expected_missing": [],
+      "expected_match": true,
+      "digits_removed": true
+    },
+    {
+      "id": "float-dot",
+      "input": "Значення дорівнює 2.5 метра.",
+      "expected": [
+        "п'ять"
+      ],
+      "raw_chain": {
+        "output": "Зна́чення дорі́внює 2.5 ме́тра.",
+        "ms": 0.09
+      },
+      "full_chain": {
+        "output": "Зна́чення дорі́внює дві ці́лих п'ять деся́тих ме́тра.",
+        "ms": 67.39,
+        "verbalizer_ms": 67.22
+      },
+      "expected_found": [
+        "п'ять"
+      ],
+      "expected_missing": [],
+      "expected_match": true,
+      "digits_removed": true
+    },
+    {
+      "id": "date-dotted",
+      "input": "Договір підписано 12.03.2020.",
+      "expected": [
+        "березня",
+        "двадцят"
+      ],
+      "raw_chain": {
+        "output": "До́гові́р підпи́сано 12.03.2020.",
+        "ms": 0.05
+      },
+      "full_chain": {
+        "output": "До́гові́р підпи́сано двана́дцятого бе́резня дві ти́сячі двадця́того ро́ку.",
+        "ms": 106.9,
+        "verbalizer_ms": 106.7
+      },
+      "expected_found": [
+        "березня",
+        "двадцят"
+      ],
+      "expected_missing": [],
+      "expected_match": true,
+      "digits_removed": true
+    },
+    {
+      "id": "date-month",
+      "input": "3 жовтня ми вирушаємо в похід.",
+      "expected": [
+        "жовтня"
+      ],
+      "raw_chain": {
+        "output": "3 жо́втня ми вируша́ємо в похі́д.",
+        "ms": 0.07
+      },
+      "full_chain": {
+        "output": "Тре́тього жо́втня ми вируша́ємо в похі́д.",
+        "ms": 25.61,
+        "verbalizer_ms": 25.45
+      },
+      "expected_found": [
+        "жовтня"
+      ],
+      "expected_missing": [],
+      "expected_match": true,
+      "digits_removed": true
+    },
+    {
+      "id": "time",
+      "input": "О 18:30 ми зустрічаємося біля входу.",
+      "expected": [
+        "вісімнадцят",
+        "тридцят"
+      ],
+      "raw_chain": {
+        "output": "О 18:30 ми зустріча́ємося бі́ля вхо́ду.",
+        "ms": 0.08
+      },
+      "full_chain": {
+        "output": "О вісімна́дцятій три́дцять ми зустріча́ємося бі́ля вхо́ду.",
+        "ms": 66.06,
+        "verbalizer_ms": 65.88
+      },
+      "expected_found": [
+        "вісімнадцят",
+        "тридцят"
+      ],
+      "expected_missing": [],
+      "expected_match": true,
+      "digits_removed": true
+    },
+    {
+      "id": "currency-uah",
+      "input": "Квиток коштує 350 ₴.",
+      "expected": [
+        "триста",
+        "п'ятдесят",
+        "грив"
+      ],
+      "raw_chain": {
+        "output": "Квито́к ко́шту́є 350 ₴.",
+        "ms": 0.06
+      },
+      "full_chain": {
+        "output": "Квито́к ко́шту́є три́ста п'ятдеся́т гри́вень.",
+        "ms": 61.72,
+        "verbalizer_ms": 61.57
+      },
+      "expected_found": [
+        "триста",
+        "п'ятдесят",
+        "грив"
+      ],
+      "expected_missing": [],
+      "expected_match": true,
+      "digits_removed": true
+    },
+    {
+      "id": "currency-usd",
+      "input": "Це коштує $100.",
+      "expected": [
+        "сто",
+        "долар"
+      ],
+      "raw_chain": {
+        "output": "Це ко́шту́є $100.",
+        "ms": 0.04
+      },
+      "full_chain": {
+        "output": "Це ко́шту́є сто до́ларів.",
+        "ms": 33.54,
+        "verbalizer_ms": 33.34
+      },
+      "expected_found": [
+        "сто",
+        "долар"
+      ],
+      "expected_missing": [],
+      "expected_match": true,
+      "digits_removed": true
+    },
+    {
+      "id": "digit-run",
+      "input": "Код партії 45-07-21.",
+      "expected": [],
+      "raw_chain": {
+        "output": "Код па́ртії 45-07-21.",
+        "ms": 0.08
+      },
+      "full_chain": {
+        "output": "Код па́ртії з сорок п'я́тої по два́дцять пе́ршу.",
+        "ms": 131.75,
+        "verbalizer_ms": 131.42
+      },
+      "expected_found": [],
+      "expected_missing": [],
+      "expected_match": true,
+      "digits_removed": true
+    },
+    {
+      "id": "percent",
+      "input": "50% мешканців підтримали.",
+      "expected": [
+        "п'ятдесят",
+        "відсотк"
+      ],
+      "raw_chain": {
+        "output": "50% ме́шканців підтри́мали.",
+        "ms": 0.07
+      },
+      "full_chain": {
+        "output": "П'ятдеся́т відсо́тків ме́шканців підтри́мали.",
+        "ms": 82.35,
+        "verbalizer_ms": 82.15
+      },
+      "expected_found": [
+        "п'ятдесят",
+        "відсотк"
+      ],
+      "expected_missing": [],
+      "expected_match": true,
+      "digits_removed": true
+    },
+    {
+      "id": "temperature",
+      "input": "Вночі було -10°C.",
+      "expected": [
+        "мінус",
+        "десять",
+        "градус"
+      ],
+      "raw_chain": {
+        "output": "Вночі́ було́ -10°C.",
+        "ms": 0.06
+      },
+      "full_chain": {
+        "output": "Вночі́ було́ мі́нус де́сять гра́дусів Це́льсія.",
+        "ms": 69.08,
+        "verbalizer_ms": 68.92
+      },
+      "expected_found": [
+        "мінус",
+        "десять",
+        "градус"
+      ],
+      "expected_missing": [],
+      "expected_match": true,
+      "digits_removed": true
+    },
+    {
+      "id": "phone",
+      "input": "Телефонуйте +380 67 123 45 67.",
+      "expected": [],
+      "raw_chain": {
+        "output": "Телефону́йте +380 67 123 45 67.",
+        "ms": 0.04
+      },
+      "full_chain": {
+        "output": "Телефону́йте плюс три ві́сім нуль шістдеся́т сім сто два́дцять три сорок п'ять шістдеся́т сім.",
+        "ms": 186.03,
+        "verbalizer_ms": 185.56
+      },
+      "expected_found": [],
+      "expected_missing": [],
+      "expected_match": true,
+      "digits_removed": true
+    },
+    {
+      "id": "decade",
+      "input": "Це було в 1990-х роках.",
+      "expected": [
+        "дев'яност"
+      ],
+      "raw_chain": {
+        "output": "Це було́ в 1990-х ро́ка́х.",
+        "ms": 0.13
+      },
+      "full_chain": {
+        "output": "Це було́ в ти́сяча дев'ятсо́т дев'яно́стих ро́ка́х.",
+        "ms": 66.71,
+        "verbalizer_ms": 66.52
+      },
+      "expected_found": [
+        "дев'яност"
+      ],
+      "expected_missing": [],
+      "expected_match": true,
+      "digits_removed": true
+    },
+    {
+      "id": "section",
+      "input": "Читай розділ 4.",
+      "expected": [
+        "четверт"
+      ],
+      "raw_chain": {
+        "output": "Чита́й ро́зділ 4.",
+        "ms": 0.05
+      },
+      "full_chain": {
+        "output": "Чита́й ро́зділ четве́ртий.",
+        "ms": 25.04,
+        "verbalizer_ms": 24.92
+      },
+      "expected_found": [
+        "четверт"
+      ],
+      "expected_missing": [],
+      "expected_match": true,
+      "digits_removed": true
+    },
+    {
+      "id": "number-sign",
+      "input": "Замовлення №42 надійшло вранці.",
+      "expected": [
+        "сорок",
+        "два"
+      ],
+      "raw_chain": {
+        "output": "Замо́влення №42 надійшло́ вра́нці.",
+        "ms": 0.06
+      },
+      "full_chain": {
+        "output": "Замо́влення но́мер сорок два надійшло́ вра́нці.",
+        "ms": 39.28,
+        "verbalizer_ms": 38.97
+      },
+      "expected_found": [
+        "сорок",
+        "два"
+      ],
+      "expected_missing": [],
+      "expected_match": true,
+      "digits_removed": true
+    },
+    {
+      "id": "big-number",
+      "input": "Місто налічує 1 200 000 мешканців.",
+      "expected": [
+        "мільйон"
+      ],
+      "raw_chain": {
+        "output": "Мі́сто налі́чує 1 200 000 ме́шканців.",
+        "ms": 0.11
+      },
+      "full_chain": {
+        "output": "Мі́сто налі́чує оди́н мільйо́н дві́сті ти́сяч ме́шканців.",
+        "ms": 73.04,
+        "verbalizer_ms": 72.86
+      },
+      "expected_found": [
+        "мільйон"
+      ],
+      "expected_missing": [],
+      "expected_match": true,
+      "digits_removed": true
+    },
+    {
+      "id": "roman",
+      "input": "У XIX столітті почалася індустріалізація.",
+      "expected": [
+        "дев'ятнадцят"
+      ],
+      "raw_chain": {
+        "output": "У XIX столі́тті почала́ся індустріаліза́ція.",
+        "ms": 0.08
+      },
+      "full_chain": {
+        "output": "У XIX столі́тті почала́ся індустріаліза́ція.",
+        "ms": 0.07,
+        "verbalizer_ms": 0.01
+      },
+      "expected_found": [],
+      "expected_missing": [
+        "дев'ятнадцят"
+      ],
+      "expected_match": false,
+      "digits_removed": true
+    },
+    {
+      "id": "fraction",
+      "input": "Він випив 0,5 літра води.",
+      "expected": [
+        "п'ять"
+      ],
+      "raw_chain": {
+        "output": "Він ви́пив 0,5 лі́тра води.",
+        "ms": 0.08
+      },
+      "full_chain": {
+        "output": "Він ви́пив нуль ці́лих п'ять деся́тих лі́тра води.",
+        "ms": 64.23,
+        "verbalizer_ms": 63.91
+      },
+      "expected_found": [
+        "п'ять"
+      ],
+      "expected_missing": [],
+      "expected_match": true,
+      "digits_removed": true
+    },
+    {
+      "id": "range",
+      "input": "Тримайте температуру в межах 18–22 градуси.",
+      "expected": [
+        "вісімнадцят",
+        "двадцят"
+      ],
+      "raw_chain": {
+        "output": "Трима́йте температу́ру в ме́жах 18–22 гра́дуси.",
+        "ms": 0.19
+      },
+      "full_chain": {
+        "output": "Трима́йте температу́ру в ме́жах від вісімнадцяти́ до двадцяти́ двох гра́дусів.",
+        "ms": 145.32,
+        "verbalizer_ms": 144.6
+      },
+      "expected_found": [
+        "вісімнадцят",
+        "двадцят"
+      ],
+      "expected_missing": [],
+      "expected_match": true,
+      "digits_removed": true
+    },
+    {
+      "id": "clean-negative",
+      "input": "Це звичайне речення без жодної цифри.",
+      "expected": [],
+      "raw_chain": {
+        "output": "Це звича́йне речення без жо́дної ци́фри.",
+        "ms": 0.38
+      },
+      "full_chain": {
+        "output": "Це звича́йне речення без жо́дної ци́фри.",
+        "ms": 1.61,
+        "verbalizer_ms": 0.01
+      },
+      "expected_found": [],
+      "expected_missing": [],
+      "expected_match": true,
+      "digits_removed": true,
+      "unchanged": true
+    }
+  ]
+}

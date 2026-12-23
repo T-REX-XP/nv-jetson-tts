@@ -1,12 +1,20 @@
 """Shared Ukrainian stress front-end for the TTS engines.
 
-Priority chain (highest first): explicit/author overrides, context-aware neural
-tagging (lilstressor-uk ONNX), dictionary fill (ukrainian-word-stress or a
-liltts lexicon), optional naholos hybrid tagger. Every word gets at most one
-stress mark; engines adapt the mark character (U+0301 for Supertonic, U+00B4
-for the Holos/liltts IPA pipeline).
+Pipeline: an optional verbalizer stage (numbers/dates/times/currency -> words,
+lilnormalizer-uk ONNX, sentence-batched with a per-sentence cache) runs first so
+the stress chain sees words, not digits; then the stress priority chain (highest
+first): explicit/author overrides, context-aware neural tagging (lilstressor-uk
+ONNX), dictionary fill (ukrainian-word-stress or a liltts lexicon), optional
+naholos hybrid tagger. Every word gets at most one stress mark; engines adapt
+the mark character (U+0301 for Supertonic, U+00B4 for the Holos/liltts IPA
+pipeline).
 
 Environment (all optional):
+  TTS_VERBALIZER=auto|off verbalizer stage; default auto = active when the model
+                          files exist (src/prepare/prepare.py lilnormalizer);
+                          any failure logs once and the text passes through
+  TTS_LILNORMALIZER_DIR=… verbalizer model directory override
+                          (default <repo>/.cache/models/lilnormalizer-uk)
   TTS_STRESS_NEURAL=1     enable the neural tagger (needs the ONNX model, see
                           src/prepare/prepare.py lilstressor)
   TTS_LILSTRESSOR_DIR=…   model directory override (default <repo>/.cache/models/lilstressor-uk)
@@ -19,6 +27,7 @@ import os
 import re
 import time
 import unicodedata
+from collections import OrderedDict
 from pathlib import Path
 
 ACUTE = "́"  # combining acute, emitted after the stressed vowel
@@ -127,16 +136,370 @@ def build_neural_from_env(threads=1):
         return None
 
 
+# --- Verbalizer stage: lilnormalizer-uk (numbers/dates/times/currency -> words) ---
+
+SENTENCE = re.compile(r"(?<=[.!?…])\s+|\n+")
+# Sentences without these pass through untouched (plain prose and author-placed
+# stress marks stay byte-identical; the model never sees what it cannot corrupt).
+VERBALIZABLE = re.compile(r"[0-9₴$€£№%‰°℃]")
+_TAG_O, _TAG_B, _TAG_I, _TAG_E, _TAG_S = 0, 1, 2, 3, 4
+_SENT_CUT = re.compile(r"[.!?…]+[\"»)\]]*\s+")
+
+
+def verbalizer_model_dir():
+    configured = os.environ.get("TTS_LILNORMALIZER_DIR", "").strip()
+    if configured:
+        return Path(configured)
+    cache = repo_root() / ".cache" / "models" / "lilnormalizer-uk"
+    return cache if (cache / "encoder.onnx").is_file() else None
+
+
+def verbalizer_enabled():
+    return os.environ.get("TTS_VERBALIZER", "").strip().lower() not in ("off", "0", "false", "no")
+
+
+_verbalizer_warned = False
+
+
+def warn_verbalizer_once(message):
+    global _verbalizer_warned
+    if not _verbalizer_warned:
+        _verbalizer_warned = True
+        print(f"Verbalizer pass-through: {message}", flush=True)
+
+
+def build_verbalizer_from_env(threads=1):
+    """Verbalizer when TTS_VERBALIZER is not off and the model loads, else None."""
+    if not verbalizer_enabled():
+        return None
+    try:
+        return Verbalizer(threads=threads)
+    except Exception as error:
+        print(f"Verbalizer unavailable: {error}", flush=True)
+        return None
+
+
+def sentence_pieces(text):
+    """[(chunk, is_sentence)] covering text exactly; each separator rides with
+    the sentence it follows, so joining the chunks reproduces the text."""
+    pieces, pos = [], 0
+    for match in SENTENCE.finditer(text):
+        if match.start() > pos:
+            pieces.append((text[pos:match.start()], True))
+        pieces.append((text[match.start():match.end()], False))
+        pos = match.end()
+    if pos < len(text):
+        pieces.append((text[pos:], True))
+    return pieces
+
+
+class _Vocab:
+    """Char vocabulary with UTF-8 byte fallback, from the model's onnx/config.json."""
+
+    def __init__(self, config):
+        specials = config["specials"]
+        self.bos, self.eos = specials["BOS"], specials["EOS"]
+        self.byte0, self.first = specials["BYTE0"], specials["FIRST_CHAR"]
+        self.chars = list(config["vocab_chars"])
+        self.char_to_id = {char: self.first + index for index, char in enumerate(self.chars)}
+
+    def encode(self, text):
+        """Token ids and, per token, the index of its source character."""
+        ids, offs = [], []
+        for k, char in enumerate(text):
+            token = self.char_to_id.get(char)
+            if token is None:  # unseen code points encode losslessly as UTF-8 bytes
+                ids.extend(self.byte0 + b for b in char.encode("utf-8"))
+                offs.extend([k] * len(char.encode("utf-8")))
+            else:
+                ids.append(token)
+                offs.append(k)
+        return ids, offs
+
+    def decode(self, ids):
+        out, buf = [], bytearray()
+        for i in ids:
+            if i == self.eos:
+                break
+            if self.byte0 <= i < self.first:
+                buf.append(i - self.byte0)
+                continue
+            if buf:
+                out.append(buf.decode("utf-8", errors="replace"))
+                buf = bytearray()
+            if i >= self.first:
+                out.append(self.chars[i - self.first])
+        if buf:
+            out.append(buf.decode("utf-8", errors="replace"))
+        return "".join(out)
+
+
+def _spans_from_tags(tags):
+    """Spans of a (legal) BIOES tag list; an illegal run is cut at the break."""
+    spans, start = [], None
+    for k, tag in enumerate(tags):
+        if tag == _TAG_S:
+            spans.append((k, k + 1))
+            start = None
+        elif tag == _TAG_B:
+            start = k
+        elif tag == _TAG_E and start is not None:
+            spans.append((start, k + 1))
+            start = None
+        elif tag == _TAG_O:
+            start = None
+    return spans
+
+
+def _plan_windows(text, max_len, overlap):
+    """Windows of <= max_len chars whose cores partition the text (upstream
+    lilnormalizer windowing.py): whole sentences pack into a core, with half the
+    overlap of context on each side."""
+    n = len(text)
+    if n <= max_len:
+        return [(0, n, 0, n)]
+    cuts = sorted({0, n, *(match.end() for match in _SENT_CUT.finditer(text))})
+    windows, a, half = [], 0, overlap // 2
+    while a < n:
+        fits = [c for c in cuts if a < c <= a + max_len - overlap]
+        if fits:
+            b = max(fits)
+            windows.append((max(0, a - half), min(n, b + half), a, b))
+            a = b
+            continue
+        b = min(c for c in cuts if c > a)  # one sentence longer than max_len
+        pos, lo = a, a
+        while True:
+            end = min(pos + max_len, b)
+            hi = b if end == b else end - overlap // 2
+            windows.append((pos, end, lo, hi))
+            if end == b:
+                break
+            nxt = end - overlap
+            for k in range(nxt, min(nxt + half, hi)):
+                if text[k].isspace():
+                    nxt = k + 1
+                    break
+            pos, lo = nxt, hi
+        a = b
+    return windows
+
+
+def _merge_spans(spans):
+    """Sort by start and drop any span overlapping an earlier kept one."""
+    out = []
+    for span in sorted(spans):
+        if out and span[0] < out[-1][1]:
+            continue
+        out.append(span)
+    return out
+
+
+def _splice(text, spans):
+    """Replace non-overlapping [start, end) spans by their replacement, right to left."""
+    for start, end, replacement in sorted(spans, key=lambda span: span[0], reverse=True):
+        text = text[:start] + replacement + text[end:]
+    return text
+
+
+class Verbalizer:
+    """Sentence-level verbalization via lilnormalizer-uk (ONNX Runtime, CPU).
+
+    Runs the model's three KV-cached FP32 graphs (encoder -> span planner ->
+    single-step decoder loop); sentences repeat in books, so verbalized
+    sentences are kept in a bounded LRU cache. Also usable standalone:
+    Verbalizer()(text) or normalize_batch([...])."""
+
+    CACHE_SIZE = 1024
+
+    def __init__(self, model_dir=None, threads=1):
+        import numpy as np
+        import onnxruntime as ort
+        self.np = np
+        model_dir = Path(model_dir) if model_dir else verbalizer_model_dir()
+        if model_dir is None or not (model_dir / "encoder.onnx").is_file():
+            raise FileNotFoundError(
+                "lilnormalizer-uk ONNX files missing; run: python src/prepare/prepare.py lilnormalizer")
+        self.config = json.loads((model_dir / "config.json").read_text(encoding="utf-8"))
+        self.vocab = _Vocab(self.config)
+        self.trans = np.asarray(self.config["crf"]["trans"], dtype=np.float32)
+        self.crf_start = np.asarray(self.config["crf"]["start"], dtype=np.float32)
+        self.crf_end = np.asarray(self.config["crf"]["end"], dtype=np.float32)
+        self.ctx = int(self.config["ctx"])
+        self.max_len = int(self.config.get("max_len", 320))
+        self.overlap = int(self.config.get("overlap", 64))
+        self.max_decode = int(self.config["max_decode"])
+        self.d = int(self.config["d"])
+        self.heads = int(self.config["heads"])
+        self.dh = int(self.config["dh"])
+        self.dec_layers = int(self.config["dec_layers"])
+        options = ort.SessionOptions()
+        options.intra_op_num_threads = threads
+        options.inter_op_num_threads = 1
+        providers = ["CPUExecutionProvider"]
+        self.encoder = ort.InferenceSession(str(model_dir / "encoder.onnx"), options, providers=providers)
+        self.planner = ort.InferenceSession(str(model_dir / "spans.onnx"), options, providers=providers)
+        self.decoder = ort.InferenceSession(str(model_dir / "decoder_step.onnx"), options, providers=providers)
+        self.cache = OrderedDict()  # sentence -> verbalized sentence (LRU)
+
+    def normalize_batch(self, texts):
+        """Batch entry (the model card's pattern): sentences in, verbalized out."""
+        return [self.normalize(text) for text in texts]
+
+    def normalize(self, text):
+        """Verbalize one text; spans are detected per window, then decoded in parallel."""
+        if not text:
+            return text
+        np = self.np
+        replaced = []
+        for start, end, core_lo, core_hi in _plan_windows(text, self.max_len, self.overlap):
+            chunk = text[start:end]
+            ids, offs = self.vocab.encode(chunk)
+            if not ids:
+                continue
+            ids_arr = np.asarray([ids], dtype=np.int64)
+            mask = np.ones_like(ids_arr, dtype=bool)
+            hidden, emissions = self.encoder.run(None, {"ids": ids_arr, "mask": mask})
+            sb, ss, se, meta = [], [], [], []
+            for ts, te in _spans_from_tags(self._viterbi(emissions[0], len(ids))):
+                cs = offs[ts] + start
+                ce = min(offs[te - 1] + 1, len(chunk)) + start
+                if core_lo <= cs < core_hi:  # keep each span in exactly one window
+                    sb.append(0)
+                    ss.append(ts)
+                    se.append(te)
+                    meta.append((cs, ce))
+            if not sb:
+                continue
+            replaced.extend(self._decode_spans(hidden, mask, sb, ss, se, meta, len(ids)))
+        return _splice(text, replaced)
+
+    def _viterbi(self, emissions, length):
+        """CRF Viterbi over the BIOES emissions of one window."""
+        np = self.np
+        n = self.trans.shape[0]
+        score = self.crf_start + emissions[0]
+        back = []
+        for t in range(1, length):
+            cand = score[:, None] + self.trans
+            bp = cand.argmax(axis=0)
+            score = cand[bp, np.arange(n)] + emissions[t]
+            back.append(bp)
+        score = score + self.crf_end
+        tag = int(score.argmax())
+        path = [tag]
+        for t in range(length - 2, -1, -1):
+            tag = int(back[t][tag])
+            path.append(tag)
+        return path[::-1]
+
+    def _decode_spans(self, hidden, mask, sb, ss, se, meta, length):
+        """Autoregressive decode of every span of a window, batched with a shared KV cache."""
+        np = self.np
+        count = len(sb)
+        win_w = max(min(length, e + self.ctx) - max(0, s - self.ctx) for s, e in zip(ss, se))
+        out = self.planner.run(None, {
+            "hidden": hidden, "mask": mask,
+            "sb": np.asarray(sb, dtype=np.int64), "ss": np.asarray(ss, dtype=np.int64),
+            "se": np.asarray(se, dtype=np.int64), "win_w": np.asarray([win_w], dtype=np.int64)})
+        prefix, mem_mask, cross_k, cross_v = out[6], out[7], out[8], out[9]
+        zeros_vec = np.zeros((count, self.d), dtype=np.float32)
+        zeros_tok = np.zeros((count,), dtype=np.int64)
+        bos_tok = np.full((count,), self.vocab.bos, dtype=np.int64)
+        # pos 0 and 1 condition on the planner's prefix; pos 2 feeds BOS.
+        _, key, value = self.decoder.run(None, {
+            "tok_id": zeros_tok, "prefix_vec": prefix[:, 0, :],
+            "use_prefix": np.asarray([True], dtype=bool), "pos": np.asarray([0], dtype=np.int64),
+            "past_k": np.zeros((self.dec_layers, count, self.heads, 1, self.dh), dtype=np.float32),
+            "past_v": np.zeros((self.dec_layers, count, self.heads, 1, self.dh), dtype=np.float32),
+            "past_valid": np.asarray([False], dtype=bool),
+            "cross_k": cross_k, "cross_v": cross_v, "mem_mask": mem_mask})
+        _, key1, value1 = self.decoder.run(None, {
+            "tok_id": zeros_tok, "prefix_vec": prefix[:, 1, :],
+            "use_prefix": np.asarray([True], dtype=bool), "pos": np.asarray([1], dtype=np.int64),
+            "past_k": key, "past_v": value, "past_valid": np.asarray([True], dtype=bool),
+            "cross_k": cross_k, "cross_v": cross_v, "mem_mask": mem_mask})
+        past_k = np.concatenate([key, key1], axis=3)
+        past_v = np.concatenate([value, value1], axis=3)
+        logits, key2, value2 = self.decoder.run(None, {
+            "tok_id": bos_tok, "prefix_vec": zeros_vec,
+            "use_prefix": np.asarray([False], dtype=bool), "pos": np.asarray([2], dtype=np.int64),
+            "past_k": past_k, "past_v": past_v, "past_valid": np.ones((2,), dtype=bool),
+            "cross_k": cross_k, "cross_v": cross_v, "mem_mask": mem_mask})
+        past_k = np.concatenate([past_k, key2], axis=3)
+        past_v = np.concatenate([past_v, value2], axis=3)
+        max_lens = [min(16 * (e - s) + 32, self.max_decode) for s, e in zip(ss, se)]
+        active = list(range(count))
+        outputs = [[] for _ in range(count)]
+        pos, step = 3, 0
+        while active:
+            tokens = logits.argmax(axis=-1)
+            keep, next_tokens = [], []
+            for j, index in enumerate(active):
+                token = self.vocab.eos if step >= max_lens[index] else int(tokens[j])
+                if token == self.vocab.eos:
+                    continue
+                outputs[index].append(token)
+                keep.append(j)
+                next_tokens.append(token)
+            if not keep:
+                break
+            if len(keep) < len(active):  # finished spans leave the batch
+                idx = np.asarray(keep, dtype=np.int64)
+                past_k, past_v = past_k[:, idx], past_v[:, idx]
+                cross_k, cross_v, mem_mask = cross_k[:, idx], cross_v[:, idx], mem_mask[idx]
+                active = [active[j] for j in keep]
+            logits, step_k, step_v = self.decoder.run(None, {
+                "tok_id": np.asarray(next_tokens, dtype=np.int64),
+                "prefix_vec": np.zeros((len(active), self.d), dtype=np.float32),
+                "use_prefix": np.asarray([False], dtype=bool), "pos": np.asarray([pos], dtype=np.int64),
+                "past_k": past_k, "past_v": past_v,
+                "past_valid": np.ones((past_k.shape[3],), dtype=bool),
+                "cross_k": cross_k, "cross_v": cross_v, "mem_mask": mem_mask})
+            past_k = np.concatenate([past_k, step_k], axis=3)
+            past_v = np.concatenate([past_v, step_v], axis=3)
+            pos += 1
+            step += 1
+        return [(start, end, self.vocab.decode(seq)) for (start, end), seq in zip(meta, outputs)]
+
+    def __call__(self, text):
+        """Verbalize the sentences that contain numbers/currency; rest passes through."""
+        pieces, groups = [], OrderedDict()
+        for chunk, is_sentence in sentence_pieces(text):
+            if is_sentence and VERBALIZABLE.search(chunk):
+                cached = self.cache.get(chunk)
+                if cached is not None:
+                    self.cache.move_to_end(chunk)
+                    pieces.append(cached)
+                    continue
+                groups.setdefault(chunk, []).append(len(pieces))
+                pieces.append(chunk)  # placeholder until the batch returns
+            else:
+                pieces.append(chunk)
+        if groups:
+            for chunk, verbalized in zip(groups, self.normalize_batch(list(groups))):
+                if not verbalized.strip():
+                    verbalized = chunk  # empty/garbage output: keep the original sentence
+                self.cache[chunk] = verbalized
+                self.cache.move_to_end(chunk)
+                while len(self.cache) > self.CACHE_SIZE:
+                    self.cache.popitem(last=False)
+                for position in groups[chunk]:
+                    pieces[position] = verbalized
+        return "".join(pieces)
+
+
 class UkrainianFrontEnd:
-    """Override > neural > dictionary > naholos chain with per-word attribution."""
+    """Verbalizer + override > neural > dictionary > naholos chain with per-word attribution."""
 
     def __init__(self, mark=ACUTE, overrides=None, overrides_path=None, neural=None,
-                 dictionary=None, naholos_mode=None, threads=1):
+                 dictionary=None, naholos_mode=None, verbalizer=None, threads=1):
         self.mark = mark
         self.overrides = dict(overrides or {})
         if overrides_path:
             self.overrides.update(load_overrides(overrides_path))
         self.neural = neural
+        self.verbalizer = verbalizer
         self.dictionary = dictionary  # callable(word) -> ACUTE-marked or unchanged word
         self.naholos = None
         if naholos_mode:
@@ -150,15 +513,35 @@ class UkrainianFrontEnd:
         naholos_mode = os.environ.get("TTS_STRESS_NAHOLOS", "").strip().lower() or None
         return cls(mark=mark, overrides_path=overrides_path,
                    neural=build_neural_from_env(threads=threads),
+                   verbalizer=build_verbalizer_from_env(threads=threads),
                    dictionary=dictionary, naholos_mode=naholos_mode)
 
     def __call__(self, text):
         """Drop-in alias so the front-end replaces callable stress providers."""
         return self.annotate(text)
 
+    def verbalize(self, text):
+        """Verbalizer stage: numbers/dates/times/currency -> words, before stress.
+
+        Fail-open by contract: any stage failure logs once and the text passes
+        through unchanged, so synthesis never fails because of verbalization.
+        """
+        if self.verbalizer is None:
+            return text
+        try:
+            return self.verbalizer(text)
+        except Exception as error:
+            warn_verbalizer_once(f"{type(error).__name__}: {error}")
+            return text
+
     def annotate(self, text):
         started = time.perf_counter()
         text = unicodedata.normalize("NFC", text)
+        verbalizer_ms = 0.0
+        if self.verbalizer is not None:
+            tick = time.perf_counter()
+            text = self.verbalize(text)
+            verbalizer_ms = (time.perf_counter() - tick) * 1000
         # Author-placed marks are occurrence-level overrides (heteronyms like
         # за́мок/замо́к may need different stress per occurrence), so target them
         # by (word form, occurrence index) instead of applying them globally.
@@ -207,6 +590,6 @@ class UkrainianFrontEnd:
 
         result = WORD.sub(fill, text)
         total_ms = (time.perf_counter() - started) * 1000
-        self.stats = {"words": sum(counts.values()), "counts": counts, "neural_ms": round(neural_ms, 2),
-                      "total_ms": round(total_ms, 2), "unmarked_sample": unmarked}
+        self.stats = {"words": sum(counts.values()), "counts": counts, "verbalizer_ms": round(verbalizer_ms, 2),
+                      "neural_ms": round(neural_ms, 2), "total_ms": round(total_ms, 2), "unmarked_sample": unmarked}
         return result

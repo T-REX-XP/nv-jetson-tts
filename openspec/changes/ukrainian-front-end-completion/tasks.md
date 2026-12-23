@@ -2,9 +2,9 @@
 
 ## 1. Verbalizer stage
 
-- [ ] 1.1 `src/prepare/prepare.py`: pinned `lilnormalizer` download (revision + sha256, `TTS_LILNORMALIZER_DIR` override).
-- [ ] 1.2 `src/engines/ukrainian_stress.py`: verbalize → stress chaining, sentence batching + LRU cache, `TTS_VERBALIZER` auto|off, fail-open pass-through.
-- [ ] 1.3 Golden-set script + evidence under `results/verbalizer/` (before/after + latency); unit tests (cache, failure pass-through, off switch, chaining order).
+- [x] 1.1 `src/prepare/prepare.py`: pinned `lilnormalizer` download (revision + sha256, `TTS_LILNORMALIZER_DIR` override).
+- [x] 1.2 `src/engines/ukrainian_stress.py`: verbalize → stress chaining, sentence batching + LRU cache, `TTS_VERBALIZER` auto|off, fail-open pass-through.
+- [x] 1.3 Golden-set script + evidence under `results/verbalizer/` (before/after + latency); unit tests (cache, failure pass-through, off switch, chaining order).
 
 ## 2. mova-tts engine (gated)
 
