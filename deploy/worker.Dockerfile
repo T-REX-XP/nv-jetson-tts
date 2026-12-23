@@ -6,12 +6,23 @@
 #     rebuilds re-download nothing, while the mounts keep layers clean
 #   - apt lists removed in the same layer; selective COPY of src/ only
 #   - multi-stage: the generic agent stage stays minimal for non-RKNN nodes
+#   - static LGPL ffmpeg (BtbN build, sha256-pinned) instead of the apt
+#     package: apt ffmpeg drags a ~430 MB shared-library chain, the static
+#     binary is ~80 MB and self-contained (transcode role only needs the
+#     binary; ffprobe is bot-side only and not shipped)
 FROM python:3.12-slim-trixie AS agent
+ARG FFMPEG_URL=https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-linuxarm64-lgpl-8.1.tar.xz
+ARG FFMPEG_SHA256=1fba4239dbba663169f453d6abb5de3af648b8bc962e56391c60cae885e0e9da
 RUN --mount=type=cache,target=/var/cache/apt --mount=type=cache,target=/var/lib/apt \
     --mount=type=cache,target=/root/.cache/pip \
-    apt-get update && apt-get install -y --no-install-recommends ffmpeg ca-certificates curl bash \
+    apt-get update && apt-get install -y --no-install-recommends ca-certificates curl bash xz-utils \
     && rm -rf /var/lib/apt/lists/* \
-    && pip install --no-compile 'psutil==7.0.0'
+    && pip install --no-compile 'psutil==7.0.0' \
+    && curl --fail --location --retry 3 "$FFMPEG_URL" -o /tmp/ffmpeg.tar.xz \
+    && echo "$FFMPEG_SHA256  /tmp/ffmpeg.tar.xz" | sha256sum -c - \
+    && tar -xJf /tmp/ffmpeg.tar.xz -C /tmp ffmpeg-n8.1-latest-linuxarm64-lgpl-8.1/bin/ffmpeg \
+    && install -m 0755 /tmp/ffmpeg-n8.1-latest-linuxarm64-lgpl-8.1/bin/ffmpeg /usr/local/bin/ffmpeg \
+    && rm -rf /tmp/ffmpeg.tar.xz /tmp/ffmpeg-n8.1-latest-linuxarm64-lgpl-8.1
 WORKDIR /app
 COPY src/cluster/ /app/src/cluster/
 ENV PYTHONUNBUFFERED=1 PYTHONPATH=/app

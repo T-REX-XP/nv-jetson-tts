@@ -112,4 +112,10 @@ volume, `TTS_ARTIFACTS_DIR`, Prometheus `/metrics` and per-node pause controls.
   `ipa-uk` phonemizer Holos needs), `libutf8proc3`/`libgomp1` for the native
   GrainSpeech binary, and the pinned Rockchip runtime (`librknnrt.so`
   sha256-verified). The base is `python:3.12-slim-trixie` because the
-  host-built `grain_stream` binary requires GLIBC 2.38+.
+  host-built `grain_stream` binary requires GLIBC 2.38+. ffmpeg comes from a
+  sha256-pinned static LGPL arm64 build (BtbN) — the apt package would drag
+  a ~430 MB shared-library chain; piper-tts is currently excluded (Piper
+  engines skip until re-added). Built by GitHub Actions
+  (`.github/workflows/docker-publish.yml`) to GHCR with BuildKit cache
+  mounts and `pip --no-compile`; devices pull the image or load the
+  exported `worker-arm64.tar.gz` artifact.
