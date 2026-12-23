@@ -287,6 +287,11 @@ fn render_tuple_matches(
     old.0 == speaker && old.1 == engine && old.2 == voice && compact(old.3) == compact(text)
 }
 
+/// Render states that hold finished audio and must survive an unchanged re-run.
+fn keeps_audio(state: &str) -> bool {
+    state == "completed"
+}
+
 #[derive(Deserialize, Serialize)]
 struct SourceClip {
     id: String,
@@ -957,11 +962,11 @@ fn save_plan(app: &App, id: &str, input: &SourceBook, mut plan: Plan) -> Result<
                     );
                     if !same {
                         changed = true;
-                    } else if old.state == "ready" {
+                    } else if keeps_audio(&old.state) {
                         // Unchanged clip keeps its rendered audio.
                         tx.execute(
-                            "UPDATE studio_segments SET state='ready',duration=?2,seconds=?3,job_id=?4,error=?5 WHERE id=?1",
-                            params![new_id, old.duration, old.seconds, old.job_id, old.error],
+                            "UPDATE studio_segments SET state=?2,duration=?3,seconds=?4,job_id=?5,error=?6 WHERE id=?1",
+                            params![new_id, old.state, old.duration, old.seconds, old.job_id, old.error],
                         )?;
                     }
                 }
@@ -1225,5 +1230,15 @@ mod tests {
             "f",
             "— Інший текст."
         ));
+    }
+
+    #[test]
+    fn keeps_audio_only_for_finished_renders() {
+        assert!(keeps_audio("completed"));
+        assert!(!keeps_audio("draft"));
+        assert!(!keeps_audio("failed"));
+        assert!(!keeps_audio("cancelled"));
+        assert!(!keeps_audio("queued"));
+        assert!(!keeps_audio("rendering"));
     }
 }
