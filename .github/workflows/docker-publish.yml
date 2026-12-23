@@ -69,3 +69,15 @@ jobs:
           docker pull ghcr.io/t-rex-xp/nv-jetson-tts/worker:latest
           docker image inspect ghcr.io/t-rex-xp/nv-jetson-tts/worker:latest \
             --format 'worker:latest size = {{.Size}} bytes'
+
+      # Offline distribution for devices that cannot authenticate to GHCR
+      # (private package): docker load worker-arm64.tar.gz on the device.
+      - name: Export image tarball
+        run: |
+          docker save ghcr.io/t-rex-xp/nv-jetson-tts/worker:latest | gzip -1 > worker-arm64.tar.gz
+          ls -la worker-arm64.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: worker-arm64
+          path: worker-arm64.tar.gz
+          retention-days: 7
