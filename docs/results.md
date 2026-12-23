@@ -18,6 +18,8 @@ samples produced by the scripts in `src/`; regenerate, never hand-edit.
 | `results/full-book/`, `results/full-book-supertonic/` | Complete Фарбований Лис production (68 clips) on both devices |
 | `results/book-library/` | UABooks crawler/reader/Studio-import evidence |
 | `results/cluster/` | Cluster enrollment and routing reports |
+| `results/direction-benchmark/` | Book-direction provider benchmarks (rules vs Mistral, side-by-side) |
+| `results/stress-benchmark/` | Ukrainian stress front-end: heteronym accuracy, coverage, latency on desktop + CM5 ([README](../results/stress-benchmark/README.md)) |
 | `results/ui-redesign/` | Browser verification of the admin console (desktop/mobile) |
 | `bot/smoke-results/` | Bot integration reports: queue, codecs, progress, forwarding, typing, article, guide |
 

@@ -5,3 +5,7 @@ piper-tts==1.9.2
 rknn-toolkit-lite2==2.5.0
 soundfile==0.13.1
 psutil==7.0.0
+# Ukrainian IPA phonemizer required by the Holos acoustic model (pure Python, pinned commit).
+ipa-uk @ https://github.com/patriotyk/ipa-uk/archive/3faf05ec50fd4880965b6c76f8e479a4f82117f5.tar.gz
+# Context-aware neural stress tagger, ONNX Runtime inference (MIT code, Apache-2.0 weights).
+lilstressor-uk @ https://github.com/skypro1111/lilstressor-uk/archive/3d3952895904e94f25920503de5b51da6c515a95.tar.gz

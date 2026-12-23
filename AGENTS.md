@@ -10,7 +10,7 @@ for the human docs; the working rules are in [docs/rules/](docs/rules/README.md)
 ```
 src/benchmarks/  CPU/GPU/NPU benchmark harnesses (benchmark.py, rk_piper_benchmark.py, …)
 src/engines/     importable backends: rk_piper, holos_accelerated, supertonic_backend,
-                supertonic_stress, grainspeech_backend, audiobooker_adapter
+                supertonic_stress, ukrainian_stress, grainspeech_backend, audiobooker_adapter
 src/prepare/    prepare.py (pinned downloads), graph converters, legacy_liltts.py
 src/cluster/    cluster_agent.py (enrollment), cm5_worker.py (RK3588 worker)
 src/books/      book_direction.py, book_production.py

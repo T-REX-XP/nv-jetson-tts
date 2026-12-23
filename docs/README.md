@@ -11,6 +11,7 @@ For AI coding agents, start at [AGENTS.md](../AGENTS.md).
 ## Reference
 
 - [Engines and measured results](engines.md) — candidate models, device measurements, parity reports
+- [Model radar](model-radar.md) — edge-TTS report analysis: adopted/deferred/skipped models with evidence
 - [Benchmarking](benchmarking.md) — the measurement protocol and every benchmark entry point
 - [Native GPU path](native-gpu.md) — opset-16 graph adaptation, overlap-add, the CUDA probe
 - [Model preparation](model-preparation.md) — `src/prepare/` scripts, cache layout, RKNN compilation

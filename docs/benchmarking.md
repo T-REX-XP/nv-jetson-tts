@@ -38,6 +38,7 @@ All run from the repository root with the benchmark venv active
 | `python src/benchmarks/benchmark_audiobooker.py` | Upstream Audiobooker rendering/cache/effects/mixing on both devices |
 | `python src/benchmarks/benchmark_storyteller.py` | AI Storyteller chapter renderer + ambience mixer with local voices |
 | `python src/benchmarks/mova_nano_probe.py` | Compatibility probe: legacy CUDA llama.cpp + NeuCodec decoder (not production quality) |
+| `python src/benchmarks/benchmark_stress.py --out results/stress-benchmark/<host>` | Stress front-end providers (dictionary/neural/chain/naholos): heteronym accuracy vs gold fixture, coverage, latency, agreement |
 | `.cache/native_probe <model> <inputs> <cpu\|cuda\|trt-fp32\|trt-fp16> <threads> <repeats> <out>` | Native graph-inference benchmark (see [native-gpu.md](native-gpu.md)) |
 | `python bot/smoke_test.py --research .. --binary bot/target/release/jetson-tts-bot --output bot/smoke-results` | End-to-end bot integration test against a mock Telegram server (real GPU/CPU voices) |
 | `python bot/cluster_enrollment_smoke.py …` | Cluster enrollment/routing integration test (spawns `src/cluster/cluster_agent.py`) |

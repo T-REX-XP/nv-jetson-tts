@@ -20,7 +20,7 @@ scripts pin exact upstream revisions so runs are reproducible.
 
 | Script | Purpose |
 | --- | --- |
-| `src/prepare/prepare.py [liltts piper holos-int8 holos-fp32]` | Download pinned checkpoints/voices and record revisions |
+| `src/prepare/prepare.py [liltts piper holos-int8 holos-fp32 lilstressor]` | Download pinned checkpoints/voices and record revisions (`lilstressor` fetches the sha256-verified lilstressor-uk v17 ONNX stress tagger) |
 | `src/prepare/legacy_liltts.py in.onnx out.onnx [--overlap-add]` | Opset-16 (+ GPU-safe overlap-add) liltts graph — see [native-gpu.md](native-gpu.md) |
 | `src/prepare/prepare_piper_npu.py` | Split Piper ONNX voices into dynamic encoder + fixed-window decoder |
 | `src/prepare/compile_piper_rknn.py` | Compile the fixed-window Piper decoder with RKNN Toolkit2 (x86-64) |

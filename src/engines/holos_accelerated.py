@@ -117,7 +117,17 @@ class HolosRknn:
         self.ipa, self.normalize = ipa, ukrainian.normalize
         lexicon = stress_lite.install(gzip.decompress(
             (self.research / ".cache/models/liltts/stress.bin.gz").read_bytes()))
-        self.stress = stress_lite.DictionaryStress(lexicon, stress_symbol="´")
+        dictionary = stress_lite.DictionaryStress(lexicon, stress_symbol="´")
+        try:
+            from src.engines.ukrainian_stress import UkrainianFrontEnd, build_neural_from_env
+        except ImportError:  # flat layout fallback
+            from ukrainian_stress import UkrainianFrontEnd, build_neural_from_env
+        neural = build_neural_from_env()
+        if neural is not None:
+            # Context-aware neural marks first; the lexicon fills the rest.
+            self.stress = UkrainianFrontEnd(mark="´", neural=neural, dictionary=dictionary)
+        else:
+            self.stress = dictionary
         bundle = self.research / ".cache/models/holos-int8"
         with np.load(bundle / "studio-voices-ids.npz", allow_pickle=False) as data:
             self.voices = dict(zip(data["names"].tolist(), data["values"].copy()))

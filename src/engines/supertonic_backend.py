@@ -28,12 +28,16 @@ class Supertonic:
         self.use_npu = use_npu
         self.steps = steps
         self.stress = None
-        if stress and (self.root / "stress").is_dir():
+        try:
+            from src.engines.ukrainian_stress import build_neural_from_env, neural_enabled
+        except ImportError:  # flat layout fallback
+            from ukrainian_stress import build_neural_from_env, neural_enabled
+        if stress and ((self.root / "stress").is_dir() or neural_enabled()):
             try:
                 from src.engines.supertonic_stress import UkrainianStress
             except ImportError:  # flat layout fallback
                 from supertonic_stress import UkrainianStress
-            self.stress = UkrainianStress(self.root)
+            self.stress = UkrainianStress(self.root, neural=build_neural_from_env())
         self.runners = {}
         self.estimator = None
         self.buckets = tuple(size for size in BUCKETS if all(

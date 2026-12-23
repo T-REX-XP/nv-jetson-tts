@@ -1,6 +1,7 @@
 """Fetch the exact public checkpoints and upstream inference code used by the benchmark."""
 
 import argparse
+import hashlib
 import subprocess
 import urllib.request
 from pathlib import Path
@@ -27,6 +28,8 @@ MODELS = {
 }
 PIPER_REV = "97f2183611472245675bc257b5849a85ad0e853e"
 HOLOS_VOICE_PACK_REV = "0cb7c4ede75a251b2983d5848ed6b51f128c78a1"
+LILSTRESSOR_REV = "9c73870bb46ca8ffc541f27892873f920bb24303"
+LILSTRESSOR_SHA256 = "7dc60839f67c7eb583308b5f3f0ae0d00f730a4925e2b3541a1cd78021944ce5"
 PIPER_VOICES = ["uk/uk_UA/lada/x_low/uk_UA-lada-x_low", "uk/uk_UA/ukrainian_tts/medium/uk_UA-ukrainian_tts-medium",
                 "en/en_US/lessac/medium/en_US-lessac-medium"]
 
@@ -52,10 +55,10 @@ def download(repository, revision, remote, destination):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("models", nargs="*", metavar="MODEL",
-                        help="liltts, piper, holos-int8 or holos-fp32 (default: first three)")
+                        help="liltts, piper, holos-int8, holos-fp32 or lilstressor (default: first three)")
     args = parser.parse_args()
     chosen = args.models or ["liltts", "piper", "holos-int8"]
-    invalid = set(chosen) - {*MODELS, "piper"}
+    invalid = set(chosen) - {*MODELS, "piper", "lilstressor"}
     if invalid:
         parser.error(f"Unknown models: {', '.join(sorted(invalid))}")
     CACHE.mkdir(exist_ok=True)
@@ -70,6 +73,14 @@ def main():
                 for suffix in (".onnx", ".onnx.json"):
                     download("rhasspy/piper-voices", PIPER_REV, f"{voice}{suffix}",
                              CACHE / "models" / "piper" / (Path(voice).name + suffix))
+            continue
+        if model == "lilstressor":
+            target = CACHE / "models" / "lilstressor-uk"
+            download("skypro1111/lilstressor-uk", LILSTRESSOR_REV, "config.json", target / "config.json")
+            download("skypro1111/lilstressor-uk", LILSTRESSOR_REV, "model.onnx", target / "model.onnx")
+            digest = hashlib.sha256((target / "model.onnx").read_bytes()).hexdigest()
+            if digest != LILSTRESSOR_SHA256:
+                raise ValueError(f"lilstressor model.onnx sha256 mismatch: {digest}")
             continue
         repository, revision, folder, files = MODELS[model]
         for file in files:

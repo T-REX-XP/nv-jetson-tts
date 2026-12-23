@@ -1,0 +1,52 @@
+[
+  {
+    "text": "Вони підийшли до високих стін старого замку, а ключ від замку загубився.",
+    "gold": "Вони́ підийшли́ до висо́ких стін старо́го за́мку, а ключ від замку́ загуби́вся.",
+    "source": "lilstressor-uk README quickstart (author gold; і→и typo corrected)"
+  },
+  {
+    "text": "Договір найму.",
+    "gold": "Догові́р на́йму.",
+    "source": "lilstressor-uk README mark=+ example (author gold)"
+  },
+  {
+    "text": "Ми відвідали старовинний замок.",
+    "gold": "Ми відві́дали старови́нний за́мок.",
+    "source": "canonical pair, repo author label"
+  },
+  {
+    "text": "На дверях висів великий замок.",
+    "gold": "На две́рях висі́в вели́кий замо́к.",
+    "source": "canonical pair, repo author label"
+  },
+  {
+    "text": "Він відчував глибоку муку.",
+    "gold": "Він відчува́в глибо́ку му́ку.",
+    "source": "canonical pair, repo author label"
+  },
+  {
+    "text": "У мішку була мука.",
+    "gold": "У мішку́ була́ мука́.",
+    "source": "canonical pair, repo author label"
+  },
+  {
+    "text": "Він купив новий атлас.",
+    "gold": "Він купи́в нови́й а́тлас.",
+    "source": "canonical pair, repo author label"
+  },
+  {
+    "text": "Сукня пошита з атласу.",
+    "gold": "Су́кня поши́та з атла́су.",
+    "source": "canonical pair, repo author label"
+  },
+  {
+    "text": "Відчиніть вікна.",
+    "gold": "Відчині́ть ві́кна.",
+    "source": "canonical pair, repo author label"
+  },
+  {
+    "text": "Біля будинку не було вікна.",
+    "gold": "Бі́ля буди́нку не було́ вікна́.",
+    "source": "canonical pair, repo author label"
+  }
+]

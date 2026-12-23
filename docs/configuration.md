@@ -55,6 +55,10 @@ Set in `~/.config/jetson-tts-bot.env` (created by `bot/install-service.sh`):
 | `TTS_SHARED_HOST` | storage node | Exported shared path for the artifact volume |
 | `TTS_PREPARE_SUPERTONIC` | worker | `1` downloads Supertonic bundles on first start |
 | `TTS_NODE_EXPORTER_PORT` | worker | Set `9100` only with the exporter profile |
+| `TTS_STRESS_NEURAL` | worker | `1` enables the lilstressor-uk neural stress stage (Supertonic + Holos) |
+| `TTS_LILSTRESSOR_DIR` | worker | lilstressor-uk model dir override (default `<repo>/.cache/models/lilstressor-uk`) |
+| `TTS_STRESS_OVERRIDES` | worker | Per-book JSON `{word: marked-form}` stress overrides |
+| `TTS_STRESS_NAHOLOS` | worker | `hybrid`/`model`/`dictionary` enables the optional naholos provider (offline, torch) |
 
 ## CM5 legacy worker
 

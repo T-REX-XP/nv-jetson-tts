@@ -14,6 +14,7 @@ in any report.
 ```bash
 # Benchmark models (workstation or Nano, Python 3.11+ venv, requirements/benchmark.txt)
 .venv/bin/python src/prepare/prepare.py liltts piper holos-int8   # add holos-fp32 if needed
+.venv/bin/python src/prepare/prepare.py lilstressor   # neural stress tagger (sha256-verified ONNX) for TTS_STRESS_NEURAL=1
 
 # liltts graph adaptation for the Jetson GPU runtime (see adapt-liltts-cuda skill)
 python src/prepare/legacy_liltts.py .cache/models/liltts/model.onnx .cache/models/liltts/model-opset16.onnx

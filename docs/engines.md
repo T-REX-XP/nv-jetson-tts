@@ -98,6 +98,12 @@ estimator): 1.41×. Full tables and samples:
 [results/cm5/README.md](../results/cm5/README.md) and
 [results/quality-ukrainian/README.md](../results/quality-ukrainian/README.md).
 
+Ukrainian stress front-end (lilstressor-uk v17 neural + dictionary chain,
+`src/engines/ukrainian_stress.py`): heteronym accuracy 97.1 % vs 52.9 %
+dictionary-only, 7.3 ms/sentence on the CM5 —
+[results/stress-benchmark](../results/stress-benchmark/README.md) and
+[model-radar.md](model-radar.md).
+
 ## Workstation reference
 
 `results/workstation*` establish the x86 CPU reference and verify exported

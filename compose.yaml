@@ -42,6 +42,10 @@ services:
       TTS_NODE_EXPORTER_PORT: ${TTS_NODE_EXPORTER_PORT:-0}
       TTS_NODE_STATE: /var/lib/tts-node/identity
       TTS_SHARED_STORAGE: /shared
+      TTS_STRESS_NEURAL: ${TTS_STRESS_NEURAL:-}
+      TTS_LILSTRESSOR_DIR: ${TTS_LILSTRESSOR_DIR:-}
+      TTS_STRESS_OVERRIDES: ${TTS_STRESS_OVERRIDES:-}
+      TTS_STRESS_NAHOLOS: ${TTS_STRESS_NAHOLOS:-}
     volumes:
       - ${TTS_NODE_HOME:-./state/node}:/var/lib/tts-node
       - ${TTS_SHARED_HOST:-./state/shared}:/shared

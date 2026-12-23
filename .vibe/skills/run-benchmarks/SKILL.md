@@ -30,6 +30,7 @@ tegrastats --interval 500 > results/local/tegrastats.log & … kill %1
 
 # RK3588 NPU (on the CM5): python src/benchmarks/rk_piper_benchmark.py …
 # Holos CUDA windows / RKNN windows: src/benchmarks/benchmark_holos_accelerator.py, benchmark_holos_rknn.py
+# Stress front-end (dictionary vs neural vs chain): python src/benchmarks/benchmark_stress.py --out results/stress-benchmark/<host> [--stress-dir models/supertonic3/stress]
 # Upstream tools: benchmark_audiobooker.py, benchmark_storyteller.py, studio_benchmark.py
 ```
 

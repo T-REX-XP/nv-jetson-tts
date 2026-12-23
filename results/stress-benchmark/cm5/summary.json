@@ -1,0 +1,624 @@
+{
+  "environment": {
+    "host": "86005babdd44",
+    "python": "3.12.16",
+    "platform": "Linux-6.1.172-vendor-rk35xx-aarch64-with-glibc2.41",
+    "machine": "aarch64",
+    "threads": 4,
+    "onnxruntime": "1.22.1",
+    "lilstressor-uk": "1.0.0",
+    "ukrainian-word-stress": "2.1.0",
+    "naholos": null
+  },
+  "notes": [
+    "naholos unavailable: No module named 'naholos'"
+  ],
+  "fixtures": {},
+  "modes": {
+    "dictionary": {
+      "heteronyms": [
+        {
+          "text": "Вони підийшли до високих стін старого замку, а ключ від замку загубився.",
+          "output": "Вони́ підийшли до висо́ких стін старо́го замку, а ключ від замку загуби́вся.",
+          "accuracy": {
+            "gold_marked": 7,
+            "correct": 4,
+            "accuracy": 0.5714,
+            "over_marked": 0
+          },
+          "timing": {
+            "ms_best": 0.25,
+            "sentences": 1,
+            "ms_per_sentence": 0.25
+          }
+        },
+        {
+          "text": "Договір найму.",
+          "output": "До́гові́р найму.",
+          "accuracy": {
+            "gold_marked": 2,
+            "correct": 0,
+            "accuracy": 0.0,
+            "over_marked": 0
+          },
+          "timing": {
+            "ms_best": 0.06,
+            "sentences": 1,
+            "ms_per_sentence": 0.06
+          }
+        },
+        {
+          "text": "Ми відвідали старовинний замок.",
+          "output": "Ми відві́дали старови́нний замок.",
+          "accuracy": {
+            "gold_marked": 3,
+            "correct": 2,
+            "accuracy": 0.6667,
+            "over_marked": 0
+          },
+          "timing": {
+            "ms_best": 0.09,
+            "sentences": 1,
+            "ms_per_sentence": 0.09
+          }
+        },
+        {
+          "text": "На дверях висів великий замок.",
+          "output": "На две́рях висів вели́кий замок.",
+          "accuracy": {
+            "gold_marked": 4,
+            "correct": 2,
+            "accuracy": 0.5,
+            "over_marked": 0
+          },
+          "timing": {
+            "ms_best": 0.12,
+            "sentences": 1,
+            "ms_per_sentence": 0.12
+          }
+        },
+        {
+          "text": "Він відчував глибоку муку.",
+          "output": "Він відчува́в глибо́ку муку.",
+          "accuracy": {
+            "gold_marked": 3,
+            "correct": 2,
+            "accuracy": 0.6667,
+            "over_marked": 0
+          },
+          "timing": {
+            "ms_best": 0.08,
+            "sentences": 1,
+            "ms_per_sentence": 0.08
+          }
+        },
+        {
+          "text": "У мішку була мука.",
+          "output": "У мішку була мука.",
+          "accuracy": {
+            "gold_marked": 3,
+            "correct": 0,
+            "accuracy": 0.0,
+            "over_marked": 0
+          },
+          "timing": {
+            "ms_best": 0.09,
+            "sentences": 1,
+            "ms_per_sentence": 0.09
+          }
+        },
+        {
+          "text": "Він купив новий атлас.",
+          "output": "Він купи́в нови́й атлас.",
+          "accuracy": {
+            "gold_marked": 3,
+            "correct": 2,
+            "accuracy": 0.6667,
+            "over_marked": 0
+          },
+          "timing": {
+            "ms_best": 0.08,
+            "sentences": 1,
+            "ms_per_sentence": 0.08
+          }
+        },
+        {
+          "text": "Сукня пошита з атласу.",
+          "output": "Су́кня поши́та з атласу.",
+          "accuracy": {
+            "gold_marked": 3,
+            "correct": 2,
+            "accuracy": 0.6667,
+            "over_marked": 0
+          },
+          "timing": {
+            "ms_best": 0.08,
+            "sentences": 1,
+            "ms_per_sentence": 0.08
+          }
+        },
+        {
+          "text": "Відчиніть вікна.",
+          "output": "Відчині́ть вікна.",
+          "accuracy": {
+            "gold_marked": 2,
+            "correct": 1,
+            "accuracy": 0.5,
+            "over_marked": 0
+          },
+          "timing": {
+            "ms_best": 0.06,
+            "sentences": 1,
+            "ms_per_sentence": 0.06
+          }
+        },
+        {
+          "text": "Біля будинку не було вікна.",
+          "output": "Бі́ля буди́нку не було́ вікна.",
+          "accuracy": {
+            "gold_marked": 4,
+            "correct": 3,
+            "accuracy": 0.75,
+            "over_marked": 0
+          },
+          "timing": {
+            "ms_best": 0.1,
+            "sentences": 1,
+            "ms_per_sentence": 0.1
+          }
+        }
+      ],
+      "plain": {
+        "war-prologue": {
+          "timing": {
+            "ms_best": 0.99,
+            "sentences": 9,
+            "ms_per_sentence": 0.11
+          },
+          "coverage": {
+            "words": 61,
+            "marked": 44,
+            "coverage": 0.7213
+          },
+          "stats": {
+            "words": 61,
+            "counts": {
+              "override": 0,
+              "neural": 0,
+              "dictionary": 44,
+              "naholos": 0,
+              "unmarked": 17
+            },
+            "neural_ms": 0.0,
+            "total_ms": 0.98,
+            "unmarked_sample": [
+              "на",
+              "простору",
+              "де",
+              "б",
+              "з",
+              "з",
+              "кобур",
+              "хто",
+              "з",
+              "контролів",
+              "і",
+              "їх",
+              "з",
+              "сім",
+              "Джозі",
+              "Філіп",
+              "Джозі"
+            ]
+          }
+        }
+      },
+      "heteronym_accuracy": 0.5294,
+      "heteronym_over_marked": 0
+    },
+    "neural": {
+      "heteronyms": [
+        {
+          "text": "Вони підийшли до високих стін старого замку, а ключ від замку загубився.",
+          "output": "Вони́ підийшли́ до висо́ких стін старо́го за́мку, а ключ від замку́ загуби́вся.",
+          "accuracy": {
+            "gold_marked": 7,
+            "correct": 7,
+            "accuracy": 1.0,
+            "over_marked": 0
+          },
+          "timing": {
+            "ms_best": 17.65,
+            "sentences": 1,
+            "ms_per_sentence": 17.65
+          }
+        },
+        {
+          "text": "Договір найму.",
+          "output": "Догові́р на́йму.",
+          "accuracy": {
+            "gold_marked": 2,
+            "correct": 2,
+            "accuracy": 1.0,
+            "over_marked": 0
+          },
+          "timing": {
+            "ms_best": 9.53,
+            "sentences": 1,
+            "ms_per_sentence": 9.53
+          }
+        },
+        {
+          "text": "Ми відвідали старовинний замок.",
+          "output": "Ми відві́дали старови́нний за́мок.",
+          "accuracy": {
+            "gold_marked": 3,
+            "correct": 3,
+            "accuracy": 1.0,
+            "over_marked": 0
+          },
+          "timing": {
+            "ms_best": 8.64,
+            "sentences": 1,
+            "ms_per_sentence": 8.64
+          }
+        },
+        {
+          "text": "На дверях висів великий замок.",
+          "output": "На две́рях ви́сів вели́кий замо́к.",
+          "accuracy": {
+            "gold_marked": 4,
+            "correct": 3,
+            "accuracy": 0.75,
+            "over_marked": 0
+          },
+          "timing": {
+            "ms_best": 9.32,
+            "sentences": 1,
+            "ms_per_sentence": 9.32
+          }
+        },
+        {
+          "text": "Він відчував глибоку муку.",
+          "output": "Він відчува́в глибо́ку му́ку.",
+          "accuracy": {
+            "gold_marked": 3,
+            "correct": 3,
+            "accuracy": 1.0,
+            "over_marked": 0
+          },
+          "timing": {
+            "ms_best": 8.35,
+            "sentences": 1,
+            "ms_per_sentence": 8.35
+          }
+        },
+        {
+          "text": "У мішку була мука.",
+          "output": "У мішку́ була́ мука́.",
+          "accuracy": {
+            "gold_marked": 3,
+            "correct": 3,
+            "accuracy": 1.0,
+            "over_marked": 0
+          },
+          "timing": {
+            "ms_best": 8.04,
+            "sentences": 1,
+            "ms_per_sentence": 8.04
+          }
+        },
+        {
+          "text": "Він купив новий атлас.",
+          "output": "Він купи́в нови́й а́тлас.",
+          "accuracy": {
+            "gold_marked": 3,
+            "correct": 3,
+            "accuracy": 1.0,
+            "over_marked": 0
+          },
+          "timing": {
+            "ms_best": 8.06,
+            "sentences": 1,
+            "ms_per_sentence": 8.06
+          }
+        },
+        {
+          "text": "Сукня пошита з атласу.",
+          "output": "Су́кня поши́та з атла́су.",
+          "accuracy": {
+            "gold_marked": 3,
+            "correct": 3,
+            "accuracy": 1.0,
+            "over_marked": 0
+          },
+          "timing": {
+            "ms_best": 8.13,
+            "sentences": 1,
+            "ms_per_sentence": 8.13
+          }
+        },
+        {
+          "text": "Відчиніть вікна.",
+          "output": "Відчині́ть ві́кна.",
+          "accuracy": {
+            "gold_marked": 2,
+            "correct": 2,
+            "accuracy": 1.0,
+            "over_marked": 0
+          },
+          "timing": {
+            "ms_best": 7.83,
+            "sentences": 1,
+            "ms_per_sentence": 7.83
+          }
+        },
+        {
+          "text": "Біля будинку не було вікна.",
+          "output": "Бі́ля буди́нку не було́ вікна́.",
+          "accuracy": {
+            "gold_marked": 4,
+            "correct": 4,
+            "accuracy": 1.0,
+            "over_marked": 0
+          },
+          "timing": {
+            "ms_best": 9.35,
+            "sentences": 1,
+            "ms_per_sentence": 9.35
+          }
+        }
+      ],
+      "plain": {
+        "war-prologue": {
+          "timing": {
+            "ms_best": 65.58,
+            "sentences": 9,
+            "ms_per_sentence": 7.29
+          },
+          "coverage": {
+            "words": 61,
+            "marked": 50,
+            "coverage": 0.8197
+          },
+          "stats": {
+            "words": 61,
+            "counts": {
+              "override": 0,
+              "neural": 50,
+              "dictionary": 0,
+              "naholos": 0,
+              "unmarked": 11
+            },
+            "neural_ms": 65.25,
+            "total_ms": 65.67,
+            "unmarked_sample": [
+              "на",
+              "де",
+              "б",
+              "з",
+              "з",
+              "хто",
+              "з",
+              "і",
+              "їх",
+              "з",
+              "сім"
+            ]
+          }
+        }
+      },
+      "heteronym_accuracy": 0.9706,
+      "heteronym_over_marked": 0
+    },
+    "chain": {
+      "heteronyms": [
+        {
+          "text": "Вони підийшли до високих стін старого замку, а ключ від замку загубився.",
+          "output": "Вони́ підийшли́ до висо́ких стін старо́го за́мку, а ключ від замку́ загуби́вся.",
+          "accuracy": {
+            "gold_marked": 7,
+            "correct": 7,
+            "accuracy": 1.0,
+            "over_marked": 0
+          },
+          "timing": {
+            "ms_best": 14.81,
+            "sentences": 1,
+            "ms_per_sentence": 14.81
+          }
+        },
+        {
+          "text": "Договір найму.",
+          "output": "Догові́р на́йму.",
+          "accuracy": {
+            "gold_marked": 2,
+            "correct": 2,
+            "accuracy": 1.0,
+            "over_marked": 0
+          },
+          "timing": {
+            "ms_best": 7.23,
+            "sentences": 1,
+            "ms_per_sentence": 7.23
+          }
+        },
+        {
+          "text": "Ми відвідали старовинний замок.",
+          "output": "Ми відві́дали старови́нний за́мок.",
+          "accuracy": {
+            "gold_marked": 3,
+            "correct": 3,
+            "accuracy": 1.0,
+            "over_marked": 0
+          },
+          "timing": {
+            "ms_best": 8.68,
+            "sentences": 1,
+            "ms_per_sentence": 8.68
+          }
+        },
+        {
+          "text": "На дверях висів великий замок.",
+          "output": "На две́рях ви́сів вели́кий замо́к.",
+          "accuracy": {
+            "gold_marked": 4,
+            "correct": 3,
+            "accuracy": 0.75,
+            "over_marked": 0
+          },
+          "timing": {
+            "ms_best": 9.37,
+            "sentences": 1,
+            "ms_per_sentence": 9.37
+          }
+        },
+        {
+          "text": "Він відчував глибоку муку.",
+          "output": "Він відчува́в глибо́ку му́ку.",
+          "accuracy": {
+            "gold_marked": 3,
+            "correct": 3,
+            "accuracy": 1.0,
+            "over_marked": 0
+          },
+          "timing": {
+            "ms_best": 8.34,
+            "sentences": 1,
+            "ms_per_sentence": 8.34
+          }
+        },
+        {
+          "text": "У мішку була мука.",
+          "output": "У мішку́ була́ мука́.",
+          "accuracy": {
+            "gold_marked": 3,
+            "correct": 3,
+            "accuracy": 1.0,
+            "over_marked": 0
+          },
+          "timing": {
+            "ms_best": 8.09,
+            "sentences": 1,
+            "ms_per_sentence": 8.09
+          }
+        },
+        {
+          "text": "Він купив новий атлас.",
+          "output": "Він купи́в нови́й а́тлас.",
+          "accuracy": {
+            "gold_marked": 3,
+            "correct": 3,
+            "accuracy": 1.0,
+            "over_marked": 0
+          },
+          "timing": {
+            "ms_best": 8.11,
+            "sentences": 1,
+            "ms_per_sentence": 8.11
+          }
+        },
+        {
+          "text": "Сукня пошита з атласу.",
+          "output": "Су́кня поши́та з атла́су.",
+          "accuracy": {
+            "gold_marked": 3,
+            "correct": 3,
+            "accuracy": 1.0,
+            "over_marked": 0
+          },
+          "timing": {
+            "ms_best": 8.22,
+            "sentences": 1,
+            "ms_per_sentence": 8.22
+          }
+        },
+        {
+          "text": "Відчиніть вікна.",
+          "output": "Відчині́ть ві́кна.",
+          "accuracy": {
+            "gold_marked": 2,
+            "correct": 2,
+            "accuracy": 1.0,
+            "over_marked": 0
+          },
+          "timing": {
+            "ms_best": 7.85,
+            "sentences": 1,
+            "ms_per_sentence": 7.85
+          }
+        },
+        {
+          "text": "Біля будинку не було вікна.",
+          "output": "Бі́ля буди́нку не було́ вікна́.",
+          "accuracy": {
+            "gold_marked": 4,
+            "correct": 4,
+            "accuracy": 1.0,
+            "over_marked": 0
+          },
+          "timing": {
+            "ms_best": 9.4,
+            "sentences": 1,
+            "ms_per_sentence": 9.4
+          }
+        }
+      ],
+      "plain": {
+        "war-prologue": {
+          "timing": {
+            "ms_best": 65.82,
+            "sentences": 9,
+            "ms_per_sentence": 7.31
+          },
+          "coverage": {
+            "words": 61,
+            "marked": 50,
+            "coverage": 0.8197
+          },
+          "stats": {
+            "words": 61,
+            "counts": {
+              "override": 0,
+              "neural": 50,
+              "dictionary": 0,
+              "naholos": 0,
+              "unmarked": 11
+            },
+            "neural_ms": 65.26,
+            "total_ms": 65.83,
+            "unmarked_sample": [
+              "на",
+              "де",
+              "б",
+              "з",
+              "з",
+              "хто",
+              "з",
+              "і",
+              "їх",
+              "з",
+              "сім"
+            ]
+          }
+        }
+      },
+      "heteronym_accuracy": 0.9706,
+      "heteronym_over_marked": 0
+    }
+  },
+  "agreement": {
+    "fixture": "war-prologue",
+    "pairs": {
+      "chain vs dictionary": 0.88,
+      "chain vs neural": 1.0,
+      "dictionary vs neural": 0.88
+    }
+  },
+  "low_confidence": {
+    "fixture": "war-prologue",
+    "threshold": 0.6,
+    "count": 0,
+    "words": []
+  }
+}

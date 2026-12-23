@@ -10,11 +10,11 @@ ENTRYPOINT ["python", "/app/src/cluster/cluster_agent.py"]
 
 FROM agent AS rk3588
 ARG RKNN_SDK_REVISION=2c723177a94fac65cbc036d722907ddbc91980cf
+COPY requirements/worker.txt /tmp/requirements-worker.txt
 RUN test "$(uname -m)" = aarch64 \
-    && apt-get update && apt-get install -y --no-install-recommends libgomp1 libsndfile1 \
+    && apt-get update && apt-get install -y --no-install-recommends libgomp1 libsndfile1 libutf8proc3 \
     && rm -rf /var/lib/apt/lists/* \
-    && pip install --no-cache-dir 'numpy==1.26.4' 'onnxruntime==1.22.1' 'piper-tts==1.9.2' \
-        'rknn-toolkit-lite2==2.5.0' 'soundfile==0.13.1' \
+    && pip install --no-cache-dir -r /tmp/requirements-worker.txt \
     && curl --fail --location --retry 3 "https://raw.githubusercontent.com/airockchip/rknn-toolkit2/${RKNN_SDK_REVISION}/rknpu2/runtime/Linux/librknn_api/aarch64/librknnrt.so" -o /usr/local/lib/librknnrt.so \
     && echo '4b6cc575bedf8952b13db4b1190fa3b3d2ac213f00be774ff6ccd19d651970c0  /usr/local/lib/librknnrt.so' | sha256sum -c - \
     && ln -s /usr/local/lib/librknnrt.so /usr/lib/librknnrt.so \
