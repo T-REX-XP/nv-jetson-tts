@@ -17,6 +17,25 @@
     </div>
   </header>
   <p id="project-list-notice" class="notice" role="status" hidden></p>
+  <div class="tab-bar" role="tablist" aria-label="Studio sections">
+    <button
+      type="button"
+      data-page-tab="projects"
+      role="tab"
+      aria-selected="true"
+      class="active"
+    >
+      <svg class="icon"><use href="/icons.svg#book" /></svg>Projects</button
+    ><button
+      type="button"
+      data-page-tab="casting"
+      role="tab"
+      aria-selected="false"
+    >
+      <svg class="icon"><use href="/icons.svg#users" /></svg>Casting
+    </button>
+  </div>
+  <div id="projects-section">
   <section class="panel create-project-panel" id="create-panel" hidden>
     <div class="panel-heading">
       <div>
@@ -106,6 +125,118 @@
           </tr>
         </tbody>
       </table>
+    </div>
+  </section>
+  </div>
+  <section class="panel casting-panel" id="casting-view" hidden>
+    <div class="panel-heading">
+      <div>
+        <h2>Voice casting</h2>
+        <p>
+          Automatic character-to-voice mapping for book direction. Saved
+          settings apply to the next direction run — no restart needed.
+        </p>
+      </div>
+      <span class="count-tag" id="casting-catalog-count"></span>
+    </div>
+    <div class="toolbar">
+      <select id="casting-catalog-engine" aria-label="Filter catalog by engine">
+        <option value="">All engines</option>
+      </select>
+    </div>
+    <div class="table-scroll">
+      <table class="responsive-table">
+        <thead>
+          <tr>
+            <th>Engine</th>
+            <th>Voice</th>
+            <th>Language</th>
+            <th>Gender</th>
+            <th>Tier</th>
+          </tr>
+        </thead>
+        <tbody id="casting-catalog-rows">
+          <tr>
+            <td class="empty" colspan="5">Loading catalog…</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <form id="casting-form" class="panel-body sound-form">
+      <p id="casting-error" class="notice error" role="alert" hidden></p>
+      <h3>Mapping weights</h3>
+      <div class="fields">
+        <div class="field">
+          <label for="casting-weight-tier">Tier weight</label
+          ><input
+            id="casting-weight-tier"
+            type="number"
+            min="0"
+            step="0.1"
+            placeholder="2.0"
+          />
+        </div>
+        <div class="field">
+          <label for="casting-weight-distinct">Distinct weight</label
+          ><input
+            id="casting-weight-distinct"
+            type="number"
+            min="0"
+            step="0.1"
+            placeholder="3.0"
+          />
+        </div>
+        <div class="field">
+          <label for="casting-weight-gender">Gender weight</label
+          ><input
+            id="casting-weight-gender"
+            type="number"
+            min="0"
+            step="0.1"
+            placeholder="1.5"
+          />
+        </div>
+      </div>
+      <h3>Narrator pin</h3>
+      <div class="fields">
+        <div class="field">
+          <label for="casting-narrator-engine">Narrator engine</label
+          ><select id="casting-narrator-engine">
+            <option value="">Automatic</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="casting-narrator-voice">Narrator voice</label
+          ><select id="casting-narrator-voice">
+            <option value="">Automatic</option>
+          </select>
+        </div>
+      </div>
+      <label for="casting-overrides">Character overrides (JSON)</label
+      ><textarea
+        id="casting-overrides"
+        rows="6"
+        spellcheck="false"
+        placeholder='{"characters": {"Nicholas": {"gender": "male"}}}'
+      ></textarea>
+      <p class="engine-hint">
+        Optional JSON with the keys "narrator" and "characters". Each entry may
+        set gender, engine, voice and speed; a pinned engine and voice must
+        exist in the catalog. Leave empty to keep overrides off.
+      </p>
+      <div class="row-actions">
+        <button type="submit" class="primary" id="casting-save">
+          <svg class="icon"><use href="/icons.svg#check" /></svg>Save casting
+        </button>
+      </div>
+    </form>
+    <div class="panel-body">
+      <details class="cue-details" open>
+        <summary>Gender evidence</summary>
+        <div id="casting-evidence">
+          <p class="job-metadata">Loading gender evidence…</p>
+        </div>
+      </details>
     </div>
   </section>
 </section>

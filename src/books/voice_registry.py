@@ -24,9 +24,12 @@ Configuration (environment, never committed):
     TTS_VOICE_MAP_W_DISTINCT  weight for giving each character a fresh voice (3.0)
     TTS_VOICE_MAP_W_GENDER    soft gender-match weight for low-confidence cases (1.5)
 
-A direction input JSON may also carry request-scoped overrides under
-"casting": {"overrides": {...}} with the same shape; plan_book merges them
-over TTS_CAST_OVERRIDES (the request wins) via request_overrides/merge_overrides.
+A direction input JSON may also carry a full request-scoped casting config
+under "casting": {"weights": {...}, "overrides": {...}, "narrator": {...}}
+(all keys optional); plan_book merges the weights over TTS_VOICE_MAP_W_* and
+the overrides and narrator pin over TTS_CAST_OVERRIDES (the request wins) via
+request_casting/merge_overrides. A request "narrator" of null means "no pin
+from the request" and leaves the env narrator pin in place.
 
 CLI:
     python src/books/voice_registry.py --validate
@@ -221,26 +224,61 @@ def load_overrides(value=None):
     return data
 
 
-def request_overrides(data):
-    """Extract request-scoped casting overrides from a direction input dict.
+def request_casting(data):
+    """Extract the full request-scoped casting config from a direction input dict.
 
-    Same document shape as TTS_CAST_OVERRIDES, carried under
-    ``data["casting"]["overrides"]``. A missing "casting" key means legacy
-    behavior (no request overrides); invalid shapes raise ValueError.
+    Shape: ``data["casting"]`` = {"weights": {...}?, "overrides": {...}?,
+    "narrator": {...}?} with all keys optional; a missing "casting" key means
+    legacy behavior (env-only configuration). "weights" overrides mapping
+    weights by name (DEFAULT_WEIGHTS keys only, values numeric >= 0);
+    "overrides" is the same document as TTS_CAST_OVERRIDES; "narrator" is a
+    narrator pin (engine/voice strings, optional gender) or null for "no pin
+    from the request". Invalid shapes raise ValueError.
     """
     if "casting" not in data:
         return {}
     casting = data["casting"]
     if not isinstance(casting, dict):
         raise ValueError("casting must be an object")
-    if "overrides" not in casting:
-        return {}
-    overrides = casting["overrides"]
-    if not isinstance(overrides, dict):
-        raise ValueError("casting.overrides must be an object")
-    if "characters" in overrides and not isinstance(overrides["characters"], dict):
-        raise ValueError("casting.overrides.characters must be an object")
-    return overrides
+    if "weights" in casting:
+        weights = casting["weights"]
+        if not isinstance(weights, dict):
+            raise ValueError("casting.weights must be an object")
+        for key, value in weights.items():
+            if key not in DEFAULT_WEIGHTS:
+                raise ValueError(f"casting.weights.{key} is not a known weight key "
+                                 f"(expected one of: {', '.join(sorted(DEFAULT_WEIGHTS))})")
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
+                raise ValueError(f"casting.weights.{key} must be a number >= 0")
+    if "overrides" in casting:
+        overrides = casting["overrides"]
+        if not isinstance(overrides, dict):
+            raise ValueError("casting.overrides must be an object")
+        if "characters" in overrides and not isinstance(overrides["characters"], dict):
+            raise ValueError("casting.overrides.characters must be an object")
+    if "narrator" in casting:
+        narrator = casting["narrator"]
+        if narrator is not None:
+            if not isinstance(narrator, dict):
+                raise ValueError("casting.narrator must be null or an object")
+            for key in ("engine", "voice"):
+                if not isinstance(narrator.get(key), str) or not narrator[key].strip():
+                    raise ValueError(f"casting.narrator.{key} must be a non-empty string")
+            gender = narrator.get("gender")
+            if gender is not None and not isinstance(gender, str):
+                raise ValueError("casting.narrator.gender must be a string")
+    return casting
+
+
+def request_overrides(data):
+    """Extract request-scoped casting overrides from a direction input dict.
+
+    Same document shape as TTS_CAST_OVERRIDES, carried under
+    ``data["casting"]["overrides"]``. A missing "casting" key means legacy
+    behavior (no request overrides); the whole casting document is validated
+    (see request_casting), invalid shapes raise ValueError.
+    """
+    return request_casting(data).get("overrides") or {}
 
 
 def _copy_row(row):

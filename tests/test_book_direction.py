@@ -54,6 +54,7 @@ class RequestCastingTest(unittest.TestCase):
             "Олена підійшла до вікна.",
             "— Привіт! — сказала Олена.",
             "— Здоров! — відповів Філіп.",
+            "— Як справи? — запитала Галя.",
         ]
         return {"chapters": [{"id": "chapter", "clips": [
             {"id": str(i), "text": text} for i, text in enumerate(source)]}],
@@ -71,6 +72,46 @@ class RequestCastingTest(unittest.TestCase):
         for clip in plan["chapters"][0]["clips"]:
             self.assertEqual((clip["prefs"]["engine"], clip["prefs"]["voice"]),
                              cast[clip["speaker"]])
+
+    def test_request_weights_beat_env_weights(self):
+        with mock.patch.dict(os.environ, {"TTS_VOICE_MAP_W_DISTINCT": "0"}):
+            env_only = {row["name"]: (row["engine"], row["voice"])
+                        for row in plan_book(self.book())["cast"]}
+            data = self.book()
+            data["casting"] = {"weights": {"distinct": 3.0}}
+            request = {row["name"]: (row["engine"], row["voice"])
+                       for row in plan_book(data)["cast"]}
+        self.assertEqual(env_only["Олена"], env_only["Галя"])
+        self.assertNotEqual(request["Олена"], request["Галя"])
+
+    def test_request_narrator_beats_env_pin(self):
+        data = self.book()
+        data["casting"] = {"narrator": {"engine": "holos-cuda",
+                                        "voice": "male-bass-adult-ringing"}}
+        with mock.patch.dict(os.environ, {"TTS_NARRATOR_VOICE": "liltts-gpu:Boyd"}):
+            plan = plan_book(data)
+        cast = {row["name"]: (row["engine"], row["voice"]) for row in plan["cast"]}
+        self.assertEqual(cast["Narrator"], ("holos-cuda", "male-bass-adult-ringing"))
+
+    def test_request_narrator_null_keeps_env_pin(self):
+        data = self.book()
+        data["casting"] = {"narrator": None}
+        with mock.patch.dict(os.environ, {"TTS_NARRATOR_VOICE": "holos-cuda:male-bass-adult-ringing"}):
+            plan = plan_book(data)
+        cast = {row["name"]: (row["engine"], row["voice"]) for row in plan["cast"]}
+        self.assertEqual(cast["Narrator"], ("holos-cuda", "male-bass-adult-ringing"))
+
+    def test_invalid_request_casting_raises(self):
+        bad_castings = [
+            {"weights": {"tier": "high"}}, {"weights": {"gender": -2}},
+            {"weights": {"unknown_key": 1}}, {"narrator": "M1"},
+            {"narrator": {"engine": "holos-cuda"}},
+        ]
+        for bad in bad_castings:
+            data = self.book()
+            data["casting"] = bad
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                plan_book(data)
 
 
 if __name__ == "__main__":

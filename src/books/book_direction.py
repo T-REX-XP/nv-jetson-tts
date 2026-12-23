@@ -11,7 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # repository root
 
 from src.books.voice_registry import (default_engines, load_overrides, map_cast,  # noqa: E402
-                                      merge_overrides, request_overrides)
+                                      mapping_weights, merge_overrides, request_casting)
 
 STYLES = ("neutral", "excited", "angry", "happy", "annoyed", "sad", "surprised",
           "thoughtful", "curious", "whispers", "shouting", "sarcastic", "laughing")
@@ -197,9 +197,15 @@ def parsed_rows(answer):
 
 
 def plan_book(data, infer=None):
-    # Request-scoped pins (data["casting"]["overrides"]) win over the env
-    # document (TTS_CAST_OVERRIDES), which wins over built-in defaults.
-    overrides = merge_overrides(load_overrides(), request_overrides(data))
+    # Request-scoped casting config (data["casting"]) wins over the env
+    # documents (TTS_CAST_OVERRIDES / TTS_VOICE_MAP_W_*), which win over
+    # built-in defaults. A request "narrator" of null means "no pin from the
+    # request" and must not erase the env narrator pin.
+    request = request_casting(data)
+    overrides = merge_overrides(load_overrides(), request.get("overrides"))
+    if request.get("narrator") is not None:
+        overrides = merge_overrides(overrides, {"narrator": request["narrator"]})
+    weights = {**mapping_weights(), **(request.get("weights") or {})}
     scenes, all_groups = [], []
     for chapter in data["chapters"]:
         pieces, ambient, cooldown, previous = [], "forest", {}, None
@@ -297,7 +303,7 @@ def plan_book(data, infer=None):
         [{"name": name, "clips": count, "tags": role_tags.get(name, []),
           "narrator": name == "Narrator"} for name, count in counts.most_common()],
         engines, language=data.get("language") or os.environ.get("TTS_BOOK_LANGUAGE") or "uk",
-        overrides=overrides)
+        overrides=overrides, weights=weights)
     assignments = {name: (row["engine"], row["voice"]) for name, row in casting.items()}
     for scene in scenes:
         for piece in scene["clips"]:

@@ -10,7 +10,7 @@ from src.books.book_direction import compact, plan_book
 from src.books.voice_registry import (HARD_GENDER_CONFIDENCE, default_engines,
                                       infer_gender, load_catalog, load_overrides,
                                       map_cast, mapping_weights, merge_overrides,
-                                      request_overrides, validate_catalog)
+                                      request_casting, request_overrides, validate_catalog)
 
 ENGINES = ["liltts-gpu", "supertonic-rknn-v3", "holos-cuda", "piper-english"]
 
@@ -175,6 +175,65 @@ class RequestOverridesTest(unittest.TestCase):
             with self.assertRaises(ValueError, msg=repr(bad)):
                 request_overrides(bad)
 
+    def test_whole_casting_document_validated(self):
+        with self.assertRaises(ValueError):
+            request_overrides({"casting": {"weights": {"tier": "no"}}})
+        self.assertEqual(request_overrides({"casting": {"weights": {"tier": 1}}}), {})
+
+
+class RequestCastingTest(unittest.TestCase):
+    def test_missing_casting_key_is_legacy(self):
+        self.assertEqual(request_casting({}), {})
+        self.assertEqual(request_casting({"chapters": []}), {})
+
+    def test_empty_and_partial_configs(self):
+        self.assertEqual(request_casting({"casting": {}}), {})
+        doc = {"weights": {"tier": 1}, "overrides": {"characters": {}},
+               "narrator": {"engine": "e", "voice": "v"}}
+        self.assertEqual(request_casting({"casting": doc}), doc)
+
+    def test_narrator_null_is_valid(self):
+        self.assertIsNone(request_casting({"casting": {"narrator": None}})["narrator"])
+
+    def test_invalid_weights_raise(self):
+        bad_values = [
+            {"weights": "fast"}, {"weights": ["tier"]}, {"weights": None},
+            {"weights": {"tier": "5"}}, {"weights": {"tier": True}},
+            {"weights": {"distinct": -1}}, {"weights": {"gender": -0.5}},
+            {"weights": {"punch": 1.5}},
+        ]
+        for bad in bad_values:
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                request_casting({"casting": bad})
+
+    def test_invalid_narrator_raises(self):
+        bad_values = [
+            {"narrator": "M1"}, {"narrator": ["holos-cuda", "M1"]},
+            {"narrator": {}}, {"narrator": {"engine": "holos-cuda"}},
+            {"narrator": {"voice": "M1"}},
+            {"narrator": {"engine": "", "voice": "M1"}},
+            {"narrator": {"engine": "holos-cuda", "voice": 1}},
+            {"narrator": {"engine": "holos-cuda", "voice": "M1", "gender": 7}},
+        ]
+        for bad in bad_values:
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                request_casting({"casting": bad})
+
+    def test_error_messages_name_the_field(self):
+        cases = [
+            ({"weights": [1]}, "casting.weights must be an object"),
+            ({"weights": {"tier": "5"}}, "casting.weights.tier must be a number >= 0"),
+            ({"weights": {"gender": -1}}, "casting.weights.gender must be a number >= 0"),
+            ({"weights": {"punch": 1}}, "casting.weights.punch is not a known weight key"),
+            ({"narrator": "M1"}, "casting.narrator must be null or an object"),
+            ({"narrator": {"voice": "M1"}}, "casting.narrator.engine must be a non-empty string"),
+            ({"narrator": {"engine": "holos-cuda"}}, "casting.narrator.voice must be a non-empty string"),
+        ]
+        for bad, expected in cases:
+            with self.assertRaises(ValueError) as ctx:
+                request_casting({"casting": bad})
+            self.assertIn(expected, str(ctx.exception), msg=repr(bad))
+
 
 class MappingTest(unittest.TestCase):
     def setUp(self):
@@ -270,6 +329,19 @@ class MappingTest(unittest.TestCase):
         self.assertEqual(weights["tier"], 5.0)
         self.assertEqual(weights["distinct"], 3.0)
 
+    def test_weights_argument_changes_assignment(self):
+        roles = [
+            {"name": "Олена", "clips": 10, "tags": ["сказала"]},
+            {"name": "Галя", "clips": 5, "tags": ["сказала"]},
+        ]
+        with_distinct = self.map(roles)
+        self.assertNotEqual((with_distinct["Галя"]["engine"], with_distinct["Галя"]["voice"]),
+                            (with_distinct["Олена"]["engine"], with_distinct["Олена"]["voice"]))
+        collapsed = map_cast(roles, ENGINES, overrides={},
+                             weights={"tier": 2.0, "distinct": 0.0, "gender": 1.5})
+        self.assertEqual((collapsed["Галя"]["engine"], collapsed["Галя"]["voice"]),
+                         (collapsed["Олена"]["engine"], collapsed["Олена"]["voice"]))
+
 
 class PlanBookCastingTest(unittest.TestCase):
     def setUp(self):
@@ -282,7 +354,7 @@ class PlanBookCastingTest(unittest.TestCase):
             "Олена підійшла до вікна.",
             "— Привіт! — сказала Олена.",
             "— Здоров! — відповів Філіп.",
-            "— Як справи? — запитала Олена.",
+            "— Як справи? — запитала Галя.",
         ]
         return {"chapters": [{"id": "chapter", "clips": [
             {"id": str(i), "text": text} for i, text in enumerate(source)]}],
@@ -360,6 +432,76 @@ class PlanBookCastingTest(unittest.TestCase):
         cast = {row["name"]: row for row in plan["cast"]}
         self.assertEqual((cast["Narrator"]["engine"], cast["Narrator"]["voice"]),
                          ("holos-cuda", "male-bass-adult-ringing"))
+
+    def test_request_weights_beat_env_weights(self):
+        engines = ["liltts-gpu", "supertonic-rknn-v3", "holos-cuda"]
+        with mock.patch.dict(os.environ, {"TTS_VOICE_MAP_W_DISTINCT": "0"}):
+            env_only = {row["name"]: (row["engine"], row["voice"])
+                        for row in plan_book(self.book(engines))["cast"]}
+            data = self.book(engines)
+            data["casting"] = {"weights": {"distinct": 3.0}}
+            request = {row["name"]: (row["engine"], row["voice"])
+                       for row in plan_book(data)["cast"]}
+        # distinct=0 collapses the fresh-voice preference: env alone lets both
+        # characters share a voice, the request weight restores separation.
+        self.assertEqual(env_only["Олена"], env_only["Галя"])
+        self.assertNotEqual(request["Олена"], request["Галя"])
+
+    def test_request_narrator_beats_env_pins(self):
+        engines = ["liltts-gpu", "supertonic-rknn-v3", "holos-cuda"]
+        env_doc = json.dumps({"narrator": {"engine": "liltts-gpu", "voice": "Boyd"}})
+        data = self.book(engines)
+        data["casting"] = {"narrator": {"engine": "supertonic-rknn-v3", "voice": "F2"}}
+        with mock.patch.dict(os.environ, {"TTS_CAST_OVERRIDES": env_doc,
+                                          "TTS_NARRATOR_VOICE": "holos-cuda:male-bass-adult-ringing"}):
+            plan = plan_book(data)
+        cast = {row["name"]: row for row in plan["cast"]}
+        self.assertEqual((cast["Narrator"]["engine"], cast["Narrator"]["voice"]),
+                         ("supertonic-rknn-v3", "F2"))
+
+    def test_request_narrator_null_keeps_env_pin(self):
+        engines = ["liltts-gpu", "supertonic-rknn-v3", "holos-cuda"]
+        data = self.book(engines)
+        data["casting"] = {"narrator": None}
+        with mock.patch.dict(os.environ, {"TTS_NARRATOR_VOICE": "holos-cuda:male-bass-adult-ringing"}):
+            plan = plan_book(data)
+        cast = {row["name"]: row for row in plan["cast"]}
+        self.assertEqual((cast["Narrator"]["engine"], cast["Narrator"]["voice"]),
+                         ("holos-cuda", "male-bass-adult-ringing"))
+
+    def test_request_narrator_null_keeps_env_overrides_narrator(self):
+        engines = ["liltts-gpu", "supertonic-rknn-v3", "holos-cuda"]
+        env_doc = json.dumps({"narrator": {"engine": "liltts-gpu", "voice": "Boyd"}})
+        data = self.book(engines)
+        data["casting"] = {"narrator": None, "overrides": {}}
+        with mock.patch.dict(os.environ, {"TTS_CAST_OVERRIDES": env_doc}):
+            plan = plan_book(data)
+        cast = {row["name"]: row for row in plan["cast"]}
+        self.assertEqual((cast["Narrator"]["engine"], cast["Narrator"]["voice"]),
+                         ("liltts-gpu", "Boyd"))
+
+    def test_env_weights_still_apply_without_casting(self):
+        engines = ["liltts-gpu", "supertonic-rknn-v3", "holos-cuda"]
+        baseline = {row["name"]: (row["engine"], row["voice"])
+                    for row in plan_book(self.book(engines))["cast"]}
+        self.assertNotEqual(baseline["Олена"], baseline["Галя"])
+        with mock.patch.dict(os.environ, {"TTS_VOICE_MAP_W_DISTINCT": "0"}):
+            collapsed = {row["name"]: (row["engine"], row["voice"])
+                         for row in plan_book(self.book(engines))["cast"]}
+        self.assertEqual(collapsed["Олена"], collapsed["Галя"])
+
+    def test_invalid_request_casting_raises(self):
+        bad_castings = [
+            {"weights": {"tier": "high"}}, {"weights": {"distinct": -1}},
+            {"weights": {"freshness": 1}}, {"weights": 3},
+            {"narrator": "M1"}, {"narrator": {"engine": "holos-cuda"}},
+            {"narrator": {"voice": "F2", "engine": 1}},
+        ]
+        for bad in bad_castings:
+            data = self.book(["liltts-gpu"])
+            data["casting"] = bad
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                plan_book(data)
 
     def test_override_for_absent_speaker_ignored(self):
         engines = ["liltts-gpu", "supertonic-rknn-v3", "holos-cuda"]

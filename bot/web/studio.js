@@ -14,12 +14,12 @@ let activeView = "script",
   editingProject = null,
   libraryKey = "";
 let directionProviders = [];
-const api = async (path, body, raw = false) => {
+const api = async (path, body, raw = false, method = "POST") => {
   const options =
     body === undefined
       ? {}
       : {
-          method: "POST",
+          method,
           headers: {
             "X-TTS-Admin": "1",
             "Content-Type": raw
@@ -938,6 +938,285 @@ $("suggest").onclick = () =>
         : "Book direction started. Character voices and soundtrack cues will appear when analysis finishes.",
     );
   });
+/* Voice casting: catalog, mapping weights, overrides, narrator pin, gender evidence */
+let castingCatalog = [],
+  castingEngines = [],
+  castingDirty = false;
+const showCastingError = (message) => {
+  const box = $("casting-error");
+  box.textContent = message || "";
+  box.hidden = !message;
+};
+const narratorEngineChoices = () => [
+  { id: "", label: "Automatic" },
+  ...castingEngines.map((id) => ({ id, label: id })),
+];
+const drawNarratorVoices = (desired) => {
+  const engineId = $("casting-narrator-engine").value;
+  const voices = engineId
+    ? castingCatalog
+        .filter((entry) => entry.engine === engineId)
+        .map((entry) => ({ id: entry.voice, label: entry.voice }))
+    : [];
+  options(
+    $("casting-narrator-voice"),
+    [{ id: "", label: "Automatic" }, ...voices],
+    desired,
+  );
+};
+function drawCastingCatalog() {
+  const select = $("casting-catalog-engine"),
+    desired = select.value;
+  options(
+    select,
+    [
+      { id: "", label: "All engines" },
+      ...castingEngines.map((id) => ({ id, label: id })),
+    ],
+    desired,
+  );
+  const engine = select.value,
+    rows = castingCatalog.filter(
+      (entry) => !engine || entry.engine === engine,
+    );
+  const body = $("casting-catalog-rows");
+  body.replaceChildren();
+  for (const entry of rows) {
+    const row = element("tr");
+    row.append(
+      element("td", entry.engine),
+      element("td", entry.voice, "job-name"),
+      element("td", entry.language),
+      element("td", entry.gender),
+      element("td", entry.tier == null ? "—" : String(entry.tier)),
+    );
+    body.append(row);
+  }
+  if (!rows.length) {
+    const row = element("tr"),
+      cell = element("td", "No voices match this engine.", "empty");
+    cell.colSpan = 5;
+    row.append(cell);
+    body.append(row);
+  }
+  $("casting-catalog-count").textContent =
+    AppUI.number(rows.length) +
+    " of " +
+    AppUI.number(castingCatalog.length) +
+    " voices";
+}
+const formatStamp = (value) => {
+  if (typeof value === "number" && Number.isFinite(value))
+    return AppUI.timestamp(value);
+  if (typeof value === "string" && value && !Number.isNaN(Date.parse(value)))
+    return AppUI.timestamp(Date.parse(value) / 1000);
+  return typeof value === "string" && value ? value : "—";
+};
+const formatConfidence = (value) => {
+  if (value === null || value === undefined || value === "") return "";
+  const number = Number(value);
+  if (!Number.isFinite(number)) return "";
+  return Math.round(number <= 1 ? number * 100 : number) + "%";
+};
+function drawCastingEvidence(entries) {
+  const box = $("casting-evidence");
+  if (!entries.length) {
+    box.replaceChildren(
+      element(
+        "p",
+        "No gender evidence yet. Direct a book and its cast analysis will appear here.",
+        "job-metadata",
+      ),
+    );
+    return;
+  }
+  box.replaceChildren(
+    ...entries.map((entry) => {
+      const block = element("div", undefined, "direction-panel"),
+        head = element("div");
+      head.append(
+        element("strong", entry.project_title || entry.project_id || "Project"),
+        element(
+          "span",
+          "Updated " + formatStamp(entry.updated_at),
+          "job-metadata",
+        ),
+      );
+      block.append(head);
+      for (const role of entry.cast || []) {
+        const line = element("div", undefined, "row-actions");
+        line.append(
+          element("strong", role.name || "—"),
+          element(
+            "span",
+            [role.engine, role.voice].filter(Boolean).join(":") || "—",
+            "job-metadata",
+          ),
+        );
+        if (role.gender)
+          line.append(element("span", role.gender, "state-badge"));
+        if (role.method) line.append(element("span", role.method, "state-badge"));
+        const confidence = formatConfidence(role.confidence);
+        if (confidence) line.append(element("span", confidence, "state-badge"));
+        if (role.conflict)
+          line.append(element("span", "conflict", "state-badge state-failed"));
+        block.append(line);
+      }
+      if (!entry.cast?.length)
+        block.append(
+          element("span", "No cast entries recorded.", "job-metadata"),
+        );
+      return block;
+    }),
+  );
+}
+function prefillCasting(config) {
+  const weights = config?.weights || {};
+  for (const key of ["tier", "distinct", "gender"]) {
+    const value = weights[key];
+    $("casting-weight-" + key).value =
+      typeof value === "number" && Number.isFinite(value) ? String(value) : "";
+  }
+  const overrides = config?.overrides;
+  $("casting-overrides").value =
+    overrides && Object.keys(overrides).length
+      ? JSON.stringify(overrides, null, 2)
+      : "";
+  const pin = config?.narrator || null;
+  options(
+    $("casting-narrator-engine"),
+    narratorEngineChoices(),
+    pin?.engine || "",
+  );
+  drawNarratorVoices(pin?.voice || "");
+}
+const parseOverrides = (raw) => {
+  const text = raw.trim();
+  if (!text) return { value: {} };
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch (error) {
+    return { error: "Overrides must be valid JSON — " + error.message };
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+    return { error: "Overrides must be a JSON object." };
+  for (const key of Object.keys(parsed))
+    if (key !== "narrator" && key !== "characters")
+      return {
+        error:
+          "Overrides only support the keys narrator and characters, found: " +
+          key +
+          ".",
+      };
+  const pinShape = (value, label) => {
+    if (value === undefined || value === null) return "";
+    if (!value || typeof value !== "object" || Array.isArray(value))
+      return label + " must be a JSON object.";
+    for (const key of Object.keys(value))
+      if (!["gender", "engine", "voice", "speed"].includes(key))
+        return label + " has an unsupported key: " + key + ".";
+    const pinned = (key) => value[key] !== undefined && value[key] !== null;
+    if (pinned("engine") !== pinned("voice"))
+      return label + " must pin both engine and voice, or neither.";
+    if (
+      value.speed !== undefined &&
+      value.speed !== null &&
+      !Number.isFinite(Number(value.speed))
+    )
+      return label + " needs a numeric speed.";
+    return "";
+  };
+  if ("narrator" in parsed) {
+    const error = pinShape(parsed.narrator, "The narrator override");
+    if (error) return { error };
+  }
+  if ("characters" in parsed) {
+    const characters = parsed.characters;
+    if (
+      !characters ||
+      typeof characters !== "object" ||
+      Array.isArray(characters)
+    )
+      return { error: "characters must map speaker names to JSON objects." };
+    for (const [name, value] of Object.entries(characters)) {
+      const error = pinShape(value, "The override for " + name);
+      if (error) return { error };
+    }
+  }
+  return { value: parsed };
+};
+const buildCastingPayload = () => {
+  const weights = {};
+  for (const key of ["tier", "distinct", "gender"]) {
+    const raw = $("casting-weight-" + key).value.trim();
+    if (!raw) continue;
+    const value = Number(raw);
+    if (!Number.isFinite(value) || value < 0)
+      throw new Error(
+        key.charAt(0).toUpperCase() +
+          key.slice(1) +
+          " weight must be a number of 0 or more.",
+      );
+    weights[key] = value;
+  }
+  const overrides = parseOverrides($("casting-overrides").value);
+  if (overrides.error) throw new Error(overrides.error);
+  const engine = $("casting-narrator-engine").value,
+    voice = $("casting-narrator-voice").value;
+  if ((engine || voice) && !(engine && voice))
+    throw new Error(
+      "Pin the narrator with both an engine and a voice, or leave both on Automatic.",
+    );
+  return {
+    weights,
+    overrides: overrides.value,
+    narrator: engine ? { engine, voice } : null,
+  };
+};
+async function loadCasting() {
+  try {
+    const data = await api("/casting");
+    castingCatalog = Array.isArray(data.catalog)
+      ? data.catalog
+      : data.catalog?.voices || [];
+    castingEngines = data.engines || [];
+    drawCastingCatalog();
+    drawCastingEvidence(data.evidence || []);
+    if (!castingDirty) prefillCasting(data.config);
+  } catch (error) {
+    notice(error.message);
+    const row = element("tr"),
+      cell = element("td", "Voice catalog is unavailable.", "empty");
+    cell.colSpan = 5;
+    row.append(cell);
+    $("casting-catalog-rows").replaceChildren(row);
+  }
+}
+$("casting-catalog-engine").onchange = () => drawCastingCatalog();
+$("casting-narrator-engine").onchange = () => {
+  castingDirty = true;
+  drawNarratorVoices($("casting-narrator-voice").value);
+};
+$("casting-form").oninput = () => {
+  castingDirty = true;
+};
+$("casting-form").onsubmit = async (event) => {
+  event.preventDefault();
+  if (busy) return;
+  busy = true;
+  showCastingError("");
+  try {
+    await api("/casting", buildCastingPayload(), false, "PUT");
+    castingDirty = false;
+    notice("Casting configuration saved.");
+    await loadCasting();
+  } catch (error) {
+    showCastingError(error.message);
+  } finally {
+    busy = false;
+  }
+};
 $("sound-form").oninput = () => {
   soundDirty = true;
   drawSoundLevels();
@@ -1063,6 +1342,19 @@ $("chapter-select").onchange = () => {
 };
 for (const button of document.querySelectorAll("[data-view]"))
   button.onclick = () => setView(button.dataset.view);
+function setStudioTab(tab) {
+  const casting = tab === "casting";
+  $("projects-section").hidden = casting;
+  $("casting-view").hidden = !casting;
+  for (const button of document.querySelectorAll("[data-page-tab]")) {
+    const active = button.dataset.pageTab === tab;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-selected", String(active));
+  }
+  if (casting) loadCasting();
+}
+for (const button of document.querySelectorAll("[data-page-tab]"))
+  button.onclick = () => setStudioTab(button.dataset.pageTab);
 $("restore-project").onclick = () =>
   action(() => api("/projects/" + projectId + "/archive", { archived: false }));
 window.addEventListener("beforeunload", (event) => {

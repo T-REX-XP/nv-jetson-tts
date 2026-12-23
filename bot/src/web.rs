@@ -21,6 +21,7 @@ use std::{
 use subtle::ConstantTimeEq;
 use tokio_util::io::ReaderStream;
 
+#[derive(Debug)]
 pub(crate) struct ApiError(pub StatusCode, pub String);
 impl From<anyhow::Error> for ApiError {
     fn from(error: anyhow::Error) -> Self {

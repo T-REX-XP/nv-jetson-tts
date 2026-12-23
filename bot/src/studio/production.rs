@@ -50,6 +50,13 @@ pub(super) fn init(conn: &Connection) -> Result<()> {
         PRIMARY KEY (project_id, speaker)
     );",
     )?;
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS studio_casting_config (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+    );",
+    )?;
     let prod_columns = {
         let mut query = conn.prepare("PRAGMA table_info(studio_production)")?;
         let rows = query.query_map([], |row| row.get::<_, String>(1))?;
@@ -57,6 +64,7 @@ pub(super) fn init(conn: &Connection) -> Result<()> {
     };
     for (name, spec) in [
         ("cast_warnings", "TEXT"),
+        ("cast_summary", "TEXT"),
         ("default_provider", "TEXT"),
         ("default_model", "TEXT"),
     ] {
@@ -254,17 +262,32 @@ fn upsert_override(conn: &Connection, project: &str, speaker: &str, prefs: &Pref
     Ok(())
 }
 
-/// Request-scoped pins for the direction input (`input.casting.overrides`),
-/// consumed by plan_book/map_cast on both coordinator and worker paths.
-fn casting_input(overrides: &[OverrideRow]) -> Value {
-    let mut characters = serde_json::Map::new();
-    for row in overrides {
-        characters.insert(
-            row.speaker.clone(),
-            json!({"engine": row.engine, "voice": row.voice}),
-        );
+/// Merge the saved casting config and per-project character pins into a
+/// direction input (`input.casting`), consumed by request_casting on both the
+/// coordinator-local subprocess and the worker HTTP path. Returns false when
+/// nothing is stored (legacy input, no `casting` key is added).
+fn apply_casting(input: &mut Value, config: Option<&Value>, overrides: &[OverrideRow]) -> bool {
+    if config.is_none() && overrides.is_empty() {
+        return false;
     }
-    json!({"overrides": {"characters": characters}})
+    let mut casting = config.cloned().unwrap_or_else(|| json!({}));
+    // Project pins win over the saved characters per speaker; the saved
+    // narrator pin and weights stay in effect.
+    if !overrides.is_empty() {
+        let mut characters = casting["overrides"]["characters"]
+            .as_object()
+            .cloned()
+            .unwrap_or_default();
+        for row in overrides {
+            characters.insert(
+                row.speaker.clone(),
+                json!({"engine": row.engine, "voice": row.voice}),
+            );
+        }
+        casting["overrides"]["characters"] = json!(characters);
+    }
+    input["casting"] = casting;
+    true
 }
 
 /// Resolve the override for a speaker against the live engine inventory.
@@ -764,6 +787,268 @@ pub(super) async fn voices(State(app): State<Arc<App>>) -> ApiResult<Json<Value>
     })))
 }
 
+/// Key holding the single casting document in `studio_casting_config`.
+const CASTING_CONFIG_KEY: &str = "casting";
+
+/// The curated voice catalog embedded from src/books/voices.catalog.json,
+/// shared with src/books/voice_registry.py.
+fn voice_catalog() -> Result<Value> {
+    serde_json::from_str(include_str!("../../../src/books/voices.catalog.json"))
+        .context("Parsing voice catalog")
+}
+
+/// Does the catalog contain this engine/voice pair?
+fn catalog_has_pair(catalog: &Value, engine: &str, voice: &str) -> bool {
+    catalog["voices"].as_array().is_some_and(|voices| {
+        voices
+            .iter()
+            .any(|v| v["engine"].as_str() == Some(engine) && v["voice"].as_str() == Some(voice))
+    })
+}
+
+/// Read the saved casting document (weights, overrides, narrator) or None.
+fn load_casting_config(conn: &Connection) -> Result<Option<Value>> {
+    let raw: Option<String> = conn
+        .query_row(
+            "SELECT value FROM studio_casting_config WHERE key=?1",
+            [CASTING_CONFIG_KEY],
+            |row| row.get(0),
+        )
+        .optional()?;
+    raw.map(|text| serde_json::from_str(&text))
+        .transpose()
+        .context("Parsing saved casting config")
+}
+
+/// Persist the casting document after validation (PUT handler).
+fn save_casting_config(conn: &Connection, document: &Value) -> Result<()> {
+    conn.execute(
+        "INSERT INTO studio_casting_config(key,value,updated_at) VALUES(?1,?2,?3)
+         ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",
+        params![CASTING_CONFIG_KEY, document.to_string(), now()],
+    )
+    .context("Saving casting config")?;
+    Ok(())
+}
+
+/// Reject a weight entry: only tier/distinct/gender, numeric and non-negative.
+fn validate_weight(key: &str, value: &Value) -> ApiResult<()> {
+    if !matches!(key, "tier" | "distinct" | "gender") {
+        return Err(ApiError(
+            StatusCode::BAD_REQUEST,
+            format!("Unknown weight key: {key} (expected tier, distinct or gender)"),
+        ));
+    }
+    let number = value.as_f64().ok_or_else(|| {
+        ApiError(
+            StatusCode::BAD_REQUEST,
+            format!("Weight {key} must be a number"),
+        )
+    })?;
+    if !number.is_finite() || number < 0.0 {
+        return Err(ApiError(
+            StatusCode::BAD_REQUEST,
+            format!("Weight {key} must be a non-negative number"),
+        ));
+    }
+    Ok(())
+}
+
+/// Validate a character/narrator override entry against the catalog. Entries
+/// either carry a gender hint, or pin both engine and voice to a catalog pair.
+fn validate_pin(catalog: &Value, entry: &Value, label: &str) -> ApiResult<()> {
+    let object = entry.as_object().ok_or_else(|| {
+        ApiError(
+            StatusCode::BAD_REQUEST,
+            format!("Override for {label} must be an object"),
+        )
+    })?;
+    // String fields, with a clear 400 when a pin is present but not a string.
+    let string_field = |key: &str| -> ApiResult<Option<&str>> {
+        match object.get(key) {
+            None => Ok(None),
+            Some(Value::String(text)) => Ok(Some(text.as_str())),
+            Some(_) => Err(ApiError(
+                StatusCode::BAD_REQUEST,
+                format!("Override {key} for {label} must be a string"),
+            )),
+        }
+    };
+    match (string_field("engine")?, string_field("voice")?) {
+        (Some(engine), Some(voice)) => {
+            if !catalog_has_pair(catalog, engine, voice) {
+                return Err(ApiError(
+                    StatusCode::BAD_REQUEST,
+                    format!("Unknown voice pair for {label}: {engine}:{voice}"),
+                ));
+            }
+        }
+        (Some(_), None) | (None, Some(_)) => {
+            return Err(ApiError(
+                StatusCode::BAD_REQUEST,
+                format!("Override for {label} must pin both engine and voice"),
+            ));
+        }
+        (None, None) => {}
+    }
+    string_field("gender")?;
+    Ok(())
+}
+
+/// Validate a PUT /api/studio/casting body and return the normalized document
+/// to persist: weights numeric >= 0 with only known keys, character pins
+/// referencing catalog engine/voice pairs, narrator null or a catalog pair.
+fn validate_casting_document(body: &Value) -> ApiResult<Value> {
+    let object = body.as_object().ok_or_else(|| {
+        ApiError(
+            StatusCode::BAD_REQUEST,
+            "Casting config must be a JSON object".into(),
+        )
+    })?;
+    let weights = match object.get("weights") {
+        None | Some(Value::Null) => serde_json::Map::new(),
+        Some(Value::Object(map)) => {
+            for (key, value) in map {
+                validate_weight(key, value)?;
+            }
+            map.clone()
+        }
+        Some(_) => {
+            return Err(ApiError(
+                StatusCode::BAD_REQUEST,
+                "Casting weights must be an object".into(),
+            ))
+        }
+    };
+    let catalog = voice_catalog()
+        .map_err(|error| ApiError(StatusCode::INTERNAL_SERVER_ERROR, format!("{error:#}")))?;
+    match object.get("overrides") {
+        None | Some(Value::Null) | Some(Value::Object(_)) => {}
+        Some(_) => {
+            return Err(ApiError(
+                StatusCode::BAD_REQUEST,
+                "Casting overrides must be an object".into(),
+            ))
+        }
+    }
+    let characters = match object.get("overrides").and_then(|o| o.get("characters")) {
+        None | Some(Value::Null) => serde_json::Map::new(),
+        Some(Value::Object(map)) => {
+            for (speaker, entry) in map {
+                validate_pin(&catalog, entry, speaker)?;
+            }
+            map.clone()
+        }
+        Some(_) => {
+            return Err(ApiError(
+                StatusCode::BAD_REQUEST,
+                "Casting overrides.characters must be an object".into(),
+            ))
+        }
+    };
+    let mut overrides = serde_json::Map::new();
+    if let Some(narrator) = object.get("overrides").and_then(|o| o.get("narrator")) {
+        if !narrator.is_null() {
+            validate_pin(&catalog, narrator, "narrator")?;
+            overrides.insert("narrator".into(), narrator.clone());
+        }
+    }
+    overrides.insert("characters".into(), json!(characters));
+    let narrator = match object.get("narrator") {
+        None | Some(Value::Null) => Value::Null,
+        Some(narrator) => {
+            validate_pin(&catalog, narrator, "narrator")?;
+            let object = narrator.as_object().expect("validated as object");
+            let engine = object
+                .get("engine")
+                .and_then(|value| value.as_str())
+                .ok_or_else(|| {
+                    ApiError(
+                        StatusCode::BAD_REQUEST,
+                        "Narrator pin must carry engine and voice".into(),
+                    )
+                })?;
+            let voice = object
+                .get("voice")
+                .and_then(|value| value.as_str())
+                .ok_or_else(|| {
+                    ApiError(
+                        StatusCode::BAD_REQUEST,
+                        "Narrator pin must carry engine and voice".into(),
+                    )
+                })?;
+            json!({"engine": engine, "voice": voice})
+        }
+    };
+    Ok(json!({
+        "weights": weights,
+        "overrides": overrides,
+        "narrator": narrator,
+    }))
+}
+
+/// Most recent projects with a persisted cast summary (gender evidence from
+/// the last direction run), newest first.
+fn casting_evidence(conn: &Connection) -> Result<Vec<Value>> {
+    let mut query = conn.prepare(
+        "SELECT p.id,p.title,p.updated,pr.cast_summary FROM studio_projects p
+         JOIN studio_production pr ON pr.project_id=p.id
+         WHERE pr.cast_summary IS NOT NULL ORDER BY p.updated DESC LIMIT 10",
+    )?;
+    let rows = query
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, i64>(2)?,
+                row.get::<_, String>(3)?,
+            ))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut evidence = Vec::with_capacity(rows.len());
+    for (project_id, title, updated_at, summary) in rows {
+        let cast = serde_json::from_str::<Value>(&summary).context("Reading saved cast summary")?;
+        evidence.push(json!({
+            "project_id": project_id,
+            "project_title": title,
+            "updated_at": updated_at,
+            "cast": cast,
+        }));
+    }
+    Ok(evidence)
+}
+
+/// GET /api/studio/casting: saved config, catalog, live engines and recent
+/// gender evidence for the casting console.
+pub(super) async fn casting(State(app): State<Arc<App>>) -> ApiResult<Json<Value>> {
+    let conn = app.db.lock()?;
+    let config = load_casting_config(&conn)?;
+    let catalog = voice_catalog()?;
+    let engines = crate::cluster::engines(&app)
+        .iter()
+        .map(|e| e.id.to_string())
+        .collect::<Vec<_>>();
+    let evidence = casting_evidence(&conn)?;
+    Ok(Json(json!({
+        "config": config,
+        "catalog": catalog,
+        "engines": engines,
+        "evidence": evidence,
+    })))
+}
+
+/// PUT /api/studio/casting: validate then persist the casting document.
+/// Nothing is written when validation fails.
+pub(super) async fn save_casting(
+    State(app): State<Arc<App>>,
+    Json(body): Json<Value>,
+) -> ApiResult<Json<Value>> {
+    let document = validate_casting_document(&body)?;
+    let conn = app.db.lock()?;
+    save_casting_config(&conn, &document)?;
+    Ok(Json(json!({"ok": true, "config": document})))
+}
+
 /// Primary (spoken) piece per source clip, in book order.
 fn primary_pieces(plan: &Value) -> Vec<(String, String, String)> {
     let mut grouped: Vec<(String, Vec<&Value>)> = Vec::new();
@@ -855,7 +1140,14 @@ pub(super) async fn compare(
         ));
     }
     let input = read_source(&app, &id, request.chapters.as_deref(), false, false)?;
-    let input_value = serde_json::to_value(&input).context("Encoding book input")?;
+    let mut input_value = serde_json::to_value(&input).context("Encoding book input")?;
+    {
+        // Previews see the same saved casting config a real run would use.
+        let conn = app.db.lock()?;
+        let config = load_casting_config(&conn)?;
+        let overrides = load_overrides(&conn, &id)?;
+        apply_casting(&mut input_value, config.as_ref(), &overrides);
+    }
     let mut runs = Vec::new();
     for spec in &request.runs {
         let started = std::time::Instant::now();
@@ -1004,15 +1296,14 @@ pub(super) async fn direct(
     )?;
     {
         let conn = app.db.lock()?;
-        conn.execute("INSERT INTO studio_production(project_id,analysis_state) VALUES(?1,'analyzing') ON CONFLICT(project_id) DO UPDATE SET analysis_state='analyzing',analysis_error=NULL,cast_warnings=NULL", [&id]).context("Starting analysis")?;
+        conn.execute("INSERT INTO studio_production(project_id,analysis_state) VALUES(?1,'analyzing') ON CONFLICT(project_id) DO UPDATE SET analysis_state='analyzing',analysis_error=NULL,cast_warnings=NULL,cast_summary=NULL", [&id]).context("Starting analysis")?;
     }
     let mut input_value = serde_json::to_value(&input).context("Encoding book input")?;
     {
         let conn = app.db.lock()?;
+        let config = load_casting_config(&conn)?;
         let overrides = load_overrides(&conn, &id)?;
-        if !overrides.is_empty() {
-            input_value["casting"] = casting_input(&overrides);
-        }
+        apply_casting(&mut input_value, config.as_ref(), &overrides);
     }
     let spec = RunSpec {
         provider: provider.clone(),
@@ -1021,9 +1312,10 @@ pub(super) async fn direct(
     tokio::spawn(async move {
         let result = async {
             let plan_value = run_provider(&app, &input_value, &spec).await?;
+            let cast_summary = cast_summary_json(&plan_value);
             let plan: Plan =
                 serde_json::from_value(plan_value).context("Parsing direction plan")?;
-            save_plan(&app, &id, &input, plan)
+            save_plan(&app, &id, &input, plan, cast_summary)
         }
         .await;
         if let Err(error) = result {
@@ -1044,7 +1336,48 @@ fn compact(text: &str) -> String {
 fn valid_cue(ambient: &str, effect: &str, offset_ms: i64) -> bool {
     AMBIENCE.contains(&ambient) && EFFECTS.contains(&effect) && (0..=5000).contains(&offset_ms)
 }
-fn save_plan(app: &App, id: &str, input: &SourceBook, mut plan: Plan) -> Result<()> {
+
+/// Compact per-speaker gender evidence from a direction plan's `cast` output,
+/// persisted alongside cast_warnings for the casting console's evidence list.
+/// Accepts both the Python key names (gender_method/gender_confidence/
+/// gender_conflict) and the short UI names.
+fn cast_summary_json(plan: &Value) -> Option<Value> {
+    let cast = plan.get("cast")?.as_array()?;
+    if cast.is_empty() {
+        return None;
+    }
+    let pick = |entry: &Value, short: &str, python: &str| -> Value {
+        entry
+            .get(short)
+            .filter(|value| !value.is_null())
+            .or_else(|| entry.get(python))
+            .cloned()
+            .unwrap_or(Value::Null)
+    };
+    let summary: Vec<Value> = cast
+        .iter()
+        .map(|entry| {
+            json!({
+                "name": entry["name"],
+                "engine": entry["engine"],
+                "voice": entry["voice"],
+                "gender": entry["gender"],
+                "method": pick(entry, "method", "gender_method"),
+                "confidence": pick(entry, "confidence", "gender_confidence"),
+                "conflict": pick(entry, "conflict", "gender_conflict"),
+            })
+        })
+        .collect();
+    Some(json!(summary))
+}
+
+fn save_plan(
+    app: &App,
+    id: &str,
+    input: &SourceBook,
+    mut plan: Plan,
+    cast_summary: Option<Value>,
+) -> Result<()> {
     if input.chapters.len() != plan.chapters.len() {
         bail!("Direction changed chapter count");
     }
@@ -1216,7 +1549,10 @@ fn save_plan(app: &App, id: &str, input: &SourceBook, mut plan: Plan) -> Result<
     } else {
         Some(serde_json::to_string(&offline_pins)?)
     };
-    tx.execute("UPDATE studio_production SET analysis_state='ready',analysis_error=NULL,analyzer=?2,dialogue_groups=?3,model_groups=?4,enabled=1,cast_warnings=?5 WHERE project_id=?1",params![id,plan.analyzer,plan.dialogue_groups,plan.model_groups,warnings])?;
+    let summary = cast_summary
+        .map(|cast| serde_json::to_string(&cast))
+        .transpose()?;
+    tx.execute("UPDATE studio_production SET analysis_state='ready',analysis_error=NULL,analyzer=?2,dialogue_groups=?3,model_groups=?4,enabled=1,cast_warnings=?5,cast_summary=?6 WHERE project_id=?1",params![id,plan.analyzer,plan.dialogue_groups,plan.model_groups,warnings,summary])?;
     if changed {
         invalidate(&tx, id)?;
     }
@@ -1384,13 +1720,14 @@ mod tests {
             voice: "male-bass-adult-ringing".into(),
             speed: 1.0,
         }];
-        let value = casting_input(&rows);
+        let mut value = json!({"chapters": []});
+        assert!(apply_casting(&mut value, None, &rows));
         assert_eq!(
-            value["overrides"]["characters"]["Філіп"]["engine"],
+            value["casting"]["overrides"]["characters"]["Філіп"]["engine"],
             json!("holos-cuda")
         );
         assert_eq!(
-            value["overrides"]["characters"]["Філіп"]["voice"],
+            value["casting"]["overrides"]["characters"]["Філіп"]["voice"],
             json!("male-bass-adult-ringing")
         );
     }
@@ -1509,5 +1846,147 @@ mod tests {
         assert!(resolve_fixture(&research, "fixture.txt").is_err());
         assert!(resolve_fixture(&research, "").is_err());
         assert!(resolve_fixture(&research, "missing.json").is_err()); // not on disk
+    }
+
+    #[test]
+    fn casting_validation_rejects_bad_weights() {
+        // Unknown weight key.
+        let error = validate_casting_document(&json!({"weights": {"mystery": 2.0}})).unwrap_err();
+        assert_eq!(error.0, StatusCode::BAD_REQUEST);
+        // Non-numeric weight.
+        let error = validate_casting_document(&json!({"weights": {"tier": "heavy"}})).unwrap_err();
+        assert_eq!(error.0, StatusCode::BAD_REQUEST);
+        // Negative weight.
+        let error = validate_casting_document(&json!({"weights": {"gender": -1.0}})).unwrap_err();
+        assert_eq!(error.0, StatusCode::BAD_REQUEST);
+        // Weights must be an object.
+        let error = validate_casting_document(&json!({"weights": [1, 2]})).unwrap_err();
+        assert_eq!(error.0, StatusCode::BAD_REQUEST);
+    }
+
+    #[test]
+    fn casting_validation_rejects_unknown_voice_pair() {
+        let catalog = voice_catalog().unwrap();
+        let voices = catalog["voices"].as_array().unwrap();
+        let known = &voices[0];
+        // Pin a pair the catalog does not carry.
+        let body = json!({
+            "overrides": {"characters": {"Олена": {
+                "engine": known["engine"], "voice": "no-such-voice"
+            }}}
+        });
+        let error = validate_casting_document(&body).unwrap_err();
+        assert_eq!(error.0, StatusCode::BAD_REQUEST);
+        // Half pins (engine without voice, voice without engine) are rejected.
+        let error = validate_casting_document(&json!({
+            "overrides": {"characters": {"Олена": {"engine": known["engine"]}}}
+        }))
+        .unwrap_err();
+        assert_eq!(error.0, StatusCode::BAD_REQUEST);
+        // A known pair passes and keeps the narrator key absent-optional.
+        let ok = validate_casting_document(&json!({
+            "overrides": {"characters": {"Олена": {
+                "engine": known["engine"], "voice": known["voice"]
+            }}}
+        }))
+        .unwrap();
+        assert_eq!(
+            ok["overrides"]["characters"]["Олена"]["voice"],
+            known["voice"]
+        );
+    }
+
+    #[test]
+    fn casting_validation_rejects_bad_narrator() {
+        let catalog = voice_catalog().unwrap();
+        let voices = catalog["voices"].as_array().unwrap();
+        let known = &voices[0];
+        let body = json!({"narrator": {"engine": known["engine"], "voice": known["voice"]}});
+        let ok = validate_casting_document(&body).unwrap();
+        assert_eq!(ok["narrator"]["engine"], known["engine"]);
+        assert_eq!(ok["narrator"]["voice"], known["voice"]);
+        // Narrator with a gender-only object is not a catalog pin.
+        let error =
+            validate_casting_document(&json!({"narrator": {"gender": "female"}})).unwrap_err();
+        assert_eq!(error.0, StatusCode::BAD_REQUEST);
+        // Null narrator means "no pin" and stays valid.
+        assert!(validate_casting_document(&json!({"narrator": null})).is_ok());
+    }
+
+    #[test]
+    fn casting_config_persists_across_reload() {
+        let path = std::env::temp_dir().join(format!(
+            "casting-config-reload-{}-{}.sqlite",
+            std::process::id(),
+            Uuid::new_v4()
+        ));
+        let document = json!({
+            "weights": {"tier": 2.0, "distinct": 3.0, "gender": 1.5},
+            "overrides": {"narrator": null, "characters": {"Олена": {"engine": "liltts-gpu", "voice": "Siren"}}},
+            "narrator": {"engine": "liltts-gpu", "voice": "Siren"},
+        });
+        let conn = Connection::open(&path).unwrap();
+        crate::studio::init(&conn).unwrap();
+        save_casting_config(&conn, &document).unwrap();
+        // Reopen the store: the saved config must survive the reload.
+        drop(conn);
+        let reloaded = Connection::open(&path).unwrap();
+        let stored = load_casting_config(&reloaded).unwrap().unwrap();
+        assert_eq!(stored, document);
+        std::fs::remove_file(&path).ok();
+    }
+
+    #[test]
+    fn casting_config_injection_into_input() {
+        let config = json!({
+            "weights": {"tier": 2.0, "distinct": 3.0, "gender": 1.5},
+            "overrides": {"narrator": null, "characters": {}},
+            "narrator": null,
+        });
+        // Legacy: nothing stored, no project overrides -> no "casting" key.
+        let mut input = json!({"chapters": []});
+        assert!(!apply_casting(&mut input, None, &[]));
+        assert!(input.get("casting").is_none());
+        // Config stored -> injected; project pins win per speaker.
+        let project_overrides = vec![OverrideRow {
+            speaker: "Філіп".into(),
+            engine: "holos-cuda".into(),
+            voice: "male-bass-adult-ringing".into(),
+            speed: 1.0,
+        }];
+        let mut input = json!({"chapters": []});
+        assert!(apply_casting(&mut input, Some(&config), &project_overrides));
+        assert_eq!(input["casting"]["weights"], config["weights"]);
+        assert_eq!(
+            input["casting"]["overrides"]["characters"]["Філіп"]["engine"],
+            json!("holos-cuda")
+        );
+        // No config, only project overrides -> legacy overrides-only shape.
+        let mut input = json!({"chapters": []});
+        assert!(apply_casting(&mut input, None, &project_overrides));
+        assert_eq!(
+            input["casting"]["overrides"]["characters"]["Філіп"]["voice"],
+            json!("male-bass-adult-ringing")
+        );
+    }
+
+    #[test]
+    fn cast_summary_extracts_gender_evidence() {
+        let plan = json!({
+            "chapters": [],
+            "cast": [
+                {"name": "Олена", "engine": "liltts-gpu", "voice": "Siren",
+                 "gender": "female", "gender_method": "lexicon",
+                 "gender_confidence": 0.9, "gender_conflict": false},
+            ],
+        });
+        let summary = cast_summary_json(&plan).unwrap();
+        assert_eq!(summary.as_array().unwrap().len(), 1);
+        assert_eq!(summary[0]["gender"], json!("female"));
+        assert_eq!(summary[0]["method"], json!("lexicon"));
+        assert_eq!(summary[0]["confidence"], json!(0.9));
+        assert_eq!(summary[0]["conflict"], json!(false));
+        // Empty cast -> no summary to persist.
+        assert!(cast_summary_json(&json!({"chapters": []})).is_none());
     }
 }
