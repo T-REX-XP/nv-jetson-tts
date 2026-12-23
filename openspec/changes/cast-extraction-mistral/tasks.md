@@ -2,22 +2,22 @@
 
 ## 1. Extraction module
 
-- [ ] 1.1 Implement `src/books/cast_extraction.py`: chapter sampling + hash, provider prompt, strict JSON parser/normalizer, local fallback rows.
-- [ ] 1.2 Unit tests with a mock provider: valid output, malformed output fallback, alias normalization, sampling cap.
+- [x] 1.1 Implement `src/books/cast_extraction.py`: chapter sampling + hash, provider prompt, strict JSON parser/normalizer, local fallback rows.
+- [x] 1.2 Unit tests with a mock provider: valid output, malformed output fallback, alias normalization, sampling cap.
 
 ## 2. Storage and API
 
-- [ ] 2.1 Add `studio_cast` + `studio_cast_meta` tables; extract/Get/Put endpoints; stale flag from sample hash.
-- [ ] 2.2 Inject `input.cast` into direction inputs (local + worker paths); Rust tests.
+- [x] 2.1 Add `studio_cast` + `studio_cast_meta` tables; extract/Get/Put endpoints; stale flag from sample hash.
+- [x] 2.2 Inject `input.cast` into direction inputs (local + worker paths); Rust tests.
 
 ## 3. Mapping integration
 
-- [ ] 3.1 `map_cast` consumes cast-table gender/age with precedence pin > cast table > local inference.
-- [ ] 3.2 Python tests: cast gender overrides local inference; pin still wins; unknown cast gender falls back to inference.
+- [x] 3.1 `map_cast` consumes cast-table gender/age with precedence pin > cast table > local inference.
+- [x] 3.2 Python tests: cast gender overrides local inference; pin still wins; unknown cast gender falls back to inference.
 
 ## 4. Studio UI
 
-- [ ] 4.1 Cast tab: table editor, extract/re-extract with provider picker, stale badge, confidence indicators.
+- [x] 4.1 Cast tab: table editor, extract/re-extract with provider picker, stale badge, confidence indicators.
 
 ## 5. Evidence, deploy, archive
 

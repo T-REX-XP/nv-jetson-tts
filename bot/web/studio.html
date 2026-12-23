@@ -462,6 +462,78 @@
         ><span>Speed</span><span></span>
       </div>
       <div id="cast-list" class="cast-list"></div>
+      <div class="panel-heading">
+        <div>
+          <h2>Cast table</h2>
+          <p>
+            Book-wide character metadata for voice mapping and attribution.
+            Manual edits win over extracted values.
+          </p>
+        </div>
+        <span class="state-badge state-queued" id="cast-table-stale" hidden
+          >stale — book changed since extraction</span
+        >
+      </div>
+      <div class="panel-body">
+        <div class="direction-panel">
+          <div class="direction-controls">
+            <label>Provider<select id="cast-provider">
+              <option value="mistral">Mistral (cloud)</option>
+              <option value="rules">Rules (offline)</option>
+            </select></label>
+            <label>Model<input
+              id="cast-model"
+              spellcheck="false"
+              maxlength="120"
+              placeholder="Provider default"
+            /></label>
+            <button type="button" id="cast-extract" class="outline">
+              <svg class="icon"><use href="/icons.svg#spark" /></svg>Extract
+              cast
+            </button>
+          </div>
+          <p id="cast-extract-note" class="engine-hint" role="status" hidden>
+            Extracting the cast from the book… this can take a minute.
+          </p>
+          <p class="engine-hint">
+            Mistral sends sampled book text to the cloud provider; rules
+            extracts locally and nothing leaves the server.
+          </p>
+        </div>
+        <p id="cast-table-meta" class="job-metadata" hidden></p>
+        <form id="cast-table-form">
+          <p id="cast-table-error" class="notice error" role="alert" hidden></p>
+          <div class="table-scroll">
+            <table class="responsive-table">
+              <thead>
+                <tr>
+                  <th>Character</th>
+                  <th>Aliases</th>
+                  <th>Gender</th>
+                  <th>Age</th>
+                  <th>Prominence</th>
+                  <th>Description</th>
+                  <th>Confidence</th>
+                </tr>
+              </thead>
+              <tbody id="cast-table-rows">
+                <tr>
+                  <td class="empty" colspan="7">
+                    No cast table yet. Run Extract cast to detect this book's
+                    characters.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="row-actions">
+            <button type="submit" class="primary" id="cast-save">
+              <svg class="icon"><use href="/icons.svg#check" /></svg>Save cast
+              table
+            </button>
+          </div>
+        </form>
+      </div>
     </section>
     <section
       class="panel sound-panel"

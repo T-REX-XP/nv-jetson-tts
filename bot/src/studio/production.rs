@@ -57,6 +57,29 @@ pub(super) fn init(conn: &Connection) -> Result<()> {
         updated_at INTEGER NOT NULL
     );",
     )?;
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS studio_cast (
+        project_id TEXT NOT NULL REFERENCES studio_projects(id),
+        name TEXT NOT NULL,
+        aliases TEXT NOT NULL DEFAULT '[]',
+        gender TEXT NOT NULL DEFAULT 'unknown',
+        age TEXT NOT NULL DEFAULT 'unknown',
+        prominence TEXT NOT NULL DEFAULT 'minor',
+        description TEXT NOT NULL DEFAULT '',
+        sample_quote TEXT NOT NULL DEFAULT '',
+        confidence REAL NOT NULL DEFAULT 0,
+        source TEXT NOT NULL DEFAULT '',
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (project_id, name)
+    );
+    CREATE TABLE IF NOT EXISTS studio_cast_meta (
+        project_id TEXT PRIMARY KEY REFERENCES studio_projects(id),
+        sample_hash TEXT NOT NULL,
+        provider TEXT,
+        model TEXT,
+        extracted_at INTEGER NOT NULL
+    );",
+    )?;
     let prod_columns = {
         let mut query = conn.prepare("PRAGMA table_info(studio_production)")?;
         let rows = query.query_map([], |row| row.get::<_, String>(1))?;
@@ -288,6 +311,568 @@ fn apply_casting(input: &mut Value, config: Option<&Value>, overrides: &[Overrid
     }
     input["casting"] = casting;
     true
+}
+
+// ---- Book-level cast table (extraction, manual editing, injection) ----
+
+/// One character of the book-level cast table (`studio_cast`).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+struct CastRow {
+    name: String,
+    aliases: Vec<String>,
+    gender: String,
+    age: String,
+    prominence: String,
+    description: String,
+    sample_quote: String,
+    confidence: f64,
+    source: String,
+}
+
+/// Extraction provenance for a project's cast table (`studio_cast_meta`).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+struct CastMeta {
+    sample_hash: String,
+    provider: Option<String>,
+    model: Option<String>,
+    extracted_at: i64,
+}
+
+const CAST_GENDERS: &[&str] = &["male", "female", "unknown"];
+const CAST_AGES: &[&str] = &["child", "young", "adult", "mature", "unknown"];
+const CAST_PROMINENCE: &[&str] = &["main", "secondary", "minor"];
+const CAST_MAX_ROWS: usize = 500;
+const CAST_MAX_NAME: usize = 100;
+const CAST_MAX_TEXT: usize = 2000;
+
+fn bad_request(message: impl Into<String>) -> ApiError {
+    ApiError(StatusCode::BAD_REQUEST, message.into())
+}
+fn bad_gateway(message: impl Into<String>) -> ApiError {
+    ApiError(StatusCode::BAD_GATEWAY, message.into())
+}
+
+/// Saved cast rows for a project, ordered by name for stable output.
+fn load_cast(conn: &Connection, project: &str) -> Result<Vec<CastRow>> {
+    let mut query = conn.prepare(
+        "SELECT name,aliases,gender,age,prominence,description,sample_quote,confidence,source
+         FROM studio_cast WHERE project_id=?1 ORDER BY name",
+    )?;
+    let rows = query
+        .query_map([project], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, String>(3)?,
+                row.get::<_, String>(4)?,
+                row.get::<_, String>(5)?,
+                row.get::<_, String>(6)?,
+                row.get::<_, f64>(7)?,
+                row.get::<_, String>(8)?,
+            ))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    rows.into_iter()
+        .map(
+            |(
+                name,
+                aliases,
+                gender,
+                age,
+                prominence,
+                description,
+                sample_quote,
+                confidence,
+                source,
+            )| {
+                Ok(CastRow {
+                    aliases: serde_json::from_str(&aliases)
+                        .context("Parsing stored cast aliases")?,
+                    name,
+                    gender,
+                    age,
+                    prominence,
+                    description,
+                    sample_quote,
+                    confidence,
+                    source,
+                })
+            },
+        )
+        .collect()
+}
+
+/// Saved extraction metadata for a project, or None when never extracted.
+fn load_cast_meta(conn: &Connection, project: &str) -> Result<Option<CastMeta>> {
+    conn.query_row(
+        "SELECT sample_hash,provider,model,extracted_at FROM studio_cast_meta WHERE project_id=?1",
+        [project],
+        |row| {
+            Ok(CastMeta {
+                sample_hash: row.get(0)?,
+                provider: row.get(1)?,
+                model: row.get(2)?,
+                extracted_at: row.get(3)?,
+            })
+        },
+    )
+    .optional()
+    .context("Reading cast meta")
+}
+
+/// Replace the project's cast rows inside the caller's transaction.
+fn replace_cast(conn: &Connection, project: &str, rows: &[CastRow]) -> Result<()> {
+    conn.execute("DELETE FROM studio_cast WHERE project_id=?1", [project])?;
+    for row in rows {
+        conn.execute(
+            "INSERT INTO studio_cast(project_id,name,aliases,gender,age,prominence,description,sample_quote,confidence,source,updated_at)
+             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
+            params![
+                project,
+                row.name,
+                serde_json::to_string(&row.aliases)?,
+                row.gender,
+                row.age,
+                row.prominence,
+                row.description,
+                row.sample_quote,
+                row.confidence,
+                row.source,
+                now()
+            ],
+        )?;
+    }
+    Ok(())
+}
+
+/// Upsert the extraction metadata for a project.
+fn save_cast_meta(conn: &Connection, project: &str, meta: &CastMeta) -> Result<()> {
+    conn.execute(
+        "INSERT INTO studio_cast_meta(project_id,sample_hash,provider,model,extracted_at)
+         VALUES(?1,?2,?3,?4,?5)
+         ON CONFLICT(project_id) DO UPDATE SET sample_hash=excluded.sample_hash,
+         provider=excluded.provider,model=excluded.model,extracted_at=excluded.extracted_at",
+        params![
+            project,
+            meta.sample_hash,
+            meta.provider,
+            meta.model,
+            meta.extracted_at
+        ],
+    )?;
+    Ok(())
+}
+
+/// Validate one cast row shared by extraction output and manual PUTs:
+/// non-empty name, known gender/age/prominence, string aliases, string
+/// description/quote. Source and confidence are taken from the row when
+/// present (extraction) and overridden by the caller (manual PUT).
+fn parse_cast_row(row: &Value, label: &str) -> std::result::Result<CastRow, String> {
+    let fail = |message: String| format!("{label} {message}");
+    let object = row
+        .as_object()
+        .ok_or_else(|| fail("must be a JSON object".to_string()))?;
+    let name = object
+        .get("name")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .unwrap_or_default();
+    if name.is_empty() {
+        return Err(fail("needs a non-empty name".into()));
+    }
+    if name.chars().count() > CAST_MAX_NAME {
+        return Err(fail(format!("name exceeds {CAST_MAX_NAME} characters")));
+    }
+    let enum_field = |key: &str, allowed: &[&str]| -> std::result::Result<String, String> {
+        let value = object
+            .get(key)
+            .and_then(Value::as_str)
+            .ok_or_else(|| fail(format!("needs a {key} string")))?;
+        if !allowed.contains(&value) {
+            return Err(fail(format!(
+                "has an unknown {key}: {value} (expected one of {})",
+                allowed.join(", ")
+            )));
+        }
+        Ok(value.to_owned())
+    };
+    let gender = enum_field("gender", CAST_GENDERS)?;
+    let age = enum_field("age", CAST_AGES)?;
+    let prominence = enum_field("prominence", CAST_PROMINENCE)?;
+    let aliases = match object.get("aliases") {
+        None | Some(Value::Null) => Vec::new(),
+        Some(Value::Array(items)) => {
+            let mut aliases = Vec::with_capacity(items.len());
+            for alias in items {
+                let alias = alias
+                    .as_str()
+                    .ok_or_else(|| fail("has an alias that is not a string".into()))?;
+                if alias.chars().count() > CAST_MAX_NAME {
+                    return Err(fail(format!("alias exceeds {CAST_MAX_NAME} characters")));
+                }
+                aliases.push(alias.to_owned());
+            }
+            aliases
+        }
+        Some(_) => return Err(fail("aliases must be an array of strings".into())),
+    };
+    let text_field = |key: &str| -> std::result::Result<String, String> {
+        match object.get(key) {
+            None | Some(Value::Null) => Ok(String::new()),
+            Some(Value::String(text)) => {
+                if text.chars().count() > CAST_MAX_TEXT {
+                    Err(fail(format!("{key} exceeds {CAST_MAX_TEXT} characters")))
+                } else {
+                    Ok(text.clone())
+                }
+            }
+            Some(_) => Err(fail(format!("needs {key} to be a string"))),
+        }
+    };
+    let description = text_field("description")?;
+    let sample_quote = text_field("sample_quote")?;
+    Ok(CastRow {
+        name: name.to_owned(),
+        aliases,
+        gender,
+        age,
+        prominence,
+        description,
+        sample_quote,
+        confidence: object
+            .get("confidence")
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0),
+        source: object
+            .get("source")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned(),
+    })
+}
+
+/// Validate a PUT /cast body into rows to store: a rows array, each row
+/// valid, unique names. Saved rows are marked manual with full confidence.
+fn validate_cast_put(body: &Value) -> ApiResult<Vec<CastRow>> {
+    let rows = body
+        .as_object()
+        .and_then(|object| object.get("rows"))
+        .and_then(Value::as_array)
+        .ok_or_else(|| bad_request("Cast body must carry a rows array"))?;
+    if rows.len() > CAST_MAX_ROWS {
+        return Err(bad_request(format!(
+            "Cast table accepts at most {CAST_MAX_ROWS} rows"
+        )));
+    }
+    let mut result: Vec<CastRow> = Vec::with_capacity(rows.len());
+    for (index, row) in rows.iter().enumerate() {
+        let mut cast_row =
+            parse_cast_row(row, &format!("Cast row {}", index + 1)).map_err(bad_request)?;
+        if result.iter().any(|existing| existing.name == cast_row.name) {
+            return Err(bad_request(format!(
+                "Cast row {} repeats the name {}",
+                index + 1,
+                cast_row.name
+            )));
+        }
+        cast_row.source = "manual".into();
+        cast_row.confidence = 1.0;
+        result.push(cast_row);
+    }
+    Ok(result)
+}
+
+/// Parse a successful extraction CLI output ({rows, meta}) into storable
+/// rows and meta. Provider/model fall back to the request values when the
+/// script does not report them; extracted_at falls back to now.
+fn parse_extraction_payload(
+    payload: &Value,
+    provider: &str,
+    model: Option<&str>,
+) -> ApiResult<(Vec<CastRow>, CastMeta)> {
+    let fail = |message: String| bad_gateway(format!("Invalid cast extraction output: {message}"));
+    let object = payload
+        .as_object()
+        .ok_or_else(|| fail("expected a JSON object".into()))?;
+    let rows = object
+        .get("rows")
+        .and_then(Value::as_array)
+        .ok_or_else(|| fail("rows array is missing".into()))?;
+    if rows.len() > CAST_MAX_ROWS {
+        return Err(fail(format!("carries more than {CAST_MAX_ROWS} rows")));
+    }
+    let mut result: Vec<CastRow> = Vec::with_capacity(rows.len());
+    for (index, row) in rows.iter().enumerate() {
+        let cast_row = parse_cast_row(row, &format!("Row {}", index + 1)).map_err(fail)?;
+        if result.iter().any(|existing| existing.name == cast_row.name) {
+            return Err(fail(format!("repeats the name {}", cast_row.name)));
+        }
+        result.push(cast_row);
+    }
+    let meta = object
+        .get("meta")
+        .ok_or_else(|| fail("meta object is missing".into()))?;
+    let sample_hash = meta
+        .get("sample_hash")
+        .and_then(Value::as_str)
+        .filter(|hash| !hash.is_empty())
+        .or_else(|| object.get("sample_hash").and_then(Value::as_str))
+        .filter(|hash| !hash.is_empty())
+        .ok_or_else(|| fail("meta.sample_hash is missing".into()))?;
+    let meta = CastMeta {
+        sample_hash: sample_hash.to_owned(),
+        provider: Some(
+            meta.get("provider")
+                .and_then(Value::as_str)
+                .unwrap_or(provider)
+                .to_owned(),
+        ),
+        model: meta
+            .get("model")
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+            .or_else(|| model.map(str::to_owned)),
+        extracted_at: meta
+            .get("extracted_at")
+            .and_then(Value::as_i64)
+            .unwrap_or_else(now),
+    };
+    Ok((result, meta))
+}
+
+/// GET /cast staleness: saved meta AND a different current sample hash.
+/// Without meta, or when the current hash cannot be computed (no --hash-only
+/// support yet, missing script, locked book), report fresh (false).
+fn cast_is_stale(stored: Option<&str>, current: Option<&str>) -> bool {
+    match (stored, current) {
+        (Some(stored), Some(current)) => stored != current,
+        _ => false,
+    }
+}
+
+/// Add the book cast table to a direction input (`input.cast`, consumed by
+/// the Python direction code on both the coordinator-local subprocess and the
+/// worker HTTP path). Returns false when the project has no cast rows (no
+/// `cast` key is added).
+fn apply_cast_rows(input: &mut Value, rows: &[CastRow]) -> bool {
+    if rows.is_empty() {
+        return false;
+    }
+    input["cast"] = json!(rows
+        .iter()
+        .map(|row| json!({
+            "name": row.name,
+            "aliases": row.aliases,
+            "gender": row.gender,
+            "age": row.age,
+            "prominence": row.prominence,
+        }))
+        .collect::<Vec<_>>());
+    true
+}
+
+/// Build the direction-shaped book input ({chapters, npu, supertonic, engines})
+/// for the extraction CLI, exactly like direction runs do.
+fn book_input(app: &App, id: &str) -> ApiResult<Value> {
+    let input = read_source(app, id, None, false, false)?;
+    Ok(serde_json::to_value(&input).context("Encoding book input")?)
+}
+
+/// Invoke src/books/cast_extraction.py: either the full extraction (writes
+/// output.json) or a --hash-only probe (prints {"sample_hash": ...} JSON to
+/// stdout). The 120s timeout matches the direction scorer; Mistral env
+/// handling copies run_local_direction.
+async fn run_cast_extraction(
+    app: &App,
+    input: &Value,
+    provider: &str,
+    model: Option<&str>,
+    hash_only: bool,
+) -> Result<Value> {
+    let script = app.cfg.research.join("src/books/cast_extraction.py");
+    if !script.is_file() {
+        bail!("Cast extraction script not found: {}", script.display());
+    }
+    // Work inside the service data dir; the process temp dir may hold a
+    // POSIX-style path on Windows (see run_local_direction).
+    let work = app
+        .cfg
+        .data
+        .join("cast-tmp")
+        .join(Uuid::new_v4().to_string());
+    std::fs::create_dir_all(&work).context("Creating cast extraction work directory")?;
+    let input_path = work.join("input.json");
+    std::fs::write(&input_path, serde_json::to_vec(input)?)
+        .context("Writing cast extraction input")?;
+    // Canonicalize so Windows accepts the interpreter path (CreateProcess
+    // rejects forward slashes in the application name).
+    let python = std::fs::canonicalize(&app.cfg.python).unwrap_or_else(|_| app.cfg.python.clone());
+    let mut command = Command::new(&python);
+    command
+        .arg(&script)
+        .arg("--input")
+        .arg(&input_path)
+        .arg("--provider")
+        .arg(provider);
+    if let Some(model) = model {
+        command.arg("--model").arg(model);
+    }
+    if hash_only {
+        command.arg("--hash-only");
+    } else {
+        command.arg("--output").arg(work.join("output.json"));
+    }
+    if let Some(key) = &app.cfg.mistral_api_key {
+        command.env("TTS_MISTRAL_API_KEY", key);
+    }
+    command.env("TTS_MISTRAL_BASE_URL", &app.cfg.mistral_base_url);
+    if let Some(default_model) = &app.cfg.mistral_model {
+        command.env("TTS_MISTRAL_MODEL", default_model);
+    }
+    let result = timeout(Duration::from_secs(120), command.output()).await;
+    let output = result
+        .context("Cast extraction timed out")?
+        .map_err(|error| anyhow::anyhow!("spawning {}: {error}", python.display()))?;
+    let extracted = if hash_only {
+        serde_json::from_slice(&output.stdout).context("Parsing cast extraction hash output")
+    } else {
+        std::fs::read(work.join("output.json"))
+            .context("Cast extraction produced no output file")
+            .and_then(|bytes| {
+                serde_json::from_slice(&bytes).context("Parsing cast extraction output")
+            })
+    };
+    let _ = std::fs::remove_dir_all(&work);
+    if !output.status.success() {
+        bail!(
+            "Cast extraction failed: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        );
+    }
+    extracted
+}
+
+/// Last 400 characters of a subprocess error, for API error bodies.
+fn truncate_excerpt(text: &str) -> String {
+    let text = text.trim();
+    let count = text.chars().count();
+    if count <= 400 {
+        text.to_owned()
+    } else {
+        text.chars().skip(count - 400).collect()
+    }
+}
+
+/// Current sample hash for staleness: run the extraction CLI --hash-only over
+/// the book. None = hash unavailable (flag not supported yet, missing script,
+/// locked book) and the GET must report stale=false rather than guess.
+async fn current_sample_hash(app: &App, id: &str) -> Option<String> {
+    let input = book_input(app, id).ok()?;
+    let payload = run_cast_extraction(app, &input, "rules", None, true)
+        .await
+        .ok()?;
+    payload["sample_hash"].as_str().map(str::to_owned)
+}
+
+#[derive(Deserialize, Default)]
+pub(super) struct CastExtractRequest {
+    provider: Option<String>,
+    model: Option<String>,
+}
+
+/// POST /api/studio/projects/{id}/cast/extract: run the cast extraction CLI
+/// over the book and replace the project's cast rows with the result.
+/// A failed or unparsable extraction stores nothing and answers 502.
+pub(super) async fn extract_cast(
+    State(app): State<Arc<App>>,
+    Path(id): Path<String>,
+    request: Option<Json<CastExtractRequest>>,
+) -> ApiResult<Json<Value>> {
+    let request = request.map(|Json(request)| request).unwrap_or_default();
+    let provider = request.provider.clone().unwrap_or_else(|| "rules".into());
+    if !matches!(provider.as_str(), "rules" | "mistral") {
+        return Err(bad_request(format!(
+            "Unknown cast extraction provider: {provider}"
+        )));
+    }
+    if provider == "mistral" && app.cfg.mistral_api_key.is_none() {
+        return Err(bad_request(
+            "TTS_MISTRAL_API_KEY is not configured on the coordinator",
+        ));
+    }
+    let input = book_input(&app, &id)?;
+    let payload = run_cast_extraction(&app, &input, &provider, request.model.as_deref(), false)
+        .await
+        .map_err(|error| bad_gateway(truncate_excerpt(&format!("{error:#}"))))?;
+    let (rows, meta) = parse_extraction_payload(&payload, &provider, request.model.as_deref())?;
+    {
+        let mut conn = app.db.lock()?;
+        let tx = conn.transaction().context("Saving extracted cast")?;
+        replace_cast(&tx, &id, &rows)?;
+        save_cast_meta(&tx, &id, &meta)?;
+        tx.commit().context("Saving extracted cast")?;
+    }
+    Ok(Json(
+        json!({"ok": true, "rows": rows, "meta": meta, "stale": false}),
+    ))
+}
+
+/// GET /api/studio/projects/{id}/cast: saved rows, extraction meta and the
+/// stale flag (meta present and the current book sample hash differs).
+pub(super) async fn get_cast(
+    State(app): State<Arc<App>>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Value>> {
+    let (rows, meta) = {
+        let conn = app.db.lock()?;
+        let exists: bool = conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM studio_projects WHERE id=?1)",
+                [&id],
+                |row| row.get(0),
+            )
+            .context("Checking project")?;
+        if !exists {
+            return Err(missing());
+        }
+        (load_cast(&conn, &id)?, load_cast_meta(&conn, &id)?)
+    };
+    let stale = match &meta {
+        None => false,
+        Some(meta) => {
+            let current = current_sample_hash(&app, &id).await;
+            cast_is_stale(Some(&meta.sample_hash), current.as_deref())
+        }
+    };
+    Ok(Json(json!({"rows": rows, "meta": meta, "stale": stale})))
+}
+
+/// PUT /api/studio/projects/{id}/cast: validate and replace the project's
+/// cast rows with manually edited ones (source=manual, confidence=1.0;
+/// extraction meta is left untouched). Nothing is written on invalid input.
+pub(super) async fn put_cast(
+    State(app): State<Arc<App>>,
+    Path(id): Path<String>,
+    Json(body): Json<Value>,
+) -> ApiResult<Json<Value>> {
+    let rows = validate_cast_put(&body)?;
+    let mut conn = app.db.lock()?;
+    let exists: bool = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM studio_projects WHERE id=?1)",
+            [&id],
+            |row| row.get(0),
+        )
+        .context("Checking project")?;
+    if !exists {
+        return Err(missing());
+    }
+    let tx = conn.transaction().context("Saving cast")?;
+    replace_cast(&tx, &id, &rows)?;
+    tx.commit().context("Saving cast")?;
+    let saved = load_cast(&conn, &id)?;
+    Ok(Json(json!({"ok": true, "rows": saved})))
 }
 
 /// Resolve the override for a speaker against the live engine inventory.
@@ -1150,6 +1735,8 @@ pub(super) async fn compare(
         let config = load_casting_config(&conn)?;
         let overrides = load_overrides(&conn, &id)?;
         apply_casting(&mut input_value, config.as_ref(), &overrides);
+        let cast = load_cast(&conn, &id)?;
+        apply_cast_rows(&mut input_value, &cast);
     }
     let mut runs = Vec::new();
     for spec in &request.runs {
@@ -1307,6 +1894,8 @@ pub(super) async fn direct(
         let config = load_casting_config(&conn)?;
         let overrides = load_overrides(&conn, &id)?;
         apply_casting(&mut input_value, config.as_ref(), &overrides);
+        let cast = load_cast(&conn, &id)?;
+        apply_cast_rows(&mut input_value, &cast);
     }
     let spec = RunSpec {
         provider: provider.clone(),
@@ -1991,5 +2580,229 @@ mod tests {
         assert_eq!(summary[0]["conflict"], json!(false));
         // Empty cast -> no summary to persist.
         assert!(cast_summary_json(&json!({"chapters": []})).is_none());
+    }
+
+    fn cast_row(name: &str, gender: &str) -> CastRow {
+        CastRow {
+            name: name.into(),
+            aliases: vec![],
+            gender: gender.into(),
+            age: "adult".into(),
+            prominence: "secondary".into(),
+            description: String::new(),
+            sample_quote: String::new(),
+            confidence: 0.9,
+            source: "mistral".into(),
+        }
+    }
+
+    #[test]
+    fn cast_rows_store_and_load() {
+        let conn = test_db();
+        let rows = vec![
+            CastRow {
+                aliases: vec!["Лена".into(), "Оленка".into()],
+                ..cast_row("Олена", "female")
+            },
+            cast_row("Філіп", "male"),
+        ];
+        replace_cast(&conn, "p1", &rows).unwrap();
+        save_cast_meta(
+            &conn,
+            "p1",
+            &CastMeta {
+                sample_hash: "abc".into(),
+                provider: Some("mistral".into()),
+                model: Some("mistral-5-0-flash".into()),
+                extracted_at: 42,
+            },
+        )
+        .unwrap();
+        // Roundtrip keeps every field (aliases through the JSON column).
+        let loaded = load_cast(&conn, "p1").unwrap();
+        assert_eq!(loaded, rows);
+        let meta = load_cast_meta(&conn, "p1").unwrap().unwrap();
+        assert_eq!(meta.sample_hash, "abc");
+        assert_eq!(meta.provider.as_deref(), Some("mistral"));
+        assert_eq!(meta.model.as_deref(), Some("mistral-5-0-flash"));
+        assert_eq!(meta.extracted_at, 42);
+        // Per-project isolation.
+        assert!(load_cast(&conn, "p2").unwrap().is_empty());
+        assert!(load_cast_meta(&conn, "p2").unwrap().is_none());
+        // A re-extraction replaces rows and refreshes meta.
+        replace_cast(&conn, "p1", &[cast_row("Олена", "female")]).unwrap();
+        save_cast_meta(
+            &conn,
+            "p1",
+            &CastMeta {
+                sample_hash: "def".into(),
+                provider: Some("rules".into()),
+                model: None,
+                extracted_at: 43,
+            },
+        )
+        .unwrap();
+        let loaded = load_cast(&conn, "p1").unwrap();
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded[0].name, "Олена");
+        let meta = load_cast_meta(&conn, "p1").unwrap().unwrap();
+        assert_eq!(meta.sample_hash, "def");
+        assert_eq!(meta.provider.as_deref(), Some("rules"));
+        assert_eq!(meta.model, None);
+    }
+
+    #[test]
+    fn cast_staleness_rules() {
+        // Hash changed -> stale.
+        assert!(cast_is_stale(Some("old"), Some("new")));
+        // Same hash -> fresh.
+        assert!(!cast_is_stale(Some("same"), Some("same")));
+        // No meta -> fresh.
+        assert!(!cast_is_stale(None, Some("new")));
+        // Current hash unavailable (missing --hash-only support, missing
+        // script, locked book) -> fresh fallback.
+        assert!(!cast_is_stale(Some("old"), None));
+        assert!(!cast_is_stale(None, None));
+    }
+
+    #[test]
+    fn cast_put_validation_rejects_bad_rows() {
+        let ok = json!({"rows": [
+            {"name": "Олена", "gender": "female", "age": "young", "prominence": "main"}
+        ]});
+        let rows = validate_cast_put(&ok).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].name, "Олена");
+        // Missing aliases default to empty; manual rows are marked.
+        assert!(rows[0].aliases.is_empty());
+        assert_eq!(rows[0].source, "manual");
+        assert_eq!(rows[0].confidence, 1.0);
+        let rejects = [
+            json!({}),           // rows missing
+            json!({"rows": {}}), // rows not an array
+            json!({"rows": [{"gender": "female", "age": "young", "prominence": "main"}]}), // no name
+            json!({"rows": [{"name": "  ", "gender": "female", "age": "young", "prominence": "main"}]}), // blank name
+            json!({"rows": [{"name": "Олена", "age": "young", "prominence": "main"}]}), // gender missing
+            json!({"rows": [{"name": "Олена", "gender": "robot", "age": "young", "prominence": "main"}]}),
+            json!({"rows": [{"name": "Олена", "gender": "female", "age": "ancient", "prominence": "main"}]}),
+            json!({"rows": [{"name": "Олена", "gender": "female", "age": "young", "prominence": "lead"}]}),
+            json!({"rows": [{"name": "Олена", "gender": "female", "age": "young", "prominence": "main", "aliases": "Лена"}]}),
+            json!({"rows": [{"name": "Олена", "gender": "female", "age": "young", "prominence": "main", "aliases": [3]}]}),
+            json!({"rows": [{"name": "Олена", "gender": "female", "age": "young", "prominence": "main", "description": 5}]}),
+            // Duplicate names would violate the (project_id, name) key.
+            json!({"rows": [
+                {"name": "Олена", "gender": "female", "age": "young", "prominence": "main"},
+                {"name": "Олена", "gender": "male", "age": "young", "prominence": "main"}
+            ]}),
+        ];
+        for body in rejects {
+            let error = validate_cast_put(&body).unwrap_err();
+            assert_eq!(error.0, StatusCode::BAD_REQUEST);
+        }
+    }
+
+    #[test]
+    fn cast_put_replaces_rows_and_keeps_meta() {
+        let conn = test_db();
+        save_cast_meta(
+            &conn,
+            "p1",
+            &CastMeta {
+                sample_hash: "hash-1".into(),
+                provider: Some("mistral".into()),
+                model: Some("m".into()),
+                extracted_at: 7,
+            },
+        )
+        .unwrap();
+        replace_cast(&conn, "p1", &[cast_row("Старе", "male")]).unwrap();
+        let rows = validate_cast_put(&json!({"rows": [
+            {"name": "Олена", "gender": "female", "age": "young", "prominence": "main",
+             "aliases": ["Лена"], "description": "Головна героїня",
+             "sample_quote": "Привіт!"}
+        ]}))
+        .unwrap();
+        replace_cast(&conn, "p1", &rows).unwrap();
+        let loaded = load_cast(&conn, "p1").unwrap();
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded[0].name, "Олена");
+        assert_eq!(loaded[0].aliases, vec!["Лена".to_string()]);
+        assert_eq!(loaded[0].description, "Головна героїня");
+        assert_eq!(loaded[0].sample_quote, "Привіт!");
+        assert_eq!(loaded[0].source, "manual");
+        assert_eq!(loaded[0].confidence, 1.0);
+        // Meta is untouched by manual edits.
+        let meta = load_cast_meta(&conn, "p1").unwrap().unwrap();
+        assert_eq!(meta.sample_hash, "hash-1");
+        assert_eq!(meta.provider.as_deref(), Some("mistral"));
+        assert_eq!(meta.extracted_at, 7);
+    }
+
+    #[test]
+    fn extraction_payload_parses_rows_and_meta() {
+        let payload = json!({
+            "rows": [
+                {"name": "Олена", "aliases": ["Лена"], "gender": "female", "age": "young",
+                 "prominence": "main", "description": "Головна героїня",
+                 "sample_quote": "Привіт!", "confidence": 0.92, "source": "mistral"},
+            ],
+            "meta": {"sample_hash": "abc", "provider": "mistral", "model": "flash"},
+        });
+        let (rows, meta) = parse_extraction_payload(&payload, "rules", None).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].name, "Олена");
+        assert_eq!(rows[0].confidence, 0.92);
+        assert_eq!(rows[0].source, "mistral");
+        assert_eq!(meta.sample_hash, "abc");
+        assert_eq!(meta.provider.as_deref(), Some("mistral"));
+        assert_eq!(meta.model.as_deref(), Some("flash"));
+        // Missing meta fields fall back to the request values.
+        let payload = json!({"rows": [], "meta": {"sample_hash": "h"}});
+        let (rows, meta) =
+            parse_extraction_payload(&payload, "mistral", Some("big-model")).unwrap();
+        assert!(rows.is_empty());
+        assert_eq!(meta.provider.as_deref(), Some("mistral"));
+        assert_eq!(meta.model.as_deref(), Some("big-model"));
+        assert!(meta.extracted_at > 0);
+        // Contract violations must be 502s, never a partial store.
+        let bad = [
+            json!({}),
+            json!({"rows": []}),                   // meta missing
+            json!({"meta": {"sample_hash": "h"}}), // rows missing
+            json!({"rows": [], "meta": {}}),       // sample_hash missing
+            json!({"rows": [{"gender": "female", "age": "young", "prominence": "main"}], "meta": {"sample_hash": "h"}}), // nameless row
+            json!({"rows": [{"name": "x", "gender": "robot", "age": "young", "prominence": "main"}], "meta": {"sample_hash": "h"}}),
+        ];
+        for payload in bad {
+            let error = parse_extraction_payload(&payload, "rules", None).unwrap_err();
+            assert_eq!(error.0, StatusCode::BAD_GATEWAY);
+        }
+    }
+
+    #[test]
+    fn cast_injection_only_when_rows_exist() {
+        // No rows -> no "cast" key at all.
+        let mut input = json!({"chapters": []});
+        assert!(!apply_cast_rows(&mut input, &[]));
+        assert!(input.get("cast").is_none());
+        let rows = vec![CastRow {
+            aliases: vec!["Лена".into()],
+            ..cast_row("Олена", "female")
+        }];
+        assert!(apply_cast_rows(&mut input, &rows));
+        let cast = input["cast"].as_array().unwrap();
+        assert_eq!(cast.len(), 1);
+        assert_eq!(cast[0]["name"], json!("Олена"));
+        assert_eq!(cast[0]["aliases"], json!(["Лена"]));
+        assert_eq!(cast[0]["gender"], json!("female"));
+        assert_eq!(cast[0]["age"], json!("adult"));
+        assert_eq!(cast[0]["prominence"], json!("secondary"));
+        // Injection coexists with the casting document (direct + compare runs
+        // apply both before dispatching to Python).
+        let mut both = json!({"chapters": []});
+        apply_casting(&mut both, Some(&json!({"weights": {}})), &[]);
+        apply_cast_rows(&mut both, &rows);
+        assert!(both.get("casting").is_some());
+        assert!(both.get("cast").is_some());
     }
 }

@@ -5,9 +5,10 @@ the single source of truth for voice metadata (gender, age, timbre, language,
 quality tier). It is read here and embedded in the Rust admin console.
 
 Gender inference for a character combines, highest confidence first:
-admin override > patronymic suffix > name lexicon > past-tense verb agreement
-in the character's speech tags (сказав/сказала) > pronoun (він/вона) >
-name-ending heuristic (low confidence, soft preference only).
+admin override > book cast table (data["cast"]) > patronymic suffix >
+name lexicon > past-tense verb agreement in the character's speech tags
+(сказав/сказала) > pronoun (він/вона) > name-ending heuristic (low
+confidence, soft preference only).
 
 Mapping scores candidate voices with admin-tunable weights and always keeps
 one voice per character. Hard constraints: available engine, book language,
@@ -31,6 +32,14 @@ the overrides and narrator pin over TTS_CAST_OVERRIDES (the request wins) via
 request_casting/merge_overrides. A request "narrator" of null means "no pin
 from the request" and leaves the env narrator pin in place.
 
+A direction input may also carry a book cast table under "cast": a list of
+{name, aliases?, gender?, age?, prominence?} dicts (or a dict keyed by name).
+It is advisory: normalize_cast drops invalid entries instead of raising, and
+a matched entry's gender outranks local inference (confidence 90, still below
+an explicit override) while its age biases the voice preference toward
+catalog voices of the mapped age (CAST_AGE_TO_CATALOG: the catalog has no
+child voices, so child -> young; unknown/absent -> no bias at all).
+
 CLI:
     python src/books/voice_registry.py --validate
     python src/books/voice_registry.py --json
@@ -41,10 +50,24 @@ import argparse
 import json
 import os
 import re
+import unicodedata
 from pathlib import Path
 
 CATALOG_PATH = Path(__file__).resolve().with_name("voices.catalog.json")
 HARD_GENDER_CONFIDENCE = 60
+# Cast-table gender: a local-inference replacement, not an override — it wins
+# over every name/tag heuristic (90 >= HARD_GENDER_CONFIDENCE, so it
+# hard-filters voices) but loses to an explicit admin/request gender pin.
+CAST_GENDER_CONFIDENCE = 90
+# Score bonus for a candidate voice whose catalog "age" matches the cast age.
+# Same order as the soft gender weight (1.5), below the fresh-voice weight
+# (3.0): an age match can reorder same-gender candidates but never beats
+# giving a character a distinct voice.
+CAST_AGE_BONUS = 1.0
+# Cast-table age -> catalog "age" value. The catalog only knows
+# young/adult/mature (+unknown); there are no child voices, so "child" maps
+# to the nearest available age. "unknown"/absent -> no age preference.
+CAST_AGE_TO_CATALOG = {"child": "young", "young": "young", "adult": "adult", "mature": "mature"}
 DEFAULT_WEIGHTS = {"tier": 2.0, "distinct": 3.0, "gender": 1.5}
 REQUIRED_VOICE_KEYS = ("engine", "voice", "gender", "age", "timbre", "language", "tier", "backend", "source")
 
@@ -180,15 +203,23 @@ def _tag_votes(tag):
     return votes
 
 
-def infer_gender(name, tags=(), override=None):
+def infer_gender(name, tags=(), override=None, cast=None):
     """Infer a character's gender; returns a dict with method and confidence.
 
     confidence >= HARD_GENDER_CONFIDENCE means the mapper may hard-filter
     voices by gender; lower confidence only nudges the score. Conflicting
     high-confidence signals are flagged for admin review.
+
+    ``cast`` is the gender from a matched book cast-table entry ("male" or
+    "female"): it outranks every local signal (name, tags) but loses to an
+    explicit ``override``. Reported as method "cast" with confidence
+    CAST_GENDER_CONFIDENCE (90) and no conflict flag — the cast table is
+    admin-reviewed metadata, not a heuristic vote.
     """
     if override in ("male", "female"):
         return {"gender": override, "method": "override", "confidence": 100, "conflict": False}
+    if cast in ("male", "female"):
+        return {"gender": cast, "method": "cast", "confidence": CAST_GENDER_CONFIDENCE, "conflict": False}
     votes = _name_votes(name)
     for tag in tags:
         votes.extend(_tag_votes(tag))
@@ -203,6 +234,71 @@ def infer_gender(name, tags=(), override=None):
     conflict = any(vote[2] >= HARD_GENDER_CONFIDENCE and vote[0] != gender for vote in votes)
     method = best[1] if len({vote[1] for vote in top}) == 1 else "mixed"
     return {"gender": gender, "method": method, "confidence": best[2], "conflict": conflict}
+
+
+def normalize_cast(cast):
+    """Normalize a book cast table into advisory entries; never raises.
+
+    Accepts a list of {name, aliases?, gender?, age?, prominence?} dicts or a
+    dict keyed by character name ({"Ім'я": {...}}; an entry without a usable
+    "name" falls back to its key). Anything else is ignored: a non-list input
+    yields [], non-dict entries are skipped, and wrong-typed fields are
+    dropped — cast metadata must never break mapping (plan_book and map_cast
+    both call this, so either can be handed raw input).
+
+    Returns a list of {"name": str, "aliases": [str, ...],
+    "gender": "male"/"female"/None, "age": catalog age/None,
+    "prominence": original value/None}. Gender is kept only for
+    "male"/"female" (case-insensitive); anything else, including "unknown",
+    becomes None so local inference runs. Age is mapped through
+    CAST_AGE_TO_CATALOG (child -> young; unknown/absent -> None). The
+    normalized form is idempotent and safe to pass to map_cast directly.
+    """
+    if isinstance(cast, dict):
+        raw = []
+        for key, entry in cast.items():
+            if not isinstance(entry, dict):
+                continue
+            row = dict(entry)
+            if not isinstance(row.get("name"), str) or not row["name"].strip():
+                row["name"] = key if isinstance(key, str) else ""
+            raw.append(row)
+    elif isinstance(cast, list):
+        raw = [entry for entry in cast if isinstance(entry, dict)]
+    else:
+        return []
+    entries = []
+    for entry in raw:
+        name = entry.get("name")
+        if not isinstance(name, str) or not name.strip():
+            continue
+        aliases = entry.get("aliases")
+        if not isinstance(aliases, (list, tuple)):
+            aliases = ()
+        gender = entry.get("gender")
+        gender = gender.strip().casefold() if isinstance(gender, str) else ""
+        age = entry.get("age")
+        age = CAST_AGE_TO_CATALOG.get(age.strip().casefold()) if isinstance(age, str) else None
+        prominence = entry.get("prominence")
+        entries.append({
+            "name": unicodedata.normalize("NFC", name).strip(),
+            "aliases": [alias for alias in aliases if isinstance(alias, str) and alias.strip()],
+            "gender": gender if gender in ("male", "female") else None,
+            "age": age,
+            "prominence": prominence if isinstance(prominence, str) else None,
+        })
+    return entries
+
+
+def _cast_lookup(entries):
+    """Map casefolded character name/alias -> cast entry (first entry wins)."""
+    lookup = {}
+    for entry in entries:
+        for key in [entry["name"], *entry["aliases"]]:
+            folded = unicodedata.normalize("NFC", key).strip().casefold()
+            if folded and folded not in lookup:
+                lookup[folded] = entry
+    return lookup
 
 
 def load_overrides(value=None):
@@ -342,8 +438,22 @@ def _pin(row, candidates):
     return None
 
 
-def map_cast(roles, engines, language="uk", overrides=None, weights=None):
+def map_cast(roles, engines, language="uk", overrides=None, weights=None, cast=None):
     """Assign one voice per role. roles: dicts with name, clips, tags, narrator.
+
+    cast: optional book cast table — a list of {name, aliases?, gender?,
+    age?, prominence?} dicts or a dict keyed by character name (both accepted
+    and normalized via normalize_cast, invalid input ignored). A non-narrator
+    role matches an entry by exact name or alias, case-insensitive
+    (first matching entry wins). Precedence for gender: explicit override
+    from the overrides document (method "override", confidence 100) > cast
+    entry (method "cast", confidence CAST_GENDER_CONFIDENCE = 90, hard-filters
+    voices like any inference >= HARD_GENDER_CONFIDENCE) > local inference.
+    A cast entry's age biases the score toward catalog voices whose "age"
+    equals CAST_AGE_TO_CATALOG[entry age] by CAST_AGE_BONUS; unknown/absent
+    age keeps the plain ranking. Cast metadata never applies to the narrator
+    role (a role label, not a cast character). Cast is advisory: it never
+    raises and missing fields reproduce the legacy behavior exactly.
 
     Returns {name: assignment} where assignment carries the engine/voice plus
     the gender inference evidence for the admin console.
@@ -351,6 +461,7 @@ def map_cast(roles, engines, language="uk", overrides=None, weights=None):
     overrides = overrides if overrides is not None else load_overrides()
     weights = weights if weights is not None else mapping_weights()
     characters_overrides = overrides.get("characters", {})
+    cast_lookup = _cast_lookup(normalize_cast(cast))
     registry = load_catalog()["voices"]
     engines = list(engines)
     candidates = [voice for voice in registry
@@ -362,12 +473,13 @@ def map_cast(roles, engines, language="uk", overrides=None, weights=None):
     if not candidates:
         raise ValueError(f"No catalog voices for engines {engines}")
 
-    def score(voice, rank, used, gender):
+    def score(voice, rank, used, gender, age=None):
         prominence = 1.0 if rank < 3 else 0.4
         tier = weights["tier"] * (voice["tier"] / 3.0) * prominence
         distinct = weights["distinct"] * (0.0 if (voice["engine"], voice["voice"]) in used else 1.0)
         soft = weights["gender"] * (1.0 if voice["gender"] == gender else 0.0)
-        return tier + distinct + soft
+        age_pref = CAST_AGE_BONUS if age and voice["age"] == age else 0.0
+        return tier + distinct + soft + age_pref
 
     assignments = {}
     used = set()
@@ -378,11 +490,13 @@ def map_cast(roles, engines, language="uk", overrides=None, weights=None):
         narrator = bool(role.get("narrator"))
         row_override = overrides.get("narrator") if narrator else characters_overrides.get(name)
         override_gender = row_override.get("gender") if isinstance(row_override, dict) else None
+        cast_entry = None if narrator else cast_lookup.get(name.casefold())
         if narrator and override_gender not in ("male", "female"):
             # "Narrator" is a role label, not a person: no name heuristics.
             inference = {"gender": "unknown", "method": "role", "confidence": 0, "conflict": False}
         else:
-            inference = infer_gender(name, () if narrator else role.get("tags", ()), override_gender)
+            inference = infer_gender(name, () if narrator else role.get("tags", ()), override_gender,
+                                     cast=cast_entry["gender"] if cast_entry else None)
         pin = _pin(row_override, candidates)
         if narrator and pin is None:
             env_pin = os.environ.get("TTS_NARRATOR_VOICE", "")
@@ -408,6 +522,7 @@ def map_cast(roles, engines, language="uk", overrides=None, weights=None):
         else:
             pool = candidates
             gender = inference["gender"]
+            cast_age = cast_entry["age"] if cast_entry else None
             if inference["confidence"] >= HARD_GENDER_CONFIDENCE and gender in ("male", "female"):
                 matched = [voice for voice in candidates if voice["gender"] == gender]
                 if matched:
@@ -415,10 +530,10 @@ def map_cast(roles, engines, language="uk", overrides=None, weights=None):
                 else:
                     assignment["relaxed"] = True
             best = max(range(len(pool)),
-                       key=lambda i: (score(pool[i], rank, used, gender), -i))
+                       key=lambda i: (score(pool[i], rank, used, gender, cast_age), -i))
             choice = pool[best]
             assignment.update(engine=choice["engine"], voice=choice["voice"],
-                              score=round(score(choice, rank, used, gender), 3))
+                              score=round(score(choice, rank, used, gender, cast_age), 3))
             rank += 1
         used.add((assignment["engine"], assignment["voice"]))
         assignments[name] = assignment

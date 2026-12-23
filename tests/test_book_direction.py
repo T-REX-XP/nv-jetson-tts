@@ -4,6 +4,14 @@ import unittest
 from unittest import mock
 
 from src.books.book_direction import compact, plan_book
+from src.books.voice_registry import CAST_GENDER_CONFIDENCE, load_catalog
+
+
+def voice_gender(engine, voice):
+    for row in load_catalog()["voices"]:
+        if row["engine"] == engine and row["voice"] == voice:
+            return row["gender"]
+    raise AssertionError(f"voice not in catalog: {engine}:{voice}")
 
 
 class BookDirectionTest(unittest.TestCase):
@@ -112,6 +120,74 @@ class RequestCastingTest(unittest.TestCase):
             data["casting"] = bad
             with self.assertRaises(ValueError, msg=repr(bad)):
                 plan_book(data)
+
+
+class CastDirectionTest(unittest.TestCase):
+    """data["cast"] (book cast table) is advisory input to registry casting."""
+
+    def setUp(self):
+        self.env = mock.patch.dict(os.environ, {}, clear=True)
+        self.env.start()
+        self.addCleanup(self.env.stop)
+
+    def book(self):
+        source = [
+            "Олена підійшла до вікна.",
+            "— Привіт! — сказала Олена.",
+            "— Здоров! — відповів Філіп.",
+            "— Як справи? — запитала Галя.",
+        ]
+        return {"chapters": [{"id": "chapter", "clips": [
+            {"id": str(i), "text": text} for i, text in enumerate(source)]}],
+            "engines": ["liltts-gpu", "supertonic-rknn-v3", "holos-cuda"]}
+
+    def test_cast_gender_flows_into_plan(self):
+        data = self.book()
+        data["cast"] = [{"name": "Філіп", "gender": "female"}]
+        plan = plan_book(data)
+        cast = {row["name"]: row for row in plan["cast"]}
+        self.assertEqual((cast["Філіп"]["gender"], cast["Філіп"]["gender_method"]),
+                         ("female", "cast"))
+        self.assertEqual(cast["Філіп"]["gender_confidence"], CAST_GENDER_CONFIDENCE)
+        self.assertEqual(voice_gender(cast["Філіп"]["engine"], cast["Філіп"]["voice"]), "female")
+        for clip in plan["chapters"][0]["clips"]:
+            if clip["speaker"] == "Філіп":
+                self.assertEqual((clip["prefs"]["engine"], clip["prefs"]["voice"]),
+                                 (cast["Філіп"]["engine"], cast["Філіп"]["voice"]))
+
+    def test_request_override_beats_cast_table(self):
+        data = self.book()
+        data["cast"] = [{"name": "Філіп", "gender": "female"}]
+        data["casting"] = {"overrides": {"characters": {"Філіп": {"gender": "male"}}}}
+        cast = {row["name"]: row for row in plan_book(data)["cast"]}
+        self.assertEqual((cast["Філіп"]["gender"], cast["Філіп"]["gender_method"]),
+                         ("male", "override"))
+
+    def test_cast_alias_matches_role(self):
+        data = self.book()
+        data["cast"] = [{"name": "Пилип Охріменко", "aliases": ["Філіп"], "gender": "female"}]
+        cast = {row["name"]: row for row in plan_book(data)["cast"]}
+        self.assertEqual((cast["Філіп"]["gender"], cast["Філіп"]["gender_method"]),
+                         ("female", "cast"))
+
+    def test_cast_age_biases_plan_voice(self):
+        baseline = {row["name"]: (row["engine"], row["voice"])
+                    for row in plan_book(self.book())["cast"]}
+        self.assertEqual(baseline["Філіп"], ("liltts-gpu", "Boyd"))
+        data = self.book()
+        data["cast"] = [{"name": "Філіп", "gender": "male", "age": "mature"}]
+        cast = {row["name"]: (row["engine"], row["voice"]) for row in plan_book(data)["cast"]}
+        self.assertEqual(cast["Філіп"], ("holos-cuda", "male-baritone-mature-warm"))
+        self.assertEqual(cast["Олена"], baseline["Олена"])
+
+    def test_invalid_cast_ignored_and_legacy_unchanged(self):
+        baseline = plan_book(self.book())
+        for junk in ("yes", 5, {"Філіп": "female"}, [],
+                     [None, 7, {"gender": "female"}, {"name": ""},
+                      {"name": "Філіп", "gender": "dragon", "age": 42}]):
+            data = self.book()
+            data["cast"] = junk
+            self.assertEqual(plan_book(data), baseline, msg=repr(junk))
 
 
 if __name__ == "__main__":

@@ -7,9 +7,9 @@ from pathlib import Path
 from unittest import mock
 
 from src.books.book_direction import compact, plan_book
-from src.books.voice_registry import (HARD_GENDER_CONFIDENCE, default_engines,
+from src.books.voice_registry import (CAST_GENDER_CONFIDENCE, HARD_GENDER_CONFIDENCE, default_engines,
                                       infer_gender, load_catalog, load_overrides,
-                                      map_cast, mapping_weights, merge_overrides,
+                                      map_cast, mapping_weights, merge_overrides, normalize_cast,
                                       request_casting, request_overrides, validate_catalog)
 
 ENGINES = ["liltts-gpu", "supertonic-rknn-v3", "holos-cuda", "piper-english"]
@@ -341,6 +341,177 @@ class MappingTest(unittest.TestCase):
                              weights={"tier": 2.0, "distinct": 0.0, "gender": 1.5})
         self.assertEqual((collapsed["Галя"]["engine"], collapsed["Галя"]["voice"]),
                          (collapsed["Олена"]["engine"], collapsed["Олена"]["voice"]))
+
+
+class CastTableTest(unittest.TestCase):
+    """Book cast-table metadata flows into mapping: pin > cast > inference."""
+
+    def setUp(self):
+        self.env = mock.patch.dict(os.environ, {}, clear=True)
+        self.env.start()
+        self.addCleanup(self.env.stop)
+
+    def cast_map(self, roles, cast=None, overrides=None, engines=ENGINES):
+        return map_cast(roles, engines, overrides=overrides or {},
+                        weights=mapping_weights(), cast=cast)
+
+    def test_infer_gender_cast_param(self):
+        result = infer_gender("Джозі", ["— Гей! — сказав Джозі."], cast="female")
+        self.assertEqual((result["gender"], result["method"], result["confidence"]), ("female", "cast", 90))
+        self.assertGreaterEqual(result["confidence"], HARD_GENDER_CONFIDENCE)
+        self.assertFalse(result["conflict"])
+        self.assertEqual(infer_gender("Олена", cast="female")["method"], "cast")
+
+    def test_cast_gender_overrides_local_inference(self):
+        roles = [{"name": "Філіп", "clips": 10, "tags": ["— Гей! — сказав Філіп."]}]
+        result = self.cast_map(roles, cast=[{"name": "Філіп", "gender": "female"}])
+        self.assertEqual((result["Філіп"]["gender"], result["Філіп"]["gender_method"]),
+                         ("female", "cast"))
+        self.assertEqual(result["Філіп"]["gender_confidence"], CAST_GENDER_CONFIDENCE)
+        self.assertFalse(result["Філіп"]["gender_conflict"])
+        self.assertEqual(voice_gender(result["Філіп"]["engine"], result["Філіп"]["voice"]), "female")
+
+    def test_explicit_override_gender_beats_cast(self):
+        roles = [{"name": "Філіп", "clips": 10, "tags": []}]
+        overrides = {"characters": {"Філіп": {"gender": "male"}}}
+        result = self.cast_map(roles, cast=[{"name": "Філіп", "gender": "female"}], overrides=overrides)
+        self.assertEqual((result["Філіп"]["gender"], result["Філіп"]["gender_method"]),
+                         ("male", "override"))
+        self.assertEqual(result["Філіп"]["gender_confidence"], 100)
+
+    def test_override_voice_pin_beats_cast_gender(self):
+        overrides = {"characters": {"Філіп": {"engine": "holos-cuda",
+                                              "voice": "male-bass-adult-ringing"}}}
+        result = self.cast_map([{"name": "Філіп", "clips": 10, "tags": []}],
+                               cast=[{"name": "Філіп", "gender": "female"}], overrides=overrides)
+        self.assertEqual((result["Філіп"]["engine"], result["Філіп"]["voice"]),
+                         ("holos-cuda", "male-bass-adult-ringing"))
+        self.assertTrue(result["Філіп"]["override"])
+        # The pin carries no gender, so the cast entry still fills the metadata.
+        self.assertEqual(result["Філіп"]["gender_method"], "cast")
+
+    def test_unknown_cast_gender_falls_back_to_inference(self):
+        roles = [{"name": "Філіп", "clips": 10, "tags": []}]
+        for gender in ("unknown", None):
+            result = self.cast_map(roles, cast=[{"name": "Філіп", "gender": gender}])
+            self.assertEqual((result["Філіп"]["gender"], result["Філіп"]["gender_method"],
+                              result["Філіп"]["gender_confidence"]), ("male", "lexicon", 80),
+                             msg=repr(gender))
+
+    def test_alias_and_case_insensitive_matching(self):
+        # "Лена" alone only reaches the low-confidence ending heuristic; the
+        # cast alias match upgrades it to a hard female filter.
+        result = self.cast_map([{"name": "Лена", "clips": 10, "tags": []}],
+                               cast=[{"name": "Олена Петрівна", "aliases": ["Лена"], "gender": "female"}])
+        self.assertEqual((result["Лена"]["gender"], result["Лена"]["gender_method"]),
+                         ("female", "cast"))
+        result = self.cast_map([{"name": "ФІЛІП", "clips": 10, "tags": []}],
+                               cast=[{"name": "Філіп", "gender": "female"}])
+        self.assertEqual(result["ФІЛІП"]["gender_method"], "cast")
+
+    def test_first_entry_wins_on_duplicate_names(self):
+        result = self.cast_map([{"name": "Філіп", "clips": 10, "tags": []}],
+                               cast=[{"name": "Філіп", "gender": "female"},
+                                     {"name": "Філіп", "gender": "male"}])
+        self.assertEqual(result["Філіп"]["gender"], "female")
+
+    def test_cast_age_bias_prefers_matching_catalog_age(self):
+        engines = ["liltts-gpu", "holos-cuda", "supertonic-rknn-v3"]
+        roles = [{"name": "Філіп", "clips": 10, "tags": ["сказав"]}]
+        baseline = self.cast_map(roles, engines=engines)
+        self.assertEqual((baseline["Філіп"]["engine"], baseline["Філіп"]["voice"]),
+                         ("liltts-gpu", "Boyd"))
+        aged = self.cast_map(roles, engines=engines,
+                             cast=[{"name": "Філіп", "gender": "male", "age": "mature"}])
+        self.assertEqual((aged["Філіп"]["engine"], aged["Філіп"]["voice"]),
+                         ("holos-cuda", "male-baritone-mature-warm"))
+
+    def test_cast_age_child_maps_to_young(self):
+        engines = ["liltts-gpu", "holos-cuda"]
+        roles = [{"name": "Олена", "clips": 10, "tags": ["сказала"]}]
+        self.assertEqual(self.cast_map(roles, engines=engines)["Олена"]["voice"], "Siren")
+        child = self.cast_map(roles, engines=engines, cast=[{"name": "Олена", "age": "child"}])
+        self.assertEqual(child["Олена"]["voice"], "female-mezzo-young-light")
+
+    def test_cast_age_without_matching_voices_changes_nothing(self):
+        engines = ["liltts-gpu", "holos-cuda", "supertonic-rknn-v3"]
+        roles = [{"name": "Філіп", "clips": 10, "tags": ["сказав"]}]
+        baseline = self.cast_map(roles, engines=engines)
+        # No male "young" voice exists; "unknown"/absent age never biases.
+        for entry in ({"name": "Філіп", "age": "young"}, {"name": "Філіп", "age": "unknown"},
+                      {"name": "Філіп"}):
+            result = self.cast_map(roles, engines=engines, cast=[entry])
+            self.assertEqual((result["Філіп"]["engine"], result["Філіп"]["voice"]),
+                             (baseline["Філіп"]["engine"], baseline["Філіп"]["voice"]), msg=repr(entry))
+
+    def test_dict_keyed_cast_accepted(self):
+        roles = [{"name": "Джозі", "clips": 10, "tags": ["— Гей! — сказав Джозі."]}]
+        as_dict = self.cast_map(roles, cast={"Джозі": {"gender": "female"}})
+        as_list = self.cast_map(roles, cast=[{"name": "Джозі", "gender": "female"}])
+        self.assertEqual(as_dict["Джозі"], as_list["Джозі"])
+        self.assertEqual(as_dict["Джозі"]["gender_method"], "cast")
+
+    def test_cast_never_applies_to_narrator(self):
+        roles = [{"name": "Narrator", "clips": 20, "tags": [], "narrator": True}]
+        result = self.cast_map(roles, cast=[{"name": "Narrator", "gender": "female"}],
+                               engines=["liltts-gpu", "supertonic-rknn-v3"])
+        self.assertEqual((result["Narrator"]["engine"], result["Narrator"]["voice"]),
+                         ("supertonic-rknn-v3", "M1"))
+        self.assertEqual(result["Narrator"]["gender_method"], "role")
+
+    def test_missing_cast_matches_legacy(self):
+        roles = [{"name": "Narrator", "clips": 20, "tags": [], "narrator": True},
+                 {"name": "Олена", "clips": 10, "tags": ["сказала"]}]
+        legacy = map_cast(roles, ENGINES, overrides={}, weights=mapping_weights())
+        for empty in (None, [], [{}]):
+            self.assertEqual(self.cast_map(roles, cast=empty), legacy, msg=repr(empty))
+
+    def test_invalid_cast_entries_are_ignored(self):
+        roles = [{"name": "Філіп", "clips": 10, "tags": []}]
+        legacy = self.cast_map(roles)
+        junk = ["yes", 7, None, {"gender": "female"}, {"name": ""}, {"name": "   "},
+                {"name": 5}, {"name": "Філіп", "gender": "dragon"}]
+        self.assertEqual(self.cast_map(roles, cast=junk), legacy)
+
+    def test_valid_entry_survives_junk(self):
+        roles = [{"name": "Філіп", "clips": 10, "tags": []}]
+        result = self.cast_map(roles, cast=[None, {"name": "Філіп", "gender": "female",
+                                                   "aliases": "oops", "age": 42}])
+        self.assertEqual((result["Філіп"]["gender"], result["Філіп"]["gender_method"]),
+                         ("female", "cast"))
+
+
+class NormalizeCastTest(unittest.TestCase):
+    def test_list_form_normalized(self):
+        entries = normalize_cast([{"name": " Філіп ", "aliases": ["Фіп", "", 5], "gender": "Female",
+                                   "age": "Mature", "prominence": "main"}])
+        self.assertEqual(entries, [{"name": "Філіп", "aliases": ["Фіп"], "gender": "female",
+                                    "age": "mature", "prominence": "main"}])
+
+    def test_dict_keyed_by_name(self):
+        entries = normalize_cast({"Джозі": {"gender": "female"},
+                                  "Олена": {"name": "Олена К.", "age": "child"}})
+        by_name = {entry["name"]: entry for entry in entries}
+        self.assertEqual(by_name["Джозі"]["gender"], "female")
+        self.assertEqual(by_name["Олена К."]["name"], "Олена К.")
+        self.assertEqual(by_name["Олена К."]["age"], "young")  # child -> young
+
+    def test_unrecognized_values_drop_to_none(self):
+        entry = normalize_cast([{"name": "Хтось", "gender": "unknown", "age": "elder",
+                                 "prominence": 5}])[0]
+        self.assertEqual((entry["gender"], entry["age"], entry["prominence"]), (None, None, None))
+
+    def test_advisory_never_raises(self):
+        for junk in (None, "cast", 5, {"bad": "row"},
+                     [{"name": "ok", "aliases": "oops", "age": 42}, 3, {"gender": "female"}]):
+            self.assertTrue(isinstance(normalize_cast(junk), list), msg=repr(junk))
+        self.assertEqual(normalize_cast({"bad": "row"}), [])
+        self.assertEqual(normalize_cast("cast"), [])
+
+    def test_idempotent(self):
+        once = normalize_cast([{"name": "Філіп", "aliases": ["Фіп"], "gender": "female",
+                                "age": "child", "prominence": "main"}])
+        self.assertEqual(normalize_cast(once), once)
 
 
 class PlanBookCastingTest(unittest.TestCase):

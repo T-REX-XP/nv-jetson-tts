@@ -283,6 +283,8 @@ function setView(view) {
         encodeURIComponent(projectId) +
         (view === "script" ? "" : "&view=" + view),
     );
+  if (view === "cast" && projectId && castLoadedFor !== projectId)
+    loadCastTable();
 }
 async function refresh(force = false) {
   if (!projectId || refreshBusy) return;
@@ -1216,6 +1218,217 @@ $("casting-form").onsubmit = async (event) => {
   } finally {
     busy = false;
   }
+};
+/* Book-level cast table: extraction, editing and staleness */
+let castRows = [],
+  castStale = false,
+  castLoadedFor = null,
+  castDirty = false,
+  castExtracting = false;
+const showCastTableError = (message) => {
+  const box = $("cast-table-error");
+  box.textContent = message || "";
+  box.hidden = !message;
+};
+const castField = (index, field) =>
+  document.querySelector(
+    '#cast-table-rows [data-index="' + index + '"][data-field="' + field + '"]',
+  );
+const buildCastRows = () =>
+  castRows.map((row, index) => ({
+    ...row,
+    aliases: (castField(index, "aliases")?.value ?? "")
+      .split(",")
+      .map((alias) => alias.trim())
+      .filter(Boolean),
+    gender: castField(index, "gender")?.value || "unknown",
+    age: castField(index, "age")?.value || "unknown",
+    prominence: castField(index, "prominence")?.value || "minor",
+    description: castField(index, "description")?.value ?? "",
+  }));
+function drawCastTable(data, withRows = true) {
+  castStale = Boolean(data?.stale);
+  $("cast-table-stale").hidden = !castStale;
+  const meta = data?.meta || null;
+  $("cast-table-meta").textContent = meta
+    ? "Extracted " +
+      formatStamp(meta.extracted_at) +
+      " · provider " +
+      (meta.provider || "—") +
+      (meta.model ? " · model " + meta.model : "")
+    : "";
+  $("cast-table-meta").hidden = !meta;
+  if (!withRows) return;
+  if (!$("cast-model").value) $("cast-model").value = meta?.model || "";
+  castRows = Array.isArray(data?.rows) ? data.rows : [];
+  const body = $("cast-table-rows");
+  if (!castRows.length) {
+    const row = element("tr"),
+      cell = element(
+        "td",
+        "No cast table yet. Run Extract cast to detect this book's characters.",
+        "empty",
+      );
+    cell.colSpan = 7;
+    row.append(cell);
+    body.replaceChildren(row);
+    return;
+  }
+  body.replaceChildren(
+    ...castRows.map((entry, index) => {
+      const label = entry.name || "Character";
+      const textInput = (field, value, maxlength) => {
+        const input = element("input");
+        input.value = value == null ? "" : String(value);
+        if (maxlength) input.maxLength = maxlength;
+        input.setAttribute("aria-label", label + " " + field);
+        input.dataset.field = field;
+        input.dataset.index = index;
+        return input;
+      };
+      const pickSelect = (field, values, value, fallback) => {
+        const select = element("select");
+        select.setAttribute("aria-label", label + " " + field);
+        options(select, values, values.includes(value) ? value : undefined);
+        if (!values.includes(value)) select.value = fallback;
+        select.dataset.field = field;
+        select.dataset.index = index;
+        return select;
+      };
+      const cell = (field, control) => {
+        const td = element("td");
+        if (field) td.dataset.label = field;
+        td.append(control);
+        return td;
+      };
+      const nameCell = element("td");
+      nameCell.append(element("strong", entry.name || "—"));
+      if (entry.sample_quote)
+        nameCell.append(element("small", entry.sample_quote, "job-metadata"));
+      const confidenceCell = element("td");
+      const confidence = formatConfidence(entry.confidence);
+      if (confidence)
+        confidenceCell.append(element("span", confidence, "state-badge"));
+      confidenceCell.append(
+        element("span", entry.source || "—", "job-metadata"),
+      );
+      const row = element("tr");
+      row.append(
+        nameCell,
+        cell(
+          "Aliases",
+          textInput("aliases", (entry.aliases || []).join(", "), 300),
+        ),
+        cell(
+          "Gender",
+          pickSelect(
+            "gender",
+            ["male", "female", "unknown"],
+            entry.gender,
+            "unknown",
+          ),
+        ),
+        cell(
+          "Age",
+          pickSelect(
+            "age",
+            ["child", "young", "adult", "mature", "unknown"],
+            entry.age,
+            "unknown",
+          ),
+        ),
+        cell(
+          "Prominence",
+          pickSelect(
+            "prominence",
+            ["main", "secondary", "minor"],
+            entry.prominence,
+            "minor",
+          ),
+        ),
+        cell("Description", textInput("description", entry.description, 300)),
+        confidenceCell,
+      );
+      return row;
+    }),
+  );
+}
+async function loadCastTable() {
+  if (!projectId) return;
+  const id = projectId,
+    force = castLoadedFor !== id;
+  try {
+    const data = await api("/projects/" + id + "/cast");
+    if (projectId !== id) return;
+    castLoadedFor = id;
+    if (force) castDirty = false;
+    drawCastTable(data, force || !castDirty);
+  } catch (error) {
+    showCastTableError(error.message);
+  }
+}
+$("cast-table-form").oninput = () => {
+  castDirty = true;
+};
+$("cast-table-form").onsubmit = async (event) => {
+  event.preventDefault();
+  if (busy || castExtracting) return;
+  busy = true;
+  showCastTableError("");
+  try {
+    await api(
+      "/projects/" + projectId + "/cast",
+      { rows: buildCastRows() },
+      false,
+      "PUT",
+    );
+    castDirty = false;
+    notice("Cast table saved.");
+    await loadCastTable();
+  } catch (error) {
+    showCastTableError(error.message);
+  } finally {
+    busy = false;
+  }
+};
+$("cast-extract").onclick = () => {
+  if (castExtracting) return;
+  if (
+    castRows.length &&
+    !castStale &&
+    !window.confirm(
+      "Re-extracting replaces the saved cast table with freshly extracted data. Continue?",
+    )
+  )
+    return;
+  const id = projectId,
+    provider = $("cast-provider").value,
+    model = $("cast-model").value.trim(),
+    note = $("cast-extract-note");
+  castExtracting = true;
+  $("cast-extract").disabled = true;
+  $("cast-save").disabled = true;
+  note.hidden = false;
+  showCastTableError("");
+  (async () => {
+    try {
+      await api("/projects/" + id + "/cast/extract", {
+        provider,
+        ...(model ? { model } : {}),
+      });
+      if (projectId !== id) return;
+      castDirty = false;
+      notice("Cast extracted.");
+      await loadCastTable();
+    } catch (error) {
+      showCastTableError(error.message);
+    } finally {
+      castExtracting = false;
+      $("cast-extract").disabled = false;
+      $("cast-save").disabled = false;
+      note.hidden = true;
+    }
+  })();
 };
 $("sound-form").oninput = () => {
   soundDirty = true;

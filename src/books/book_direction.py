@@ -11,7 +11,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # repository root
 
 from src.books.voice_registry import (default_engines, load_overrides, map_cast,  # noqa: E402
-                                      mapping_weights, merge_overrides, request_casting)
+                                      mapping_weights, merge_overrides, normalize_cast,
+                                      request_casting)
 
 STYLES = ("neutral", "excited", "angry", "happy", "annoyed", "sad", "surprised",
           "thoughtful", "curious", "whispers", "shouting", "sarcastic", "laughing")
@@ -299,11 +300,15 @@ def plan_book(data, infer=None):
     for group in all_groups:
         role_tags[canonical[group["role"]]].append(group["tag"])
     engines = data.get("engines") or default_engines(data)
+    # Book cast table (data["cast"], injected by the bot or carried by the
+    # request) is advisory: normalize_cast drops invalid shapes/entries and
+    # never raises; a matched entry's gender/age then beat local inference
+    # but not explicit overrides (see map_cast).
     casting = map_cast(
         [{"name": name, "clips": count, "tags": role_tags.get(name, []),
           "narrator": name == "Narrator"} for name, count in counts.most_common()],
         engines, language=data.get("language") or os.environ.get("TTS_BOOK_LANGUAGE") or "uk",
-        overrides=overrides, weights=weights)
+        overrides=overrides, weights=weights, cast=normalize_cast(data.get("cast")))
     assignments = {name: (row["engine"], row["voice"]) for name, row in casting.items()}
     for scene in scenes:
         for piece in scene["clips"]:
