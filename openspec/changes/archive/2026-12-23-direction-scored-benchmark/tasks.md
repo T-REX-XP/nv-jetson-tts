@@ -23,5 +23,5 @@
 
 ## 5. Verify, deploy, archive
 
-- [ ] 5.1 Full check battery; deploy bot (Jetson) — no worker image change expected.
-- [ ] 5.2 Update docs (benchmarking rule page + audiobook-studio); archive this change.
+- [x] 5.1 Full check battery; deploy bot (Jetson) — no worker image change expected.
+- [x] 5.2 Update docs (benchmarking rule page + audiobook-studio); archive this change.
