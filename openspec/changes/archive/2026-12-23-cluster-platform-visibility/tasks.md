@@ -9,7 +9,7 @@
 ## 2. UI visibility
 
 - [x] 2.1 Cluster panel: platform badge per node (arch · accelerator, soc detail); Manage nodes: per-node engine chips.
-- [ ] 2.2 Docs: "why models differ between nodes" (probe-based availability rules) in docs/architecture.md, linked from the panel.
+- [x] 2.2 Docs: "why models differ between nodes" (probe-based availability rules) in docs/architecture.md, linked from the panel.
 
 ## 3. Engine ignore list
 
@@ -29,4 +29,4 @@
 ## 6. Verify, deploy, archive
 
 - [x] 6.1 Full check battery; deploy bot (Jetson) + agents/worker (CI image → CM5 and 148); verify badges, system reports, union engine list and ignore-list behavior end-to-end on all three nodes.
-- [ ] 6.2 Docs finalized; archive this change.
+- [x] 6.2 Docs finalized; archive this change.

@@ -77,6 +77,21 @@ legacy exact-match validation during the transition. Jobs retain their engine,
 so an offline worker leaves its compatible queued jobs pending while other
 nodes continue. See [deploy/README.md](../deploy/README.md).
 
+### Why engines differ between nodes
+
+The engine list is per node and probe-based, never configured by hand: at
+startup (and on every health report) each agent advertises only the engines it
+can actually run — a TTS engine appears when its model bundle exists under the
+node's models directory, transcode formats come from probing the installed
+FFmpeg encoders, and storage is reported when the shared directory is mounted.
+The coordinator merges what every node advertises with its own configured
+engines into one union for the Studio, so a model that exists only on one node
+is offered there and nowhere else. Routing still only dispatches to engines
+whose definition is registered in `bot/src/model.rs`; a node advertising an
+unknown engine id is listed in the UI but never selected for new jobs. Engines
+hidden through the Studio ignore list disappear from the dropdowns and the
+casting catalog on every node, while existing jobs keep theirs.
+
 ## Book production (src/books/)
 
 `book_direction.py` assigns speakers/emotions/voices with a deterministic
