@@ -110,6 +110,10 @@ class Supertonic:
         if self.stress is not None:
             text = self.stress.annotate(text)
         text = unicodedata.normalize("NFKD", text)
+        # Ebooks carry invisible formatting: soft hyphens (hyphenation hints —
+        # the word must be spoken whole), zero-width spaces/joiners, BOMs.
+        # None of them are pronounceable; strip them before the whitelist.
+        text = re.sub(r"[\u00ad\u200b-\u200f\u2060-\u2064\u180e\ufeff]", "", text)
         text = re.sub(r"[\U0001f300-\U0001faff\u2600-\u27bf]", "", text)
         text = text.translate(str.maketrans({"—": "-", "–": "-", "‑": "-", "“": '"', "”": '"', "„": '"',
                                            "‘": "'", "’": "'", "´": "'", "`": "'", "_": " ",
@@ -120,9 +124,12 @@ class Supertonic:
         if text[-1] not in ".!?;:,'\")]}…»":
             text += "."
         wrapped = "<uk>" + text + "</uk>"
-        values = [self.indexer[ord(char)] if ord(char) < len(self.indexer) else -1 for char in wrapped]
-        if any(value < 0 for value in values):
-            raise ValueError("Supertonic text contains an unsupported character")
+        unknown = sorted({char for char in wrapped
+                          if ord(char) >= len(self.indexer) or self.indexer[ord(char)] < 0})
+        if unknown:
+            detail = ", ".join(f"U+{ord(char):04X} {char!r}" for char in unknown[:5])
+            raise ValueError(f"Supertonic text contains unsupported character(s): {detail}")
+        values = [self.indexer[ord(char)] for char in wrapped]
         length = len(values)
         if self.use_npu and length > SHAPE:
             return None
