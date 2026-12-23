@@ -52,6 +52,12 @@ slow (measured median RTF 3.37 on the CM5 — see
 lane voice: one render at a time, no speed control, styles limited to neutral.
 Smoke-check the sidecar with `python scripts/smoke-mova-sidecar.py`.
 
+**Memory warning (8 GB CM5):** the resident sidecar needs ~4.8 GB RSS for the
+GGUF + decoder; together with the speech worker's RKNN models the board can
+OOM (observed once during bring-up when two model loads ran concurrently).
+Start the `mova` profile only for batch rendering runs and stop it afterwards
+(`docker compose … --profile mova down`), or run it on a board with 16 GB.
+
 ## Device roles
 
 | Role | Function |

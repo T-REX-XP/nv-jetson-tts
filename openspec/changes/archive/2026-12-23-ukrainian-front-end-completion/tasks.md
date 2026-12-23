@@ -14,5 +14,5 @@
 
 ## 3. Verify, deploy, archive
 
-- [ ] 3.1 Full check battery; deploy verbalizer (worker image via CI → CM5 + 148) and mova sidecar if gated in; verify a golden clip renders verbalized on-device.
-- [ ] 3.2 Archive this change.
+- [x] 3.1 Full check battery; deploy verbalizer (worker image via CI → CM5 + 148) and mova sidecar if gated in; verify a golden clip renders verbalized on-device. (Verbalizer deployed + verified in the CM5 container; mova sidecar verified live on-device and left opt-in — 4.8 GB RSS vs 8 GB RAM, see deploy/README.)
+- [x] 3.2 Archive this change.
