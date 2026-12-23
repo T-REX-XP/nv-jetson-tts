@@ -18,6 +18,6 @@
 
 ## 4. Verify, deploy, archive
 
-- [ ] 4.1 Full check battery (cargo fmt/clippy/test, python unittest, ruff, compileall, doc links).
-- [ ] 4.2 Deploy bot (Jetson) and worker image (CI → CM5) together; verify a UI-saved override changes the next direction run without restart.
-- [ ] 4.3 Rewrite the casting section of `docs/audiobook-studio.md`; archive this change.
+- [x] 4.1 Full check battery (cargo fmt/clippy/test, python unittest, ruff, compileall, doc links).
+- [x] 4.2 Deploy bot (Jetson) and worker image (CI → CM5) together; verify a UI-saved override changes the next direction run without restart.
+- [x] 4.3 Rewrite the casting section of `docs/audiobook-studio.md`; archive this change.

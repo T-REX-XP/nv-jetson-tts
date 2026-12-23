@@ -117,8 +117,15 @@ scores prefer higher tiers for prominent characters, unused voices
 character; the narrator keeps its legacy default (Supertonic M1, else liltts
 Siren) unless pinned. Manual pins always win.
 
-**Admin tuning** (environment on the coordinator — inherited by the direction
-subprocess — and passed through `compose.yaml` for workers):
+**Admin tuning — Casting tab (preferred)**: the Studio "Casting" tab edits a
+saved casting document (weights, per-speaker pins, narrator pin) via
+`GET`/`PUT /api/studio/casting`; the bot validates pins against the embedded
+catalog (unknown engine/voice pair → 400) and injects the document into every
+direction run — coordinator-local and worker alike — so changes apply to the
+next run **without a restart**. The tab also renders the gender-evidence list
+from recent plans (per character: inferred gender, method, confidence, and a
+conflict badge). Env vars below remain the headless/break-glass path; saved
+config wins over env, env wins over built-in defaults.
 
 | Variable | Meaning |
 | --- | --- |
@@ -131,10 +138,10 @@ subprocess — and passed through `compose.yaml` for workers):
 
 `GET /api/studio/voices` returns the catalog plus the active weights, override
 location and coordinator engine list. File-based overrides survive
-re-direction; note that manual per-speaker edits via
-`POST /api/studio/projects/{id}/cast` live in the segment rows and are
-replaced when direction runs again (override-preserving re-runs are a
-follow-up).
+re-direction; per-run pins sent in the direction request
+(`input.casting.overrides`) rank above the saved document, and manual
+per-speaker edits via `POST /api/studio/projects/{id}/cast` are re-applied
+after re-runs (see [Re-running direction](#re-running-direction-force)).
 
 Evidence: [results/voice-mapping/cast-mapping.json](../results/voice-mapping/cast-mapping.json)
 — on the same fixture, legacy round-robin mismatched 2 (CM5) / 1 (Jetson)

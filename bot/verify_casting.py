@@ -34,9 +34,13 @@ def call(method, path, payload=None, timeout=30):
         data = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
         headers["Content-Type"] = "application/json"
     request = urllib.request.Request(BASE + path, data=data, headers=headers, method=method)
-    with urllib.request.urlopen(request, timeout=timeout) as response:
-        body = response.read()
-        return response.status, (json.loads(body) if body else None)
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            body = response.read()
+            return response.status, (json.loads(body) if body else None)
+    except urllib.error.HTTPError as error:
+        body = error.read()
+        return error.code, (json.loads(body) if body else None)
 
 
 results = {}
