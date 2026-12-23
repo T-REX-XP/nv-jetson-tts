@@ -317,17 +317,32 @@ class AgentHandler:
             self.server.transcode_lock.release()
 
 
+def env_int(name, default):
+    """Int env var; empty or unset falls back to default.
+
+    Compose passes empty strings for unset passthrough vars
+    (${VAR:-}), and int("") would crash the agent at startup.
+    """
+    raw = os.environ.get(name)
+    if raw in (None, ""):
+        return default
+    try:
+        return int(raw)
+    except ValueError:
+        return default
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--name", default=os.environ.get("TTS_NODE_NAME", socket.gethostname()))
     parser.add_argument("--roles", default=os.environ.get("TTS_NODE_ROLES", "tts,transcode"))
     parser.add_argument("--bind", default="0.0.0.0")
-    parser.add_argument("--port", type=int, default=int(os.environ.get("TTS_NODE_PORT", "8099")))
+    parser.add_argument("--port", type=int, default=env_int("TTS_NODE_PORT", 8099))
     parser.add_argument("--advertise-port", type=int,
-                        default=int(os.environ.get("TTS_NODE_ADVERTISE_PORT", "0")) or None,
+                        default=env_int("TTS_NODE_ADVERTISE_PORT", 0) or None,
                         help="Port the coordinator should connect to when it differs from --port (port mapping)")
-    parser.add_argument("--discovery-port", type=int, default=int(os.environ.get("TTS_DISCOVERY_PORT", "8100")))
-    parser.add_argument("--exporter-port", type=int, default=int(os.environ.get("TTS_NODE_EXPORTER_PORT", "0")) or None)
+    parser.add_argument("--discovery-port", type=int, default=env_int("TTS_DISCOVERY_PORT", 8100))
+    parser.add_argument("--exporter-port", type=int, default=env_int("TTS_NODE_EXPORTER_PORT", 0) or None)
     parser.add_argument("--state", type=Path, default=Path(os.environ.get("TTS_NODE_STATE", "node-state")))
     parser.add_argument("--storage", type=Path, default=Path(os.environ.get("TTS_SHARED_STORAGE", "shared")))
     parser.add_argument("--models", type=Path, default=Path("models"))
