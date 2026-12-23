@@ -3,7 +3,7 @@ import os
 import unittest
 from unittest import mock
 
-from src.books.book_direction import compact, plan_book
+from src.books.book_direction import ROLE_UNKNOWN, compact, plan_book
 from src.books.voice_registry import CAST_GENDER_CONFIDENCE, load_catalog
 
 
@@ -32,13 +32,25 @@ class BookDirectionTest(unittest.TestCase):
 
         plan = plan_book(data, incorrect_model)
         clips = plan["chapters"][0]["clips"]
-        dialogue = [clip for clip in clips if clip["speaker"] != "Narrator"]
-        self.assertEqual([clip["speaker"] for clip in dialogue], ["Олена", "Дмитро", "Олена"])
+        dialogue = [clip for clip in clips if clip["method"] != "narration"]
+        # BEHAVIOR CHANGE (attribution-cast-context 1.1): the untagged third
+        # line goes to the model pass and its answer now stands; turn-taking
+        # is a 0.4 rules-cue and no longer overrides model evidence, so the
+        # old expectation of the corrected speaker "Олена" is replaced by the
+        # model's "Дмитро".
+        self.assertEqual([clip["speaker"] for clip in dialogue], ["Олена", "Дмитро", "Дмитро"])
         self.assertEqual(compact(" ".join(clip["text"] for clip in clips)),
                          compact(" ".join(source)))
-        self.assertEqual(dialogue[0]["prefs"]["voice"], dialogue[2]["prefs"]["voice"])
+        # Anchored lines keep the anchor method/confidence; the model-only
+        # line carries "model" at 0.7.
+        self.assertEqual([(clip["method"], clip["confidence"]) for clip in dialogue],
+                         [("anchor", 0.95), ("anchor", 0.95), ("model", 0.7)])
+        # BEHAVIOR CHANGE: the third line now carries the model's speaker, so
+        # it shares Дмитро's voice with the second line instead of Олена's.
         self.assertNotEqual(dialogue[0]["prefs"]["voice"], dialogue[1]["prefs"]["voice"])
-        self.assertEqual(plan["model_groups"], 3)
+        self.assertEqual(dialogue[1]["prefs"]["voice"], dialogue[2]["prefs"]["voice"])
+        # Only the untagged line was resolved by the model; anchors win instantly.
+        self.assertEqual(plan["model_groups"], 1)
 
     def test_quality_narration_prefers_supertonic(self):
         source = {"chapters": [{"id": "chapter", "clips": [
@@ -188,6 +200,272 @@ class CastDirectionTest(unittest.TestCase):
             data = self.book()
             data["cast"] = junk
             self.assertEqual(plan_book(data), baseline, msg=repr(junk))
+
+
+class AttributionConfidenceTest(unittest.TestCase):
+    """Confidence model and fallback removal (attribution-cast-context 1.1/1.2)."""
+
+    def setUp(self):
+        self.env = mock.patch.dict(os.environ, {}, clear=True)
+        self.env.start()
+        self.addCleanup(self.env.stop)
+
+    @staticmethod
+    def book(source):
+        return {"chapters": [{"id": "chapter", "clips": [
+            {"id": str(i), "text": text} for i, text in enumerate(source)]}]}
+
+    @staticmethod
+    def dialogue(plan):
+        return [clip for clip in plan["chapters"][0]["clips"] if clip["method"] != "narration"]
+
+    def test_no_blind_inheritance_between_consecutive_dialogues(self):
+        # BEHAVIOR CHANGE (1.1): a group must NOT inherit the previous speaker
+        # just because dialogue continues. The second dialogue has no
+        # attribution tag and no name in its 2-clip context window, so under
+        # the old code it silently inherited "Олена"; now it stays unknown.
+        source = [
+            "— Привіт! — сказала Олена.",
+            "Тоді тиша.",
+            "І тільки вітер.",
+            "— Ні!",
+        ]
+        dialogue = self.dialogue(plan_book(self.book(source)))
+        self.assertEqual([clip["speaker"] for clip in dialogue], ["Олена", ROLE_UNKNOWN])
+        self.assertEqual([(clip["method"], clip["confidence"]) for clip in dialogue],
+                         [("anchor", 0.95), ("unknown", 0.0)])
+
+    def test_recent_role_survives_only_as_low_confidence_cue(self):
+        # BEHAVIOR CHANGE (1.1): the old code assigned the first group's
+        # recent_role hit with method "rules" and no confidence; it now stays
+        # an honest low-confidence cue. (The second group previously inherited
+        # its speaker blindly; the cue evidence is what carries it now.)
+        source = ["Михайло гукнув.", "— Так!"]
+        dialogue = self.dialogue(plan_book(self.book(source)))
+        self.assertEqual([(clip["speaker"], clip["method"], clip["confidence"]) for clip in dialogue],
+                         [("Михайло", "rules-cue", 0.4)])
+
+    def test_turn_taking_assigns_other_speaker_at_low_confidence(self):
+        # BEHAVIOR CHANGE (1.1): turn-taking still fires for an untagged line
+        # between alternating identified distinct speakers, but yields
+        # "rules-cue" (0.4) instead of the old "dialogue turn" method.
+        source = [
+            "— Привіт! — сказала Олена.",
+            "— Здоров! — відповів Дмитро.",
+            "— Як справи?",
+        ]
+        dialogue = self.dialogue(plan_book(self.book(source)))
+        self.assertEqual([clip["speaker"] for clip in dialogue], ["Олена", "Дмитро", "Олена"])
+        self.assertEqual([(clip["method"], clip["confidence"]) for clip in dialogue],
+                         [("anchor", 0.95), ("anchor", 0.95), ("rules-cue", 0.4)])
+
+    def test_turn_taking_needs_distinct_identified_neighbors(self):
+        # BEHAVIOR CHANGE (1.1): turn-taking never fires when the two
+        # neighboring speakers are not distinct. g2 keeps its own recent_role
+        # cue (its 2-clip window still sees the anchored line) and g3 has no
+        # cue at all; both would have been blindly assigned "Олена" before.
+        source = [
+            "— Привіт! — сказала Олена.",
+            "— Так!",
+            "— Ні!",
+            "— Га!",
+        ]
+        dialogue = self.dialogue(plan_book(self.book(source)))
+        self.assertEqual([clip["speaker"] for clip in dialogue],
+                         ["Олена", "Олена", "Олена", ROLE_UNKNOWN])
+        self.assertEqual([(clip["method"], clip["confidence"]) for clip in dialogue],
+                         [("anchor", 0.95), ("rules-cue", 0.4), ("rules-cue", 0.4), ("unknown", 0.0)])
+
+    def test_turn_taking_needs_identified_previous_neighbor(self):
+        # BEHAVIOR CHANGE (1.1): turn-taking applies only when BOTH neighbors
+        # are identified. Chapter 2's first group is unidentified (fresh
+        # chapter, no cues), so the following untagged group must not take the
+        # earlier chapter's speaker — the old code assigned "Олена" to it.
+        data = {"chapters": [
+            {"id": "c1", "clips": [{"id": "1", "text": "— Ой! — сказала Олена."}]},
+            {"id": "c2", "clips": [{"id": "2", "text": "— Так!"},
+                                    {"id": "3", "text": "— Ні!"}]}]}
+        plan = plan_book(data)
+        first = [clip for clip in plan["chapters"][0]["clips"] if clip["method"] != "narration"]
+        second = [clip for clip in plan["chapters"][1]["clips"] if clip["method"] != "narration"]
+        self.assertEqual(first[0]["speaker"], "Олена")
+        self.assertEqual([(clip["speaker"], clip["method"], clip["confidence"]) for clip in second],
+                         [(ROLE_UNKNOWN, "unknown", 0.0), (ROLE_UNKNOWN, "unknown", 0.0)])
+
+    def test_attribution_stats_counts_spoken_clips_per_method(self):
+        source = [
+            "— Привіт! — сказала Олена.",    # anchor
+            "— Здоров! — відповів Дмитро.",  # anchor
+            "— Як справи?",                  # turn-taking -> rules-cue
+            "І тиша.",                       # narrator, breaks adjacency
+            "— Ой!",                         # no cue, no turn-taking -> unknown
+        ]
+        plan = plan_book(self.book(source))
+        self.assertEqual(plan["attribution_stats"],
+                         {"anchor": 2, "model-cast": 0, "model": 0, "rules-cue": 1, "unknown": 1})
+        dialogue = self.dialogue(plan)
+        self.assertEqual([clip["speaker"] for clip in dialogue],
+                         ["Олена", "Дмитро", "Олена", ROLE_UNKNOWN])
+
+
+class ModelAttributionTest(unittest.TestCase):
+    """Chapter-batched model calls with cast-aware resolution (2.1/2.2/2.2b)."""
+
+    def setUp(self):
+        self.env = mock.patch.dict(os.environ, {}, clear=True)
+        self.env.start()
+        self.addCleanup(self.env.stop)
+
+    @staticmethod
+    def batch(prompt):
+        return json.loads(prompt.split("Dialogue and context: ", 1)[1])
+
+    @staticmethod
+    def dialogue(plan, chapter=0):
+        return [clip for clip in plan["chapters"][chapter]["clips"] if clip["method"] != "narration"]
+
+    def test_cast_answer_normalizes_to_canonical_name(self):
+        data = {"chapters": [{"id": "chapter", "clips": [
+            {"id": "1", "text": "— Привіт!"},
+            {"id": "2", "text": "— Здоров!"}]}],
+            "cast": [{"name": "Олена", "aliases": ["Лена"], "gender": "female", "prominence": "main"}]}
+        prompts = []
+
+        def infer(prompt):
+            prompts.append(prompt)
+            return json.dumps([{"id": item["id"], "speaker": "лена", "emotion": "sad"}
+                               for item in self.batch(prompt)])
+
+        plan = plan_book(data, infer)
+        dialogue = self.dialogue(plan)
+        # 2.2: the alias answer matches the cast table case-insensitively and
+        # normalizes to the canonical name at model-cast confidence.
+        self.assertEqual([(clip["speaker"], clip["method"], clip["confidence"]) for clip in dialogue],
+                         [("Олена", "model-cast", 0.9), ("Олена", "model-cast", 0.9)])
+        self.assertEqual(plan["attribution_stats"],
+                         {"anchor": 0, "model-cast": 2, "model": 0, "rules-cue": 0, "unknown": 0})
+        # 2.1a: the prompt carries the cast list; 2.1c: the unknown instruction.
+        self.assertIn("Cast: Олена (aliases: Лена; female; main)", prompts[0])
+        self.assertIn("Answer unknown when uncertain", prompts[0])
+
+    def test_model_answer_without_cast_match_is_kept(self):
+        data = {"chapters": [{"id": "chapter", "clips": [{"id": "1", "text": "— Привіт!"}]}]}
+        prompts = []
+
+        def infer(prompt):
+            prompts.append(prompt)
+            return json.dumps([{"id": item["id"], "speaker": "Богдан", "emotion": "neutral"}
+                               for item in self.batch(prompt)])
+
+        dialogue = self.dialogue(plan_book(data, infer))
+        self.assertEqual([(clip["speaker"], clip["method"], clip["confidence"]) for clip in dialogue],
+                         [("Богдан", "model", 0.7)])
+        # 2.1a: no cast table in the input -> no cast section in the prompt.
+        self.assertNotIn("Cast: ", prompts[0])
+
+    def test_model_unknown_answer_keeps_rules_state(self):
+        data = {"chapters": [{"id": "chapter", "clips": [
+            {"id": "1", "text": "Михайло гукнув."},
+            {"id": "2", "text": "— Так!"}]}]}
+
+        def infer(prompt):
+            return json.dumps([{"id": item["id"], "speaker": "unknown", "emotion": "neutral"}
+                               for item in self.batch(prompt)])
+
+        plan = plan_book(data, infer)
+        dialogue = self.dialogue(plan)
+        # 2.2: an unknown answer falls back to the group's rules-cue state.
+        self.assertEqual([(clip["speaker"], clip["method"], clip["confidence"]) for clip in dialogue],
+                         [("Михайло", "rules-cue", 0.4)])
+        self.assertEqual(plan["attribution_stats"],
+                         {"anchor": 0, "model-cast": 0, "model": 0, "rules-cue": 1, "unknown": 0})
+
+    def test_one_model_call_per_chapter(self):
+        data = {"chapters": [
+            {"id": "c1", "clips": [{"id": "1", "text": "— Привіт! — сказала Олена."}]},
+            {"id": "c2", "clips": [{"id": "2", "text": "— Так! — сказав він."},
+                                    {"id": "3", "text": "— Ні!"}]}]}
+        prompts = []
+
+        def infer(prompt):
+            prompts.append(prompt)
+            return json.dumps([{"id": item["id"], "speaker": "Богдан", "emotion": "neutral"}
+                               for item in self.batch(prompt)])
+
+        plan = plan_book(data, infer)
+        # 2.1: one call per chapter (anchor groups ride along with
+        # explicit_speaker; no more 3-group batching).
+        self.assertEqual(len(prompts), 2)
+        self.assertEqual([len(self.batch(prompt)) for prompt in prompts], [1, 2])
+        self.assertIn("explicit_speaker", prompts[0])
+        c1 = self.dialogue(plan, 0)
+        # Anchors keep their speaker even when the model answers differently.
+        self.assertEqual([(clip["speaker"], clip["method"], clip["confidence"]) for clip in c1],
+                         [("Олена", "anchor", 0.95)])
+        c2 = self.dialogue(plan, 1)
+        self.assertEqual([(clip["speaker"], clip["method"], clip["confidence"]) for clip in c2],
+                         [("Богдан", "model", 0.7), ("Богдан", "model", 0.7)])
+        self.assertEqual(plan["model_groups"], 2)
+
+    def test_history_uses_resolved_speakers_else_raw_tags(self):
+        data = {"chapters": [
+            {"id": "c1", "clips": [{"id": "1", "text": "— Привіт! — сказала Олена."}]},
+            {"id": "c2", "clips": [{"id": "2", "text": "— Так! — сказав він."},
+                                    {"id": "3", "text": "— Ні!"}]}]}
+        prompts = []
+
+        def infer(prompt):
+            prompts.append(prompt)
+            return json.dumps([{"id": item["id"], "speaker": "Богдан", "emotion": "neutral"}
+                               for item in self.batch(prompt)])
+
+        plan_book(data, infer)
+        first, second = (self.batch(prompt) for prompt in prompts)
+        # 2.1b: the first group has no previous turns at all.
+        self.assertEqual(first[0]["history"], [])
+        # Chapter 2's first group sees chapter 1's resolved anchor speaker.
+        self.assertEqual(second[0]["history"], [{"speech": "— Привіт!", "speaker": "Олена"}])
+        # The same chapter's second group is not answered yet: raw tag fallback.
+        self.assertEqual(second[1]["history"], [
+            {"speech": "— Привіт!", "speaker": "Олена"},
+            {"speech": "— Так!", "tag": "— сказав він."}])
+
+    def test_oversized_chapter_splits_at_group_boundaries(self):
+        speech = "—" + " слово" * 490 + "!"  # ~2.9k chars per dialogue
+        data = {"chapters": [{"id": "c", "clips": [
+            {"id": str(i), "text": speech} for i in range(7)]}]}
+        sizes = []
+
+        def infer(prompt):
+            sizes.append(len(self.batch(prompt)))
+            return json.dumps([{"id": item["id"], "speaker": "Богдан", "emotion": "neutral"}
+                               for item in self.batch(prompt)])
+
+        plan = plan_book(data, infer)
+        # 2.1: the ~12000-char cap splits the chapter at dialogue-group
+        # boundaries only: three groups, three groups, then the last one.
+        self.assertEqual(sizes, [3, 3, 1])
+        self.assertEqual(plan["attribution_stats"]["model"], 7)
+
+    def test_failed_model_answer_keeps_rules_state(self):
+        data = {"chapters": [{"id": "chapter", "clips": [
+            {"id": "1", "text": "Михайло гукнув."},
+            {"id": "2", "text": "— Так!"}]}]}
+
+        def broken(prompt):
+            raise RuntimeError("model exploded")
+
+        plan = plan_book(data, broken)
+        dialogue = self.dialogue(plan)
+        self.assertEqual([(clip["speaker"], clip["method"], clip["confidence"]) for clip in dialogue],
+                         [("Михайло", "rules-cue", 0.4)])
+        self.assertEqual(plan["attribution_stats"]["model"], 0)
+        # Invalid JSON is just as survivable as a raised error.
+        plan = plan_book(data, lambda prompt: "це не JSON")
+        dialogue = self.dialogue(plan)
+        self.assertEqual([(clip["speaker"], clip["method"], clip["confidence"]) for clip in dialogue],
+                         [("Михайло", "rules-cue", 0.4)])
+        self.assertEqual(plan["model_groups"], 0)
 
 
 if __name__ == "__main__":
