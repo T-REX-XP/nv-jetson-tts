@@ -10,9 +10,10 @@ services:
       - /dev/dri:/dev/dri
       - /dev/dma_heap:/dev/dma_heap
     security_opt:
-      - no-new-privileges:true
-      # Docker masks /sys/firmware. RKNN checks the compatibility string
-      # through /proc/device-tree, which resolves to that sysfs directory.
+      # no-new-privileges comes from the base compose.yaml; listing it here
+      # too makes strict compose versions reject the merged file as a
+      # duplicate. Docker masks /sys/firmware. RKNN checks the compatibility
+      # string through /proc/device-tree, which resolves to that sysfs directory.
       - systempaths=unconfined
     volumes:
       - /sys/firmware/devicetree/base/compatible:/sys/firmware/devicetree/base/compatible:ro
