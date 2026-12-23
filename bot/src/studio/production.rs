@@ -55,8 +55,16 @@ pub(super) fn init(conn: &Connection) -> Result<()> {
         let rows = query.query_map([], |row| row.get::<_, String>(1))?;
         rows.collect::<rusqlite::Result<Vec<_>>>()?
     };
-    if !prod_columns.iter().any(|column| column == "cast_warnings") {
-        conn.execute_batch("ALTER TABLE studio_production ADD COLUMN cast_warnings TEXT")?;
+    for (name, spec) in [
+        ("cast_warnings", "TEXT"),
+        ("default_provider", "TEXT"),
+        ("default_model", "TEXT"),
+    ] {
+        if !prod_columns.iter().any(|column| column == name) {
+            conn.execute_batch(&format!(
+                "ALTER TABLE studio_production ADD COLUMN {name} {spec}"
+            ))?;
+        }
     }
     Ok(())
 }
@@ -292,6 +300,172 @@ fn keeps_audio(state: &str) -> bool {
     state == "completed"
 }
 
+/// Direction provider resolution: explicit request > book default > global
+/// settings default > env/config default. Returns (provider, default model).
+fn resolve_direction(
+    request: &Option<String>,
+    book: Option<(String, Option<String>)>,
+    global: Option<(String, Option<String>)>,
+    env_provider: &str,
+) -> (String, Option<String>) {
+    if let Some(provider) = request {
+        return (provider.clone(), None);
+    }
+    if let Some((provider, model)) = book {
+        return (provider, model);
+    }
+    if let Some((provider, model)) = global {
+        return (provider, model);
+    }
+    (env_provider.to_string(), None)
+}
+
+/// Validate a fixture name and resolve it inside the fixtures directory.
+fn resolve_fixture(research: &std::path::Path, name: &str) -> Result<PathBuf> {
+    if name.is_empty()
+        || name.contains('/')
+        || name.contains('\\')
+        || name.contains("..")
+        || !name.ends_with(".json")
+    {
+        bail!("Invalid fixture name: {name}");
+    }
+    let dir = research
+        .join("results")
+        .join("direction-benchmark")
+        .join("fixtures");
+    let canonical_dir = dir
+        .canonicalize()
+        .context("Fixtures directory unavailable")?;
+    let canonical = dir.join(name).canonicalize().context("Fixture not found")?;
+    if !canonical.starts_with(&canonical_dir) {
+        bail!("Fixture escapes the fixtures directory");
+    }
+    Ok(canonical)
+}
+
+/// Score one compare run's plan against a gold fixture via the Python scorer.
+async fn score_run(app: &App, script: &PathBuf, fixture: &PathBuf, plan: &Value) -> Result<Value> {
+    let work = app
+        .cfg
+        .data
+        .join("direction-tmp")
+        .join(Uuid::new_v4().to_string());
+    std::fs::create_dir_all(&work).context("Creating scoring work directory")?;
+    let plan_path = work.join("plan.json");
+    let out_path = work.join("scores.json");
+    std::fs::write(&plan_path, serde_json::to_vec(plan)?).context("Writing plan for scoring")?;
+    let python = std::fs::canonicalize(&app.cfg.python).unwrap_or_else(|_| app.cfg.python.clone());
+    let result = timeout(
+        Duration::from_secs(120),
+        Command::new(&python)
+            .arg(script)
+            .arg("--plan")
+            .arg(&plan_path)
+            .arg("--fixture")
+            .arg(fixture)
+            .arg("--output")
+            .arg(&out_path)
+            .output(),
+    )
+    .await;
+    let bytes = std::fs::read(&out_path).context("Reading scores");
+    let _ = std::fs::remove_dir_all(&work);
+    let output = result.context("Scorer timed out")??;
+    if !output.status.success() {
+        bail!(
+            "Scorer failed: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        );
+    }
+    Ok(serde_json::from_slice(&bytes?)?)
+}
+
+/// List available gold fixtures for the compare dialog.
+pub(super) async fn fixtures(State(app): State<Arc<App>>) -> ApiResult<Json<Value>> {
+    let dir = app
+        .cfg
+        .research
+        .join("results")
+        .join("direction-benchmark")
+        .join("fixtures");
+    let mut names = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(&dir) {
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().to_string();
+            if name.ends_with(".json") {
+                names.push(name);
+            }
+        }
+    }
+    names.sort();
+    Ok(Json(json!({"fixtures": names})))
+}
+
+#[derive(Deserialize)]
+pub(super) struct PromoteRequest {
+    provider: String,
+    model: Option<String>,
+    #[serde(default = "default_promote_scope")]
+    scope: String,
+}
+
+fn default_promote_scope() -> String {
+    "book".into()
+}
+
+/// Promote a compared config to the book or global direction default.
+pub(super) async fn promote(
+    State(app): State<Arc<App>>,
+    Path(id): Path<String>,
+    Json(request): Json<PromoteRequest>,
+) -> ApiResult<Json<Value>> {
+    let allowed = ["rules", "worker", "mistral", "rkllm"];
+    if !allowed.contains(&request.provider.as_str()) {
+        return Err(ApiError(
+            StatusCode::BAD_REQUEST,
+            format!("Unknown direction provider: {}", request.provider),
+        ));
+    }
+    let conn = app.db.lock()?;
+    match request.scope.as_str() {
+        "book" => {
+            conn.execute(
+                "INSERT INTO studio_production(project_id,default_provider,default_model) VALUES(?1,?2,?3)
+                 ON CONFLICT(project_id) DO UPDATE SET default_provider=excluded.default_provider,
+                 default_model=excluded.default_model",
+                params![id, request.provider, request.model],
+            )
+            .context("Saving book direction default")?;
+        }
+        "global" => {
+            let value = json!({
+                "provider": request.provider.clone(),
+                "model": request.model.clone(),
+            })
+            .to_string();
+            conn.execute(
+                "INSERT INTO settings(key,value) VALUES('direction_default',?1)
+                 ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                params![value],
+            )
+            .context("Saving global direction default")?;
+        }
+        other => {
+            return Err(ApiError(
+                StatusCode::BAD_REQUEST,
+                format!("Unknown promote scope: {other}"),
+            ))
+        }
+    }
+    Ok(Json(json!({
+        "ok": true,
+        "scope": request.scope,
+        "provider": request.provider,
+        "model": request.model,
+    })))
+}
+
 #[derive(Deserialize, Serialize)]
 struct SourceClip {
     id: String,
@@ -356,6 +530,9 @@ pub(super) struct RunSpec {
 pub(super) struct CompareRequest {
     chapters: Option<Vec<String>>,
     runs: Vec<RunSpec>,
+    /// Optional gold fixture file name (inside results/direction-benchmark/fixtures)
+    /// to score each successful run against.
+    fixture: Option<String>,
 }
 
 /// Read the original book text, optionally scoped to selected chapters.
@@ -702,10 +879,32 @@ pub(super) async fn compare(
         };
         runs.push(row);
     }
+    let mut fixture_name = None;
+    if let Some(name) = &request.fixture {
+        let fixture_path = resolve_fixture(&app.cfg.research, name)?;
+        let script = app.cfg.research.join("src/benchmarks/score_direction.py");
+        if !script.is_file() {
+            return Err(ApiError(
+                StatusCode::BAD_REQUEST,
+                format!("Scorer not found: {}", script.display()),
+            ));
+        }
+        for run in &mut runs {
+            if run["ok"].as_bool() != Some(true) {
+                continue;
+            }
+            match score_run(&app, &script, &fixture_path, &run["plan"]).await {
+                Ok(scores) => run["scores"] = scores,
+                Err(error) => run["scores_error"] = json!(format!("{error:#}")),
+            }
+        }
+        fixture_name = Some(name.clone());
+    }
     let side_by_side = build_side_by_side(&runs);
     Ok(Json(json!({
         "runs": runs,
         "side_by_side": side_by_side,
+        "fixture": fixture_name,
         "chapters": input.chapters.iter().map(|c| c.id.clone()).collect::<Vec<_>>(),
     })))
 }
@@ -716,10 +915,48 @@ pub(super) async fn direct(
     request: Option<Json<DirectRequest>>,
 ) -> ApiResult<Json<Value>> {
     let request = request.map(|Json(request)| request).unwrap_or_default();
-    let provider = request
-        .provider
-        .clone()
-        .unwrap_or_else(|| app.cfg.direction_provider.clone());
+    let (book_default, global_default) = {
+        let conn = app.db.lock()?;
+        let book = conn
+            .query_row(
+                "SELECT default_provider,default_model FROM studio_production WHERE project_id=?1",
+                [&id],
+                |row| {
+                    Ok((
+                        row.get::<_, Option<String>>(0)?,
+                        row.get::<_, Option<String>>(1)?,
+                    ))
+                },
+            )
+            .optional()
+            .context("Reading book direction default")?
+            .and_then(|(provider, model)| provider.map(|provider| (provider, model)));
+        let global = conn
+            .query_row(
+                "SELECT value FROM settings WHERE key='direction_default'",
+                [],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()
+            .context("Reading global direction default")?
+            .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+            .and_then(|value| {
+                value["provider"].as_str().map(|provider| {
+                    (
+                        provider.to_string(),
+                        value["model"].as_str().map(str::to_owned),
+                    )
+                })
+            });
+        (book, global)
+    };
+    let (provider, default_model) = resolve_direction(
+        &request.provider,
+        book_default,
+        global_default,
+        &app.cfg.direction_provider,
+    );
+    let model = request.model.clone().or(default_model);
     match provider.as_str() {
         "worker" => {
             crate::cluster::book_target(&app, "direction")
@@ -779,7 +1016,7 @@ pub(super) async fn direct(
     }
     let spec = RunSpec {
         provider: provider.clone(),
-        model: request.model.clone(),
+        model: model.clone(),
     };
     tokio::spawn(async move {
         let result = async {
@@ -1240,5 +1477,37 @@ mod tests {
         assert!(!keeps_audio("cancelled"));
         assert!(!keeps_audio("queued"));
         assert!(!keeps_audio("rendering"));
+    }
+
+    #[test]
+    fn direction_resolution_precedence() {
+        let book = || Some(("mistral".to_string(), Some("mistral-5-0-flash".to_string())));
+        let global = || Some(("rules".to_string(), None));
+        // Explicit request wins over everything.
+        let (provider, model) =
+            resolve_direction(&Some("worker".to_string()), book(), global(), "rules");
+        assert_eq!((provider.as_str(), model), ("worker", None));
+        // Book default beats global and env.
+        let (provider, model) = resolve_direction(&None, book(), global(), "worker");
+        assert_eq!(
+            (provider.as_str(), model.as_deref()),
+            ("mistral", Some("mistral-5-0-flash"))
+        );
+        // Global beats env.
+        let (provider, model) = resolve_direction(&None, None, global(), "worker");
+        assert_eq!((provider.as_str(), model), ("rules", None));
+        // Env is the fallback.
+        let (provider, model) = resolve_direction(&None, None, None, "worker");
+        assert_eq!((provider.as_str(), model), ("worker", None));
+    }
+
+    #[test]
+    fn fixture_resolution_rejects_traversal() {
+        let research = PathBuf::from("D:\\Projects\\My\\nv-jetson-tts");
+        assert!(resolve_fixture(&research, "../secret.json").is_err());
+        assert!(resolve_fixture(&research, "a/b.json").is_err());
+        assert!(resolve_fixture(&research, "fixture.txt").is_err());
+        assert!(resolve_fixture(&research, "").is_err());
+        assert!(resolve_fixture(&research, "missing.json").is_err()); // not on disk
     }
 }

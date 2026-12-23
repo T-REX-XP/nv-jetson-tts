@@ -118,6 +118,11 @@ pub fn routes() -> Router<Arc<App>> {
             get(production::providers),
         )
         .route("/api/studio/voices", get(production::voices))
+        .route("/api/studio/direction/fixtures", get(production::fixtures))
+        .route(
+            "/api/studio/projects/{id}/direction/promote",
+            post(production::promote),
+        )
         .route(
             "/api/studio/projects/{id}/direction/compare",
             post(production::compare),

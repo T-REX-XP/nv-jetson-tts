@@ -1,0 +1,29 @@
+{
+  "description": "Collective character (звірі) vs individual character (Їжак): a collective anchored by preceding narration reaction, a collective speech tag after a collective turn, a collective speech tag after an individual turn (deliberate hard case), plus narrator-only clips. Scene: animals gather at a forest clearing council (original text authored for this fixture).",
+  "verification": "Gold labels verified 2026-12-23. Sources: slovnyk.ua entries for кричати/гукнути/відказати (plural past forms кричали/гукнули agree with a plural or collective subject; відказав masc. singular agrees with Їжак); Ukrainian grammar — collective nouns (звірі, люди, діти) take plural verb agreement and denote a group speaker; «Український правопис» (2019) — розділові знаки при прямій мові. Text is original, authored for this fixture. No stress marks used (ukrainian-word-stress not required). Per-label reasoning: c1: narration only → Narrator. c2: narration only → Narrator; it sets up the collective reaction («Почувши чужі кроки, звірі зойкнули...»). c3: unattributed cry immediately after that reaction — the collective звірі reacts and speaks → speaker = the collective Звірі; question mark → curious. Rules baseline: match (speaker and emotion). c4: «кричали звірі» — plural verb + collective subject звірі → the collective Звірі; «кричали» (cried out) → shouting delivery. Rules baseline: match (speaker and emotion). c5: «відказав Їжак» — masculine singular verb + named subject Їжак → Їжак (male), an individual animal answering the collective. Rules baseline: match. c6: «гукнули звірі» — plural verb + collective subject звірі → the collective Звірі. DELIBERATE HARD CASE: placed after Їжак's turn; the rules baseline is expected to inherit the previous speaker (Їжак) because lowercase collective nouns are not captured by its name regex; the gold is unambiguous from grammar (the plural verb agrees with the collective subject named in the tag). This clip measures collective-tag attribution. c7: narration only → Narrator. Emotions labeled on c3 (question → curious) and c4 (кричали → shouting); other clips unlabeled. Collective entries carry no gender (a group, not a named individual); named characters carry gender for the gender-mapping metric.",
+  "book": {
+    "chapters": [
+      {
+        "id": "ch1",
+        "clips": [
+          {"id": "c1", "text": "На галявині зібралися всі звірі на велику раду."},
+          {"id": "c2", "text": "Почувши чужі кроки, звірі зойкнули й поховалися в кущах."},
+          {"id": "c3", "text": "— Хто там іде?"},
+          {"id": "c4", "text": "— То, певне, мисливці! — кричали звірі."},
+          {"id": "c5", "text": "— Не бійтеся, то я! — відказав Їжак."},
+          {"id": "c6", "text": "— Хай мисливці йдуть геть! — гукнули звірі."},
+          {"id": "c7", "text": "Розійшлися звірі по домівках, і галявина спорожніла."}
+        ]
+      }
+    ]
+  },
+  "gold": {
+    "c1": {"speaker": "Narrator"},
+    "c2": {"speaker": "Narrator"},
+    "c3": {"speaker": "Звірі", "emotion": "curious"},
+    "c4": {"speaker": "Звірі", "emotion": "shouting"},
+    "c5": {"speaker": "Їжак", "gender": "male"},
+    "c6": {"speaker": "Звірі"},
+    "c7": {"speaker": "Narrator"}
+  }
+}

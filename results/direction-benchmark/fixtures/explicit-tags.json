@@ -1,0 +1,31 @@
+{
+  "description": "Explicit speech tags with verb-subject gender agreement (сказав/сказала/відповів/запитала), tag-after-dialogue and tag-before-dialogue positions, vocative addressees, and narrator-only clips. Scene: Іван and Олена meet at an old well in the evening (original text authored for this fixture).",
+  "verification": "Gold labels verified 2026-12-23. Sources: Словник української мови (slovnyk.ua) entries for сказати/відповісти/запитати — past-tense gender agreement (сказав masc., сказала fem., відповів masc., запитала fem.); «Український правопис» (2019) — розділові знаки при прямій мові (авторські слова після прямої мови: «— П, — а.»; перед прямою мовою: «А: — П.») та кличний відмінок. Text is original, authored for this fixture, so speaker intent is unambiguous by construction. No stress marks used (ukrainian-word-stress not required). Per-label reasoning: c1: narration only, no direct speech → Narrator. c2: «сказав Іван» — masculine past tense agrees with the named subject Іван placed after the verb; tag follows the dialogue → speaker Іван (male). Rules baseline: match. c3: «сказала Олена» — feminine past tense + named subject Олена → Олена (female); «Іване» inside the spoken line is vocative (кличний відмінок), the addressee, not the speaker. Rules baseline: match. c4: «запитала Олена» — feminine verb + subject Олена → Олена; question mark → curious delivery. Rules baseline: match (speaker and emotion). c5: «відповів Іван» — masculine verb + subject Іван → Іван; plain statement with no ?/! and no lexical emotion cue → neutral. Rules baseline: match (speaker and emotion). c6: author's words preceding the direct speech (standard «А: — П.» form), a narration clip → Narrator. c7: the dialogue of clip c6 («Іван нахилився ... і сказав:») — the preceding author's words name Іван as the speaker; tag precedes the dialogue → Іван (male). Rules baseline: match. c8: narration only → Narrator. Emotions are labeled only where the cue is unambiguous (c4 question → curious; c5 statement → neutral); exclamation-only clips (c2, c3, c7) are left unlabeled because «!» alone does not determine a single STYLES value.",
+  "book": {
+    "chapters": [
+      {
+        "id": "ch1",
+        "clips": [
+          {"id": "c1", "text": "Іван і Олена прийшли увечері до старої криниці."},
+          {"id": "c2", "text": "— Добрий вечір! — сказав Іван."},
+          {"id": "c3", "text": "— Добрий вечір, Іване! — сказала Олена."},
+          {"id": "c4", "text": "— Як ся маєш, Іване? — запитала Олена."},
+          {"id": "c5", "text": "— Добре, дякую. — відповів Іван."},
+          {"id": "c6", "text": "Іван нахилився над криницею і сказав:"},
+          {"id": "c7", "text": "— Холодна сьогодні вода!"},
+          {"id": "c8", "text": "Олена засміялася і зачерпнула води глечиком."}
+        ]
+      }
+    ]
+  },
+  "gold": {
+    "c1": {"speaker": "Narrator"},
+    "c2": {"speaker": "Іван", "gender": "male"},
+    "c3": {"speaker": "Олена", "gender": "female"},
+    "c4": {"speaker": "Олена", "emotion": "curious", "gender": "female"},
+    "c5": {"speaker": "Іван", "emotion": "neutral", "gender": "male"},
+    "c6": {"speaker": "Narrator"},
+    "c7": {"speaker": "Іван", "gender": "male"},
+    "c8": {"speaker": "Narrator"}
+  }
+}

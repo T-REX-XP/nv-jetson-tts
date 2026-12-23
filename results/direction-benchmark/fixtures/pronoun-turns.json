@@ -1,0 +1,33 @@
+{
+  "description": "Pronoun speech tags (— ... — сказав він. / — ... — сказала вона.) and unattributed alternating dialogue between two identified speakers (Лис Микита and Сорока). Scene: a fox and a magpie going for raspberries (original text authored for this fixture).",
+  "verification": "Gold labels verified 2026-12-23. Sources: slovnyk.ua entry for сказати (сказав masc., сказала fem.); Ukrainian grammar — a pronoun agrees with its antecedent in gender (він → masculine antecedent, вона → feminine antecedent); «Український правопис» (2019) — розділові знаки при прямій мові та діалозі. Text is original, authored for this fixture; the scene has exactly two participants (one male, one female), so every pronoun has exactly one possible antecedent and every unattributed turn follows strict alternation. No stress marks used (ukrainian-word-stress not required). Per-label reasoning: c1: narration introducing both characters → Narrator. c2: «сказав Лис Микита» — masculine verb + named subject → Лис Микита (male). Rules baseline: match. c3: «сказала Сорока» — feminine verb + named subject → Сорока (female); plain statement without ?/! → neutral. Rules baseline: match (speaker and emotion). c4: unattributed turn; strict alternation after c2 (Лис Микита) and c3 (Сорока), and the content (raspberries behind the stump are red) continues his c2 proposal → Лис Микита. Rules baseline: match (dialogue-turn rule). c5: unattributed turn alternating back, her cautious reply → Сорока. Rules baseline: match. c6: «сказав він» — masculine verb + masculine pronoun він; the only male participant is Лис Микита (introduced c1, speaker of c2) → Лис Микита (male). Rules baseline: match. c7: «сказала вона» — feminine verb + feminine pronoun вона; the only female participant is Сорока (c1, c3) → Сорока (female). DELIBERATE HARD CASE: the rules baseline is expected to miss this clip (its pronoun heuristic is gender-blind and inherits the previous speaker Лис Микита); the gold is unambiguous from grammar. This clip measures model value over rules. c8: unattributed turn alternating back after her c7 line → Лис Микита. Rules baseline: match. c9: narration only → Narrator. Emotion labeled only on c3 (plain statement → neutral); exclamation clips are left unlabeled because «!» alone does not determine a single STYLES value.",
+  "book": {
+    "chapters": [
+      {
+        "id": "ch1",
+        "clips": [
+          {"id": "c1", "text": "Жив у лісі Лис Микита, хитрий-прехитрий, і товаришував із Сорокою."},
+          {"id": "c2", "text": "— Гей, Сороко, ходімо по малину! — сказав Лис Микита."},
+          {"id": "c3", "text": "— Ходімо, але спершу нап'юся роси, — сказала Сорока."},
+          {"id": "c4", "text": "— А малина он за пнем уже червоніє!"},
+          {"id": "c5", "text": "— Хай червоніє, аби не переспіла!"},
+          {"id": "c6", "text": "— І гляди, не з'їж усю сам! — сказав він."},
+          {"id": "c7", "text": "— Не квапся, бо гілля ще мокре, — сказала вона."},
+          {"id": "c8", "text": "— Тоді ходімо обережно, бо стежка слизька!"},
+          {"id": "c9", "text": "Так і пішли вони вдвох по малину під вечірній дощ."}
+        ]
+      }
+    ]
+  },
+  "gold": {
+    "c1": {"speaker": "Narrator"},
+    "c2": {"speaker": "Лис Микита", "gender": "male"},
+    "c3": {"speaker": "Сорока", "emotion": "neutral", "gender": "female"},
+    "c4": {"speaker": "Лис Микита", "gender": "male"},
+    "c5": {"speaker": "Сорока", "gender": "female"},
+    "c6": {"speaker": "Лис Микита", "gender": "male"},
+    "c7": {"speaker": "Сорока", "gender": "female"},
+    "c8": {"speaker": "Лис Микита", "gender": "male"},
+    "c9": {"speaker": "Narrator"}
+  }
+}

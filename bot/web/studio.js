@@ -821,18 +821,53 @@ function drawCompare(result) {
   const box = $("direction-compare-results");
   box.hidden = false;
   const runs = result.runs || [];
-  const summary = element(
-    "p",
-    runs
-      .map((run) =>
+  const pct = (value) =>
+    value === null || value === undefined ? "—" : `${Math.round(value * 100)}%`;
+  const summary = element("div", undefined, "direction-run-summary");
+  for (const run of runs) {
+    const row = element("div", undefined, "muted");
+    row.append(
+      element(
+        "span",
         run.ok
           ? `${run.provider}${run.model ? "/" + run.model : ""}: ` +
-            `${run.model_groups} model groups, ${run.wall_seconds.toFixed(1)}s`
+              `${run.model_groups} model groups, ${run.wall_seconds.toFixed(1)}s`
           : `${run.provider}: failed — ${run.error}`,
-      )
-      .join(" · "),
-    "direction-run-summary muted",
-  );
+      ),
+    );
+    if (run.scores) {
+      const s = run.scores;
+      row.append(
+        element(
+          "span",
+          ` · acc ${pct(s.speaker_accuracy)} · cast ${pct(s.cast_consistency)}` +
+            ` · gender ${pct(s.gender_mapping_correctness)} · emotion ${pct(s.emotion_accuracy)}`,
+        ),
+      );
+    }
+    if (run.scores_error) {
+      row.append(element("span", ` · scoring failed: ${run.scores_error}`));
+    }
+    if (run.ok) {
+      for (const scope of ["book", "global"]) {
+        const button = element("button", `Promote ${scope}`, "outline");
+        button.type = "button";
+        button.onclick = () =>
+          action(async () => {
+            await api(`/projects/${projectId}/direction/promote`, {
+              provider: run.provider,
+              ...(run.model ? { model: run.model } : {}),
+              scope,
+            });
+            notice(
+              `Promoted ${run.provider}${run.model ? "/" + run.model : ""} as ${scope} default.`,
+            );
+          });
+        row.append(button);
+      }
+    }
+    summary.append(row);
+  }
   const head = element("tr");
   ["Clip", "Text", "Reference", ...runs.map((run) => run.provider + (run.model ? "/" + run.model : "")), ""].forEach(
     (label) => head.append(element("th", label)),
@@ -854,15 +889,32 @@ function drawCompare(result) {
   });
   box.replaceChildren(summary, table);
 }
+async function loadFixtures() {
+  try {
+    const data = await api("/direction/fixtures");
+    options(
+      $("direction-fixture"),
+      [
+        { id: "", label: "None (side-by-side only)" },
+        ...(data.fixtures || []).map((name) => ({ id: name, label: name })),
+      ],
+      "",
+    );
+  } catch {
+    /* fixtures are optional */
+  }
+}
 $("direction-provider").onchange = drawDirectionProvider;
 $("direction-compare").onclick = () =>
   action(async () => {
     const provider = $("direction-provider").value;
     const scope = $("direction-scope").value;
+    const fixture = $("direction-fixture").value;
     const runs = [directionRun("rules")];
     if (provider !== "rules") runs.push(directionRun(provider));
     const result = await api("/projects/" + projectId + "/direction/compare", {
       ...(scope ? { chapters: [scope] } : {}),
+      ...(fixture ? { fixture } : {}),
       runs,
     });
     drawCompare(result);
@@ -1023,6 +1075,7 @@ window.addEventListener("beforeunload", (event) => {
   try {
     await loadLibrary();
     await loadDirectionProviders();
+    await loadFixtures();
     const params = new URLSearchParams(location.search),
       requested = params.get("project");
     activeView = params.get("view") || "script";

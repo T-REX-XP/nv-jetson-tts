@@ -16,6 +16,11 @@ Examples (from the repository root):
         --output results/direction-benchmark/book
 
 Mistral needs TTS_MISTRAL_API_KEY in the environment (see .env.mistral, git-ignored).
+
+Fixture mode (gold-scored runs over results/direction-benchmark/fixtures):
+    python src/benchmarks/benchmark_direction.py \
+        --fixtures results/direction-benchmark/fixtures \
+        --providers rules,mistral --output results/direction-benchmark/runs/2026-12-23-baseline
 """
 
 import argparse
@@ -130,6 +135,74 @@ def side_by_side(reference_plan, plan, limit=400):
     return rows
 
 
+def fixtures_mode(args):
+    """Run every provider over each gold fixture and score the plans."""
+    from src.benchmarks.score_direction import load_fixture, score_plan
+    from src.books.voice_registry import load_catalog
+
+    catalog = load_catalog()["voices"]
+    engines = sorted({voice["engine"] for voice in catalog})
+    if args.engines:
+        engines = [e.strip() for e in args.engines.split(",") if e.strip()]
+    names = [n.strip() for n in args.providers.split(",") if n.strip()]
+    args.output.mkdir(parents=True, exist_ok=True)
+    summary = {"fixtures": {}, "errors": {}}
+    for fixture_path in sorted(args.fixtures.glob("*.json")):
+        fixture = load_fixture(fixture_path)
+        book = dict(fixture["book"])
+        book["engines"] = engines
+        fixture_summary = {}
+        for name in names:
+            key = f"{fixture_path.stem}:{name}"
+            try:
+                provider = get_provider(name, args.rkllm, args.model)
+                if name == "rules":
+                    provider = RulesProvider()
+                started = time.monotonic()
+                plan, meta = run_direction(book, provider, args.model)
+                meta["wall_seconds"] = round(time.monotonic() - started, 3)
+                scores = score_plan(plan, fixture, catalog)
+                run = {
+                    "fixture": fixture_path.name,
+                    "provider": name,
+                    "model": meta.get("model"),
+                    "wall_seconds": meta["wall_seconds"],
+                    "dialogue_groups": meta["dialogue_groups"],
+                    "model_groups": meta["model_groups"],
+                    "infer_errors": meta.get("infer_errors", 0),
+                    "scores": scores,
+                }
+                (args.output / f"{key}.json").write_text(
+                    json.dumps(run, ensure_ascii=False, indent=1), encoding="utf-8")
+                fixture_summary[name] = scores
+                print(f"{key}: accuracy={scores['speaker_accuracy']} "
+                      f"consistency={scores['cast_consistency']} "
+                      f"gender={scores['gender_mapping_correctness']} "
+                      f"emotion={scores['emotion_accuracy']}", flush=True)
+            except ProviderError as error:
+                summary["errors"][key] = str(error)
+                print(f"{key}: FAILED: {error}", flush=True)
+        summary["fixtures"][fixture_path.name] = fixture_summary
+    (args.output / "summary.json").write_text(
+        json.dumps(summary, ensure_ascii=False, indent=1), encoding="utf-8")
+
+    lines = ["# Direction fixture benchmark", "",
+             "| Fixture | Provider | Speaker acc | Cast consistency | Gender mapping | Emotion acc |",
+             "| --- | --- | ---: | ---: | ---: | ---: |"]
+    for fixture_name, providers in summary["fixtures"].items():
+        for name, scores in providers.items():
+            def fmt(value):
+                return "—" if value is None else f"{value:.0%}"
+            lines.append(f"| {fixture_name} | {name} | {fmt(scores['speaker_accuracy'])} | "
+                         f"{fmt(scores['cast_consistency'])} | "
+                         f"{fmt(scores['gender_mapping_correctness'])} | "
+                         f"{fmt(scores['emotion_accuracy'])} |")
+    for key, error in summary["errors"].items():
+        lines += ["", f"**{key} failed:** {error}"]
+    (args.output / "README.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(json.dumps(summary, ensure_ascii=False, indent=1))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, help="Studio-shaped book JSON")
@@ -140,8 +213,15 @@ def main():
     parser.add_argument("--providers", default="rules,mistral")
     parser.add_argument("--model", help="Cloud model id (default: provider preference)")
     parser.add_argument("--rkllm", type=Path, help="RKLLM model directory for the rkllm provider")
+    parser.add_argument("--fixtures", type=Path, help="Directory of gold fixture JSONs (scored mode)")
+    parser.add_argument("--engines", help="Comma-separated engine ids for fixture mode (default: all catalog engines)")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
+    if args.fixtures:
+        if not args.fixtures.is_dir():
+            parser.error(f"fixtures directory not found: {args.fixtures}")
+        fixtures_mode(args)
+        return
     if not args.input and not args.text:
         parser.error("give --input or --text")
 

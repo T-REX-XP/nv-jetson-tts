@@ -49,6 +49,16 @@ its **purpose** and model catalogue:
   the same pages **without saving** and returns a per-clip speaker table
   (`side_by_side`) plus per-run stats. The Studio **Compare side by side**
   button uses it (rules is always the reference column).
+- **Fixture scoring**: pick a gold fixture in the **Fixture** dropdown next to
+  Compare — each successful run is then scored against the hand-verified labels
+  (`speaker accuracy`, `cast consistency`, `gender mapping`, `emotion accuracy`)
+  and the scores appear in the run summary. Fixtures live in
+  `results/direction-benchmark/fixtures/`; the scorer is
+  `src/benchmarks/score_direction.py`.
+- **Promote**: each successful compare run has **Promote book** / **Promote
+  global** buttons that store the config as the direction default. Resolution
+  order for Direct book: explicit request → book default → global default →
+  `TTS_DIRECTION_PROVIDER` env → built-in.
 - **Apply**: `POST /api/studio/projects/{id}/direct` with
   `{provider, model?, chapters?}` runs the chosen provider on the whole book or
   selected chapters and saves the plan (original text is verified unchanged).
