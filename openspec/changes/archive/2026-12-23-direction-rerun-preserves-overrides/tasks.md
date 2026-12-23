@@ -22,5 +22,5 @@
 ## 4. Verify, deploy, archive
 
 - [x] 4.1 Full check battery (cargo fmt/clippy/test, python unittest, ruff, compileall, doc links).
-- [ ] 4.2 Deploy: rebuild bot on Jetson, CI image + CM5 rollout; verify a re-run on a real book preserves a manual cast edit.
-- [ ] 4.3 Update `docs/audiobook-studio.md`; archive this change.
+- [x] 4.2 Deploy: rebuild bot on Jetson, CI image + CM5 rollout; verify a re-run on a real book preserves a manual cast edit.
+- [x] 4.3 Update `docs/audiobook-studio.md`; archive this change.
