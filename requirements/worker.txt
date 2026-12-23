@@ -1,10 +1,12 @@
 # RK3588 (Orange Pi CM5) worker runtime, Python 3.12. See bot/README.md and deploy/README.md.
 numpy==1.26.4
 onnxruntime==1.22.1
-piper-tts==1.9.2
 rknn-toolkit-lite2==2.5.0
 soundfile==0.13.1
 psutil==7.0.0
+# piper-tts intentionally excluded for now (image size): Piper engines skip
+# with a clear log line until it is re-added here. Benchmarks keep it in
+# requirements/benchmark.txt.
 # Ukrainian IPA phonemizer required by the Holos acoustic model (pure Python, pinned commit).
 ipa-uk @ https://github.com/patriotyk/ipa-uk/archive/3faf05ec50fd4880965b6c76f8e479a4f82117f5.tar.gz
 # Context-aware neural stress tagger, ONNX Runtime inference (MIT code, Apache-2.0 weights).

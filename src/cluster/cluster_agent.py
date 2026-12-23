@@ -107,11 +107,18 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def registration(args, identity):
+    """Enrollment request; the advertised port may differ from the bind port
+    when a port mapping (docker-proxy, NAT) sits in front of the node."""
+    return {"id": identity["id"], "name": args.name, "token": identity["token"],
+            "roles": args.roles, "port": args.advertise_port or args.port,
+            "exporter_port": args.exporter_port}
+
+
 def enroll(server, args, identity, path):
     ticket = os.environ.get("TTS_JOIN_TOKEN", "")
     configured = os.environ.get("TTS_COORDINATOR_URL", "").strip()
-    request = {"id": identity["id"], "name": args.name, "token": identity["token"],
-               "roles": args.roles, "port": args.port, "exporter_port": args.exporter_port}
+    request = registration(args, identity)
     enrolled = bool(identity.get("enrolled"))
     while True:
         url = configured or identity.get("coordinator")
@@ -316,6 +323,9 @@ def main():
     parser.add_argument("--roles", default=os.environ.get("TTS_NODE_ROLES", "tts,transcode"))
     parser.add_argument("--bind", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=int(os.environ.get("TTS_NODE_PORT", "8099")))
+    parser.add_argument("--advertise-port", type=int,
+                        default=int(os.environ.get("TTS_NODE_ADVERTISE_PORT", "0")) or None,
+                        help="Port the coordinator should connect to when it differs from --port (port mapping)")
     parser.add_argument("--discovery-port", type=int, default=int(os.environ.get("TTS_DISCOVERY_PORT", "8100")))
     parser.add_argument("--exporter-port", type=int, default=int(os.environ.get("TTS_NODE_EXPORTER_PORT", "0")) or None)
     parser.add_argument("--state", type=Path, default=Path(os.environ.get("TTS_NODE_STATE", "node-state")))

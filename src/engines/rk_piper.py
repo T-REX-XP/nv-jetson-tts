@@ -9,11 +9,19 @@ from pathlib import Path
 
 import numpy as np
 import onnxruntime as ort
-from piper_tts import PiperConfig, PiperVoice
+
+try:
+    from piper_tts import PiperConfig, PiperVoice
+except ImportError:
+    # piper-tts is excluded from the worker image for now (size); Piper
+    # engines skip with a clear log line until it is re-added.
+    PiperConfig = PiperVoice = None
 
 
 class StreamingPiper:
     def __init__(self, encoder, decoder, config, short_decoder=None, window=30, context=8, threads=2):
+        if PiperVoice is None:
+            raise RuntimeError("piper-tts is not installed; Piper engines are unavailable")
         opts = ort.SessionOptions()
         opts.intra_op_num_threads = threads
         opts.inter_op_num_threads = 1

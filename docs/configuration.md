@@ -51,6 +51,7 @@ Set in `~/.config/jetson-tts-bot.env` (created by `bot/install-service.sh`):
 | `TTS_JOIN_TOKEN` | worker | One-time enrollment invitation (remove after enrollment) |
 | `TTS_COORDINATOR_URL` | worker | Skip UDP discovery when set |
 | `TTS_NODE_PORT`, `TTS_DISCOVERY_PORT` | worker | HTTP 8099 / UDP 8100 |
+| `TTS_NODE_ADVERTISE_PORT` | worker | Port the coordinator connects to when a port mapping sits in front (default: same as `TTS_NODE_PORT`) |
 | `TTS_NODE_HOME` | worker | Persistent identity + models (`identity/identity.json`, `models/`) |
 | `TTS_SHARED_HOST` | storage node | Exported shared path for the artifact volume |
 | `TTS_PREPARE_SUPERTONIC` | worker | `1` downloads Supertonic bundles on first start |
