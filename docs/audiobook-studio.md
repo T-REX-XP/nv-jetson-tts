@@ -53,6 +53,27 @@ its **purpose** and model catalogue:
   `{provider, model?, chapters?}` runs the chosen provider on the whole book or
   selected chapters and saves the plan (original text is verified unchanged).
 
+### Re-running direction (force)
+
+Once a book is directed, the Studio shows a **Re-run (keep cast edits)**
+checkbox next to the direction controls. With it checked, **Direct book**
+re-runs the chosen provider on the whole book (`force: true`):
+
+- Manual per-speaker cast edits (engine/voice/speed) are stored as overrides
+  (`studio_cast_overrides`) and re-applied after every re-run — they win over
+  automatic mapping and travel to worker nodes inside the direction input.
+- Only clips whose speaker, voice or text changed lose their rendered audio;
+  unchanged clips keep it, and the export is invalidated only when something
+  actually changed.
+- Re-run is refused while render jobs are active; pins whose engine is offline
+  keep the plan voice and are flagged in the direction summary
+  (`production.cast_warnings`).
+- Without the checkbox, whole-book re-run on a directed book is still refused
+  (HTTP 409); chapter-scoped direction works as before.
+
+Segment ids are regenerated on every re-run — integrations must track clips by
+`(chapter_id, ordinal)` or source clip id, never by segment id.
+
 Cloud/rules direction runs **on the coordinator** through
 `src/books/cloud_direction.py` (subprocess with `TTS_PYTHON`), so it works even
 when the CM5 worker is offline. Benchmarks:
