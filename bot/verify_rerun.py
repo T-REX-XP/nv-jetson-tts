@@ -117,10 +117,12 @@ try:
     assert status == 409, (status, resp)
     results["steps"].append("non-force re-run refused with 409")
 
-    # 4. Render one Narrator clip (unchanged across re-runs).
+    # 4. Render one Narrator clip (unchanged across re-runs). Segment ids are
+    # regenerated on every re-run, so track it by (chapter_id, ordinal).
     narrator_clip = next(
         s for s in proj["segments"] if s["speaker"] == "Narrator" and s["state"] == "draft"
     )
+    narrator_key = (narrator_clip["chapter_id"], narrator_clip["ordinal"])
     status, resp = call("POST", f"/projects/{pid}/render", {"segment_id": narrator_clip["id"]})
     assert status == 200 and resp.get("queued") == 1, resp
     wait_segment(pid, narrator_clip["id"], "completed")
@@ -160,8 +162,10 @@ try:
     assert prod.get("cast_warnings") == [], prod.get("cast_warnings")
     results["steps"].append("cast_warnings empty (engine online)")
 
-    segments = {s["id"]: s for s in proj["segments"]}
-    narrator_now = segments[narrator_clip["id"]]
+    segments = proj["segments"]
+    narrator_now = next(
+        s for s in segments if (s["chapter_id"], s["ordinal"]) == narrator_key
+    )
     results["narrator_clip_state"] = narrator_now["state"]
     assert narrator_now["state"] == "completed", narrator_now
     results["steps"].append("unchanged rendered clip kept its audio (selective invalidation)")
