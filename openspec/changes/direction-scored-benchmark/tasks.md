@@ -13,7 +13,7 @@
 ## 3. CLI benchmark and evidence
 
 - [x] 3.1 Extend the benchmark runner to execute N configs over fixtures and write `results/direction-benchmark/runs/*.json`.
-- [ ] 3.2 Produce a baseline report for rules vs mistral (if key configured) and commit it as evidence.
+- [x] 3.2 Produce a baseline report for rules vs mistral (if key configured) and commit it as evidence.
 
 ## 4. Compare UI scoring and promotion
 
