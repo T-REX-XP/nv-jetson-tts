@@ -24,6 +24,7 @@ jobs:
   worker:
     name: Worker image (linux/arm64 -> GHCR)
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -62,3 +63,9 @@ jobs:
           # dockerd 20.10 on the PocketCloud predates OCI attestations.
           provenance: false
           sbom: false
+
+      - name: Report pulled image size
+        run: |
+          docker pull ghcr.io/t-rex-xp/nv-jetson-tts/worker:latest
+          docker image inspect ghcr.io/t-rex-xp/nv-jetson-tts/worker:latest \
+            --format 'worker:latest size = {{.Size}} bytes'
