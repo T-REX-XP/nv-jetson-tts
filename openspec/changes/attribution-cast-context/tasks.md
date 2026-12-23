@@ -18,8 +18,8 @@
 
 ## 4. Measurement
 
-- [ ] 4.1 Run `direction-scored-benchmark` fixtures before/after; commit both JSON reports under `results/direction-benchmark/runs/`.
-- [ ] 4.2 Record the measured delta in the change archive notes.
+- [x] 4.1 Run `direction-scored-benchmark` fixtures before/after; commit both JSON reports under `results/direction-benchmark/runs/`.
+- [x] 4.2 Record the measured delta in the change archive notes.
 
 ## 5. Verify, deploy, archive
 

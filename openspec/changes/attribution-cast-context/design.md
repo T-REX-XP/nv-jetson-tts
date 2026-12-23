@@ -33,3 +33,19 @@
 - Local RKLLM 1.5B quality for Ukrainian literary attribution is limited — cloud provider recommended for best results; rules fallback behavior preserved for offline use.
 - Chapter-sized batches increase per-call latency vs 3-group batches — bounded by the character cap; measured in the benchmark.
 - Existing saved plans keep old labels until re-run (force re-run from change 2) — documented in the UI.
+
+## Measured delta (task 4.2, 2026-12-23)
+
+Gold fixtures, speaker accuracy, before (`runs/2026-12-23-baseline`) →
+after (`runs/2026-12-23-after-attribution`):
+
+- mistral: explicit-tags 1.0→1.0, pronoun-turns 0.778→**1.0** (batching +
+  cast list + history fixed unattributed turns and the c7 hard case),
+  collective-narration 1.0→1.0. Average 0.926→**1.0**.
+- rules: explicit-tags 1.0→1.0, pronoun-turns 0.889→0.889, collective
+  0.857→**0.714** — the removed blind `previous` inheritance turns one
+  previously-(silently-)correct clip into an honest low-confidence review
+  item. Average 0.915→0.868.
+
+Net: model attribution strictly better; rules trade silent luck for honest
+review-queue entries.

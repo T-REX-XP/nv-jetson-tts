@@ -1,0 +1,76 @@
+{
+ "fixtures": {
+  "collective-narration.json": {
+   "rules": {
+    "speaker_accuracy": 0.7143,
+    "cast_consistency": 0.6667,
+    "gender_mapping_correctness": 1.0,
+    "emotion_accuracy": 1.0,
+    "disagreements": [
+     {
+      "source_id": "c4",
+      "gold_speaker": "Звірі",
+      "plan_speaker": "Хто"
+     },
+     {
+      "source_id": "c6",
+      "gold_speaker": "Звірі",
+      "plan_speaker": "Їжак"
+     }
+    ],
+    "clips_scored": 7
+   },
+   "mistral": {
+    "speaker_accuracy": 1.0,
+    "cast_consistency": 1.0,
+    "gender_mapping_correctness": 1.0,
+    "emotion_accuracy": 1.0,
+    "disagreements": [],
+    "clips_scored": 7
+   }
+  },
+  "explicit-tags.json": {
+   "rules": {
+    "speaker_accuracy": 1.0,
+    "cast_consistency": 1.0,
+    "gender_mapping_correctness": 1.0,
+    "emotion_accuracy": 1.0,
+    "disagreements": [],
+    "clips_scored": 8
+   },
+   "mistral": {
+    "speaker_accuracy": 1.0,
+    "cast_consistency": 1.0,
+    "gender_mapping_correctness": 1.0,
+    "emotion_accuracy": 1.0,
+    "disagreements": [],
+    "clips_scored": 8
+   }
+  },
+  "pronoun-turns.json": {
+   "rules": {
+    "speaker_accuracy": 0.8889,
+    "cast_consistency": 0.6667,
+    "gender_mapping_correctness": 1.0,
+    "emotion_accuracy": 1.0,
+    "disagreements": [
+     {
+      "source_id": "c7",
+      "gold_speaker": "Сорока",
+      "plan_speaker": "Хай"
+     }
+    ],
+    "clips_scored": 9
+   },
+   "mistral": {
+    "speaker_accuracy": 1.0,
+    "cast_consistency": 1.0,
+    "gender_mapping_correctness": 1.0,
+    "emotion_accuracy": 1.0,
+    "disagreements": [],
+    "clips_scored": 9
+   }
+  }
+ },
+ "errors": {}
+}
