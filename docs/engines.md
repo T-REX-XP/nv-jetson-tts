@@ -104,6 +104,24 @@ dictionary-only, 7.3 ms/sentence on the CM5 —
 [results/stress-benchmark](../results/stress-benchmark/README.md) and
 [model-radar.md](model-radar.md).
 
+### mova-tts batch lane (RTF-gated, admitted)
+
+[mova-tts](https://huggingface.co/Mikhailo/mova-tts) (NeuTTS-Air fine-tune,
+0.7 B, Apache-2.0) runs on the CM5 CPU as a GGUF Q8_0 through llama.cpp, behind
+the `mova` compose profile sidecar (`deploy/mova.Dockerfile` +
+`deploy/compose.mova.yaml`) — the same batch-lane sidecar pattern proposed for
+fish-speech. The prescribed mova-tts package samples on top of llama.cpp logits
+and decodes through the NeuCodec ONNX decoder; front-end included, the spike
+measured **median RTF 3.368** over the fixed direction-benchmark paragraphs
+(repeats 3.014–3.42, all takes valid, watermark on, 4 threads) — the ≤ 20 gate
+passes with a wide margin, so a ~1 hour audiobook chapter set renders in ~5.6
+overnight CPU hours. Evidence: [results/mova-tts/README.md](../results/mova-tts/README.md)
+produced by `src/benchmarks/mova_rtf_cm5.py`. Engine id `mova-tts`, 24 kHz,
+speeds [1.0], styles ["neutral"]; the worker registers it only while the
+sidecar answers `/health`, and curated preset narrator voices (tetiana,
+mykyta, oleksa — no cloning in this change) are in
+`src/books/voices.catalog.json`.
+
 ## Workstation reference
 
 `results/workstation*` establish the x86 CPU reference and verify exported

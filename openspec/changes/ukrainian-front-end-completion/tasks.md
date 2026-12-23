@@ -8,9 +8,9 @@
 
 ## 2. mova-tts engine (gated)
 
-- [ ] 2.1 Spike on CM5: llama.cpp aarch64 + pinned GGUF, RTF harness over the reference paragraphs, `results/mova-tts/rtf-cm5.json`; proceed only at median RTF ≤ 20.
-- [ ] 2.2 `deploy/mova.Dockerfile` + `compose.mova.yaml` (profile `mova`): HTTP sidecar (/health, render → WAV), main image untouched.
-- [ ] 2.3 Worker client (batch lane) + engine registration + catalog narrator voices with genders; docs (model-preparation, engines, licenses).
+- [x] 2.1 Spike on CM5: llama.cpp aarch64 + pinned GGUF, RTF harness over the reference paragraphs, `results/mova-tts/rtf-cm5.json`; proceed only at median RTF ≤ 20.
+- [x] 2.2 `deploy/mova.Dockerfile` + `compose.mova.yaml` (profile `mova`): HTTP sidecar (/health, render → WAV), main image untouched.
+- [x] 2.3 Worker client (batch lane) + engine registration + catalog narrator voices with genders; docs (model-preparation, engines, licenses).
 
 ## 3. Verify, deploy, archive
 

@@ -12,7 +12,6 @@ import time
 import sys
 import shutil
 import tempfile
-import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -22,6 +21,7 @@ import psutil
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # repository root
 
 from src.books.book_production import direct_book, mix_book, MAX_ARCHIVE
+from src.cluster.mova_client import MOVA_VOICES, MovaSidecar
 from src.engines.grainspeech_backend import GrainSpeech, VOICES as GRAIN_VOICES
 from src.engines.holos_accelerated import HolosRknn, VOICES as HOLOS_VOICES
 from src.engines.rk_piper import StreamingPiper
@@ -30,51 +30,6 @@ from src.engines.supertonic_backend import Supertonic, VOICES as SUPERTONIC_VOIC
 
 ENGINES = {"piper-rknn-lada": ("lada", {"lada": 0}),
            "piper-rknn-medium": ("medium", {"lada": 0, "mykyta": 1, "tetiana": 2})}
-
-MOVA_VOICES = ("tetiana", "mykyta", "oleksa")
-
-
-class MovaSidecar:
-    """HTTP client for the mova-tts sidecar (batch lane): llama.cpp + NeuCodec
-    on the CM5 CPU, streaming the worker's own NDJSON event protocol back."""
-
-    rate = 24000
-    max_chars = 220  # the sidecar packs sentences itself; one request per piece
-
-    def __init__(self, url, token, timeout=1800):
-        self.url, self.token, self.timeout = url.rstrip("/"), token, timeout
-
-    @staticmethod
-    def available(url, token):
-        try:
-            request = urllib.request.Request(url.rstrip("/") + "/health",
-                                             headers={"Authorization": "Bearer " + token})
-            with urllib.request.urlopen(request, timeout=3) as response:
-                return response.status == 200
-        except OSError:
-            return False
-
-    def close(self):
-        pass
-
-    def stream(self, text, speaker=None, speed=1.0, **_):
-        if speed != 1.0:
-            raise ValueError("mova-tts supports its native speech speed")
-        request = urllib.request.Request(
-            self.url + "/render", method="POST",
-            data=json.dumps({"text": text, "voice": speaker}).encode(),
-            headers={"Authorization": "Bearer " + self.token,
-                     "Content-Type": "application/json"})
-        with urllib.request.urlopen(request, timeout=self.timeout) as response:
-            for line in response:
-                event = json.loads(line)
-                if event["type"] == "audio":
-                    pcm = base64.b64decode(event["pcm"])
-                    yield np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32767.0
-                elif event["type"] == "error":
-                    raise RuntimeError(event.get("message", "mova-tts sidecar render failed"))
-                elif event["type"] == "done":
-                    return
 
 
 def parts(text, limit=240):

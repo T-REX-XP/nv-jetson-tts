@@ -27,6 +27,31 @@ Model files are persistent under `TTS_NODE_HOME/models`. Copy the existing `supe
 
 The Compose services use host networking so discovery and callbacks work across hosts. Keep the worker, coordinator, discovery and exporter ports on the trusted private network. The existing coordinator's HTTP API should stay on that network or behind an authenticated TLS/VPN deployment.
 
+## mova-tts sidecar (batch lane, optional)
+
+The `mova` profile adds a second container next to the speech worker: the
+[mova-tts](https://huggingface.co/Mikhailo/mova-tts) GGUF engine (Ukrainian
+audiobook narration, llama.cpp on the CPU, 24 kHz). It binds `127.0.0.1:8300`
+and streams the same NDJSON events the worker sends to the coordinator; the
+worker registers the `mova-tts` engine only while the sidecar answers
+`/health` with the matching token. Prepare the model volume first (pinned GGUF
+plus the gated NeuCodec decoder — see
+[model-preparation.md](../docs/model-preparation.md)), then:
+
+```bash
+scripts/prepare-cm5-mova.sh          # or MOVA_DECODER=/path/to/model.onnx
+docker compose --env-file node.env \
+  -f compose.yaml -f compose.mova.yaml \
+  --profile worker --profile mova up -d --build
+```
+
+Set a `TTS_MOVA_TOKEN` of at least 32 characters in `node.env`; both the
+sidecar and the worker receive it through `compose.mova.yaml`. Renders are
+slow (measured median RTF 3.37 on the CM5 — see
+[results/mova-tts](../results/mova-tts/README.md)), so the engine is a batch
+lane voice: one render at a time, no speed control, styles limited to neutral.
+Smoke-check the sidecar with `python scripts/smoke-mova-sidecar.py`.
+
 ## Device roles
 
 | Role | Function |

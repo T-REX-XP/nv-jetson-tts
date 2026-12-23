@@ -13,6 +13,9 @@ audio.
 | Supertonic 3 | [Supertone/supertonic-3](https://huggingface.co/Supertone/supertonic-3) | **OpenRAIL-M** |
 | Supertonic RKNN conversion | [Sail2Dream/supertonic-rknn-rk3588](https://huggingface.co/Sail2Dream/supertonic-rknn-rk3588) | See upstream model card |
 | GrainSpeech / TalkToMe voices | [d4rkmen/talktome](https://github.com/d4rkmen/talktome) | Voice provenance described upstream |
+| mova-tts (GGUF) + mova-tts package | [Mikhailo/mova-tts](https://huggingface.co/Mikhailo/mova-tts) / [MykhailoMS/mova-tts](https://github.com/MykhailoMS/mova-tts) | **Apache-2.0** (fine-tune of Apache-2.0 NeuTTS-Air; vendored ipa-uk is MIT) |
+| NeuCodec encoder/decoder | [neuphonic/neucodec](https://huggingface.co/neuphonic/neucodec) | **Apache-2.0**, gated repo (accept terms once) |
+| mova-tts preset voices (tetiana, mykyta, oleksa, lada) | [OpenTTS datasets](https://huggingface.co/datasets/speech-uk/opentts-tetiana) | **Apache-2.0** (recordings of real speakers, published as OpenTTS) |
 | Ukrainian word-stress dictionary | [lang-uk/ukrainian-word-stress](https://github.com/lang-uk/ukrainian-word-stress) | See upstream repository |
 | ipa-uk | [patriotyk/ipa-uk](https://github.com/patriotyk/ipa-uk) | See upstream repository |
 | Audiobooker / AI Storyteller checkouts | linked from their upstream repos | Their own licenses apply to the demo scenes |

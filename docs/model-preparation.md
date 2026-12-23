@@ -52,6 +52,35 @@ Install the matching Rockchip `librknnrt.so` from the
 library path, and the worker service with `scripts/install-cm5-service.sh`
 (see [bot/README.md](../bot/README.md) and [deploy/README.md](../deploy/README.md)).
 
+## mova-tts sidecar models (RK3588 batch lane)
+
+`scripts/prepare-cm5-mova.sh` fills the sidecar volume (`TTS_MOVA_HOME`,
+default `/opt/jetson-tts-worker/state/mova`) that `deploy/compose.mova.yaml`
+mounts at `/var/lib/mova`:
+
+- `mova-tts-Q8_0.gguf` (802,658,528 bytes) from the public
+  [Mikhailo/mova-tts](https://huggingface.co/Mikhailo/mova-tts) repo, pinned to
+  revision `281164c6b17fff77d5fdcc28db20ea19ee4c812b`, sha256
+  `7c5bae961ae1c94b6f0b13cdce30b1310f3d23ae686d9c607d765ed8da5957da` (measured
+  on the CM5, recorded in [../results/mova-tts/rtf-cm5.json](../results/mova-tts/rtf-cm5.json)).
+- The [NeuCodec ONNX decoder](https://huggingface.co/neuphonic/neucodec-onnx-decoder)
+  (revision `ac01424f74ea25b245132252168e2191b3d859fa`, sha256
+  `2a43d034d7537a9251c547eba77204c3c77de7f1fb918ed494b6b71ba400ecd1`)
+  pre-seeded into a Hugging Face cache under `hf-cache/` so the sidecar can run
+  with `HF_HUB_OFFLINE=1`. The decoder repo is **gated**: accept the terms once
+  (granted immediately) and export `HF_TOKEN`, or set `MOVA_DECODER` to an
+  existing `model.onnx` copy (e.g. from the Jetson research cache).
+
+```bash
+HF_TOKEN=… scripts/prepare-cm5-mova.sh   # or MOVA_DECODER=/path/to/model.onnx
+docker compose --env-file node.env -f compose.yaml -f compose.mova.yaml \
+  --profile worker --profile mova up -d --build
+```
+
+The front-end models (naholos tagger, m2m100 verbalization) download into the
+same HF cache on first use; the [RTF spike](../results/mova-tts/README.md) ran
+fully offline after they were fetched once.
+
 ## Compose worker image
 
 The RK3588 Compose image downloads the verified Supertonic 3 bundles itself on

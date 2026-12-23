@@ -1,0 +1,97 @@
+{
+  "gate": {
+    "threshold": 20,
+    "metric": "median RTF over all repeats",
+    "median_rtf": 3.368,
+    "passed": true
+  },
+  "environment": {
+    "machine": "aarch64",
+    "cpu_count": 8,
+    "threads": 4,
+    "device": "cpu",
+    "python": "3.13.5",
+    "packages": {
+      "mova_tts": "0.2.4",
+      "llama_cpp": null,
+      "torch": "2.11.0+cpu",
+      "onnxruntime": "1.32.0",
+      "ctranslate2": "4.9.4"
+    },
+    "hf_hub_offline": true
+  },
+  "model": {
+    "gguf": "/root/mova-models/mova-tts-Q8_0.gguf",
+    "gguf_sha256": "7c5bae961ae1c94b6f0b13cdce30b1310f3d23ae686d9c607d765ed8da5957da",
+    "gguf_bytes": 802658528,
+    "revision": "281164c6b17fff77d5fdcc28db20ea19ee4c812b",
+    "load_seconds": 49.58,
+    "voice_preset": "tetiana",
+    "seed": 42,
+    "watermark": true
+  },
+  "paragraphs": [
+    {
+      "name": "war-prologue",
+      "chars": 471,
+      "audio_seconds": 34.52,
+      "repeats": [
+        {
+          "repeat": 0,
+          "wall_seconds": 104.04,
+          "audio_seconds": 34.52,
+          "rtf": 3.014,
+          "last_ok": true
+        },
+        {
+          "repeat": 1,
+          "wall_seconds": 111.463,
+          "audio_seconds": 34.52,
+          "rtf": 3.229,
+          "last_ok": true
+        },
+        {
+          "repeat": 2,
+          "wall_seconds": 115.907,
+          "audio_seconds": 34.52,
+          "rtf": 3.358,
+          "last_ok": true
+        }
+      ],
+      "median_rtf": 3.229,
+      "sample_wav": "war-prologue-repeat.wav"
+    },
+    {
+      "name": "explicit-tags-joined",
+      "chars": 298,
+      "audio_seconds": 23.11,
+      "repeats": [
+        {
+          "repeat": 0,
+          "wall_seconds": 78.071,
+          "audio_seconds": 23.11,
+          "rtf": 3.378,
+          "last_ok": true
+        },
+        {
+          "repeat": 1,
+          "wall_seconds": 78.673,
+          "audio_seconds": 23.11,
+          "rtf": 3.404,
+          "last_ok": true
+        },
+        {
+          "repeat": 2,
+          "wall_seconds": 79.033,
+          "audio_seconds": 23.11,
+          "rtf": 3.42,
+          "last_ok": true
+        }
+      ],
+      "median_rtf": 3.404,
+      "sample_wav": "explicit-tags-joined-repeat.wav"
+    }
+  ],
+  "median_rtf": 3.368,
+  "max_rtf": 3.42
+}

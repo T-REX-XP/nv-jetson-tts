@@ -31,6 +31,13 @@
   (`/health`, render endpoint returning WAV). Engine id `mova-tts`,
   `remote_engine()` semantics like other CM5 engines; batch lane, long
   timeout; studio visibility only when the sidecar is healthy.
+  As built (task 2.2): the render endpoint returns the worker's own NDJSON
+  event stream (base64 PCM16 chunks + done) instead of one monolithic WAV
+  body — the coordinator kills worker streams with no data for 60 s, and
+  per-section WAV responses would stall past that at measured RTFs; the
+  worker's existing render handler then proxies the chunks unchanged.
+  The runner is the prescribed mova-tts PyPI package (its HF-identical
+  sampling), not raw llama-cli samplers.
 - **Voices**: mova-tts ships narrator voices (and cloning refs); expose 2-3
   curated narrator voices (male/female) in the catalog; cloning out of scope.
 - **Gate evidence**: `results/mova-tts/rtf-cm5.json` from a repo script;
