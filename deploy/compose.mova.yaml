@@ -1,0 +1,27 @@
+services:
+  # mova-tts sidecar (batch lane): streams NDJSON audio events on 127.0.0.1:8300,
+  # the same protocol the worker streams to the coordinator. Enable with
+  # --profile mova alongside the base file; TTS_MOVA_TOKEN must match the
+  # worker's TTS_MOVA_TOKEN. Models live on the volume (scripts/prepare-cm5-mova.sh).
+  mova:
+    profiles: [mova]
+    build:
+      context: .
+      dockerfile: deploy/mova.Dockerfile
+    network_mode: host
+    init: true
+    restart: unless-stopped
+    environment:
+      MOVA_BIND: ${MOVA_BIND:-127.0.0.1:8300}
+      MOVA_TTS_TOKEN: ${TTS_MOVA_TOKEN:-}
+      MOVA_THREADS: ${MOVA_THREADS:-4}
+    volumes:
+      - ${TTS_MOVA_HOME:-./state/mova}:/var/lib/mova
+    security_opt: [no-new-privileges:true]
+
+  # The worker gains the mova-tts remote engine only while the sidecar answers
+  # /health with the same token (registration is skipped otherwise).
+  node:
+    environment:
+      TTS_MOVA_SIDECAR_URL: ${TTS_MOVA_SIDECAR_URL:-http://127.0.0.1:8300}
+      TTS_MOVA_TOKEN: ${TTS_MOVA_TOKEN:-}

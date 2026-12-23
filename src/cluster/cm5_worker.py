@@ -12,6 +12,7 @@ import time
 import sys
 import shutil
 import tempfile
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -29,6 +30,51 @@ from src.engines.supertonic_backend import Supertonic, VOICES as SUPERTONIC_VOIC
 
 ENGINES = {"piper-rknn-lada": ("lada", {"lada": 0}),
            "piper-rknn-medium": ("medium", {"lada": 0, "mykyta": 1, "tetiana": 2})}
+
+MOVA_VOICES = ("tetiana", "mykyta", "oleksa")
+
+
+class MovaSidecar:
+    """HTTP client for the mova-tts sidecar (batch lane): llama.cpp + NeuCodec
+    on the CM5 CPU, streaming the worker's own NDJSON event protocol back."""
+
+    rate = 24000
+    max_chars = 220  # the sidecar packs sentences itself; one request per piece
+
+    def __init__(self, url, token, timeout=1800):
+        self.url, self.token, self.timeout = url.rstrip("/"), token, timeout
+
+    @staticmethod
+    def available(url, token):
+        try:
+            request = urllib.request.Request(url.rstrip("/") + "/health",
+                                             headers={"Authorization": "Bearer " + token})
+            with urllib.request.urlopen(request, timeout=3) as response:
+                return response.status == 200
+        except OSError:
+            return False
+
+    def close(self):
+        pass
+
+    def stream(self, text, speaker=None, speed=1.0, **_):
+        if speed != 1.0:
+            raise ValueError("mova-tts supports its native speech speed")
+        request = urllib.request.Request(
+            self.url + "/render", method="POST",
+            data=json.dumps({"text": text, "voice": speaker}).encode(),
+            headers={"Authorization": "Bearer " + self.token,
+                     "Content-Type": "application/json"})
+        with urllib.request.urlopen(request, timeout=self.timeout) as response:
+            for line in response:
+                event = json.loads(line)
+                if event["type"] == "audio":
+                    pcm = base64.b64decode(event["pcm"])
+                    yield np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32767.0
+                elif event["type"] == "error":
+                    raise RuntimeError(event.get("message", "mova-tts sidecar render failed"))
+                elif event["type"] == "done":
+                    return
 
 
 def parts(text, limit=240):
@@ -106,6 +152,13 @@ class Runtime:
         holos, research = models / "holos-rknn", Path(__file__).resolve().parents[2]
         if HolosRknn.available(holos, research):
             self.load_optional("holos-rknn-acoustic", lambda: HolosRknn(holos, research), HOLOS_VOICES, verify_models, allow_missing)
+        mova_url = os.environ.get("TTS_MOVA_SIDECAR_URL", "http://127.0.0.1:8300")
+        mova_token = os.environ.get("TTS_MOVA_TOKEN", "")
+        if MovaSidecar.available(mova_url, mova_token):
+            self.load_optional("mova-tts", lambda: MovaSidecar(mova_url, mova_token),
+                               MOVA_VOICES, verify_models, allow_missing)
+        else:
+            print("Skipping mova-tts: sidecar not reachable", flush=True)
 
     def load_optional(self, name, factory, voices, verify, allow_missing):
         engine = None
@@ -187,8 +240,8 @@ class Handler(BaseHTTPRequestHandler):
             speed = float(req["speed"])
             if speed not in (0.8, 1.0, 1.2, 1.5) or req.get("style") != "neutral":
                 raise ValueError("Unsupported speed or style")
-            if isinstance(engine, GrainSpeech) and speed != 1.0:
-                raise ValueError("GrainSpeech supports its native speech speed")
+            if isinstance(engine, (GrainSpeech, MovaSidecar)) and speed != 1.0:
+                raise ValueError("Engine supports its native speech speed")
             sections = list(parts(text, getattr(engine, "max_chars", 240)))
             if not sections:
                 raise ValueError("Empty text")

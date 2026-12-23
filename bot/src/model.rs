@@ -41,6 +41,7 @@ const HOLOS_VOICES: &[&str] = &[
     "female-mezzo-young-light",
     "male-bass-adult-ringing",
 ];
+const MOVA_VOICES: &[&str] = &["tetiana", "mykyta", "oleksa"];
 
 pub const ENGINES: &[Engine] = &[
     Engine {
@@ -160,13 +161,22 @@ pub const ENGINES: &[Engine] = &[
         backend: "RK3588 CPU (NEON)",
         speeds: &[1.0],
     },
+    Engine {
+        id: "mova-tts",
+        name: "mova-tts",
+        language: "Ukrainian",
+        voices: MOVA_VOICES,
+        styles: &["neutral"],
+        backend: "RK3588 CPU (llama.cpp)",
+        speeds: &[1.0],
+    },
 ];
 
 pub fn engine(id: &str) -> Option<&'static Engine> {
     ENGINES.iter().find(|e| e.id == id)
 }
 pub fn remote_engine(id: &str) -> bool {
-    id.contains("-rknn-") || id.contains("-cm5-")
+    id.contains("-rknn-") || id.contains("-cm5-") || id == "mova-tts"
 }
 pub fn node_pause_key(remote: bool) -> &'static str {
     if remote {
@@ -177,9 +187,12 @@ pub fn node_pause_key(remote: bool) -> &'static str {
 }
 pub fn stream_rate(id: &str) -> Option<u32> {
     match id {
-        "liltts-gpu" | "liltts-cpu" | "holos-int8" | "holos-cuda" | "holos-rknn-acoustic" => {
-            Some(24000)
-        }
+        "liltts-gpu"
+        | "liltts-cpu"
+        | "holos-int8"
+        | "holos-cuda"
+        | "holos-rknn-acoustic"
+        | "mova-tts" => Some(24000),
         "piper-rknn-lada" | "piper-lada" => Some(16000),
         "piper-rknn-medium" | "piper-medium" | "piper-english" | "grainspeech-cm5-native" => {
             Some(22050)

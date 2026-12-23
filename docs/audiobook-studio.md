@@ -24,6 +24,23 @@ implementation plan: [bot/AUDIOBOOK_STUDIO_PLAN.md](../bot/AUDIOBOOK_STUDIO_PLAN
    same persistent queue as Telegram; **Export M4B** produces a chaptered
    audiobook with metadata.
 
+## Clips, splitting and tags
+
+Imported text becomes clips with a **sentence-aware splitter**: whole
+sentences are packed up to 600 characters (a longer single sentence is
+force-split at word boundaries and logged), a short trailing fragment
+(< 120 chars) merges into the previous clip (up to +200 overage), and
+dialogue lines starting with «—» stay whole with their speech tag. Speech
+tags («— сказала Олена.») are **metadata, never synthesized**: a plan's tag
+spans carry `method: "tag"`, are stored as `tag_text` on the spoken
+segment's row, and render as a small annotation in the clip list. Each
+source clip's original text is kept (`source_text`), so **re-runs read the
+original, unsplit text** and keep their attribution anchors.
+
+Playback: every rendered clip has an inline play button, and each chapter a
+**Play** control that plays all rendered clips in order (single stream,
+current clip highlighted).
+
 ## Direction providers (speaker/emotion split)
 
 **Direct book** analyzes speakers, emotions and scene cues. Large books must

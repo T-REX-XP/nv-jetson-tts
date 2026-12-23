@@ -20,5 +20,5 @@
 ## 4. Verify, deploy, archive
 
 - [x] 4.1 Full check battery (cargo fmt/clippy/test, python unittest, ruff, compileall, JS syntax, doc links).
-- [ ] 4.2 Deploy bot (Jetson) — no worker image change unless src/books changed (then CI image + CM5 rollout); verify on a throwaway import that sentences stay whole and tags are not voiced.
-- [ ] 4.3 Update docs (audiobook-studio + benchmarking evidence note); archive this change.
+- [x] 4.2 Deploy bot (Jetson) — no worker image change unless src/books changed (then CI image + CM5 rollout); verify on a throwaway import that sentences stay whole and tags are not voiced.
+- [x] 4.3 Update docs (audiobook-studio + benchmarking evidence note); archive this change.

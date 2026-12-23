@@ -523,6 +523,39 @@
       "tier": 1,
       "backend": "RK3588 CPU (NEON)",
       "source": "curated"
+    },
+    {
+      "engine": "mova-tts",
+      "voice": "tetiana",
+      "gender": "female",
+      "age": "unknown",
+      "timbre": "",
+      "language": "uk",
+      "tier": 3,
+      "backend": "RK3588 CPU (llama.cpp)",
+      "source": "upstream:mova-tts"
+    },
+    {
+      "engine": "mova-tts",
+      "voice": "mykyta",
+      "gender": "male",
+      "age": "unknown",
+      "timbre": "",
+      "language": "uk",
+      "tier": 3,
+      "backend": "RK3588 CPU (llama.cpp)",
+      "source": "upstream:mova-tts"
+    },
+    {
+      "engine": "mova-tts",
+      "voice": "oleksa",
+      "gender": "male",
+      "age": "unknown",
+      "timbre": "",
+      "language": "uk",
+      "tier": 2,
+      "backend": "RK3588 CPU (llama.cpp)",
+      "source": "upstream:mova-tts"
     }
   ]
 }
