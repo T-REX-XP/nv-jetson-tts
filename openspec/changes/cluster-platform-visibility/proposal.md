@@ -38,6 +38,18 @@ do not show gender even though the catalog knows it.
 4. **Gender badges in voice dropdowns**: male = blue dot, female = pink dot
    (from the catalog `gender` field) in the narrator pin, per-speaker cast
    editor, and casting catalog table rows; unknown = neutral dot.
+5. **System report per node** (user request): the nodes UI shows a compact
+   system report per node — software version (agent/bot build), CPU arch and
+   SoC, disk free/total, memory used/total, uptime — from the health payload
+   (`platform` from this change; version/uptime/memory mostly already
+   reported; the agent gains a version field = git sha or package version).
+6. **Engines union guarantee** (user request): the studio-facing engine list
+   SHALL be the union of every ONLINE node's advertised engines plus the
+   coordinator's own, refreshed from health without a restart; engines
+   advertised by nodes but missing from the bot's static registry still
+   appear (metadata from the registry when available, engine id + node names
+   otherwise), so a node offering a new model is selectable without a bot
+   update.
 
 ## Non-Goals
 

@@ -51,6 +51,22 @@
   add a colored dot span (existing badge classes + two new accent classes in
   the stylesheet if needed — CSP-safe, in the CSS the app already ships)
   keyed male=#3b82f6-ish blue, female=#ec4899-ish pink, unknown=gray.
+- **System report**: the agent's health payload gains `version` (git sha of
+  the running code, read from a version file baked at image build or
+  `identity`), joining the existing uptime/memory/storage/telemetry fields;
+  the nodes UI renders a compact report block per node (version, arch · SoC,
+  disk, memory, uptime). The bot reports its own version in the cluster
+  status.
+- **Engines union**: `cluster::engines()` already unions configured +
+  advertised engines but FILTERS by the static ENGINES registry — advertised
+  ids without a registry entry are dropped today. Change: keep a registry
+  lookup for metadata but pass through unregistered advertised ids with
+  synthesized metadata (name = id, empty voices/styles); the studio engine
+  dropdowns then list them (voice selection falls back to the catalog when
+  it has entries, else the engine is listed but not voice-selectable, with a
+  hint). Health refresh already updates the list live (monitor loop) — no
+  restart needed; covered by a test that a fake node advertising an unknown
+  engine widens the studio list.
 
 ## Risks / Trade-offs
 

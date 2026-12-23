@@ -57,3 +57,31 @@ voice from the catalog gender field (male, female, or unknown).
 
 - **WHEN** a voice dropdown renders catalog voices
 - **THEN** each option and row shows the gender indicator
+
+### Requirement: Node system report
+
+Each node's health payload SHALL include its software version alongside the
+existing platform/telemetry fields, and the nodes UI SHALL render a compact
+per-node system report (version, CPU arch and SoC, disk free/total, memory
+used/total, uptime).
+
+#### Scenario: Report visible
+
+- **WHEN** the nodes page renders an online node
+- **THEN** its card shows the version, arch/SoC, disk, memory and uptime
+  reported by that node's health payload
+
+### Requirement: Studio engine list is the node union
+
+The studio-facing engine list SHALL be the union of the coordinator's own
+engines and every online node's advertised engines, refreshed from health
+without a restart; engines without a static registry entry SHALL still appear
+(with id-derived metadata) and SHALL be selectable where the catalog or the
+node provides voices for them.
+
+#### Scenario: Node offers an unregistered engine
+
+- **WHEN** an online node advertises an engine id absent from the bot's
+  static registry
+- **THEN** the studio engine list contains that engine and names the node
+  offering it
