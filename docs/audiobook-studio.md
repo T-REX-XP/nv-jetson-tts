@@ -89,6 +89,33 @@ Cloud/rules direction runs **on the coordinator** through
 when the CM5 worker is offline. Benchmarks:
 `src/benchmarks/benchmark_direction.py`.
 
+## Attribution confidence and review queue
+
+Every spoken clip carries an attribution **method** and **confidence**:
+`anchor` 0.95 (explicit speech-tag attribution), `model-cast` 0.9 (model
+answer matched the cast table), `model` 0.7, `rules-cue` 0.4 (name near a
+speech verb / turn-taking with distinct identified neighbours), `unknown` 0.0.
+There is **no blind inheritance**: a clip never silently inherits the previous
+speaker; weak evidence lands in the **review queue** instead
+(`TTS_ATTRIBUTION_REVIEW_THRESHOLD`, default 0.5 — clips below it are queued).
+
+The model pass runs **once per chapter** (split only when the prompt exceeds
+~12k characters) and receives the cast list (canonical names + aliases), the
+dialogue with its tags, and the previous two resolved speaker turns; it is
+instructed to answer `unknown` rather than invent names. Measured on the gold
+fixtures ([results/direction-benchmark/runs/](../results/direction-benchmark/runs/)):
+mistral average speaker accuracy 0.926 → 1.0 with the cast-aware batching;
+rules 0.915 → 0.868 — the removed inheritance turns silent guesses into
+honest review items.
+
+**Review queue** (`GET /api/studio/projects/{id}/review`, Studio → cast tab →
+Review queue): each entry shows the clip excerpt, suggested speaker, method
+and confidence. **Confirm** accepts the suggestion; **Correct** assigns the
+right speaker (suggestions from the cast table). Corrections are keyed by
+`(chapter_id, source_id)` — stable across re-runs — and are re-applied to the
+plan before segments are written, so a corrected attribution survives every
+future re-run. Clips show `review`/`corrected` badges in the clip list.
+
 ## Automatic casting (voice registry)
 
 Direction used to assign character voices round-robin, ignoring gender — a

@@ -23,6 +23,6 @@
 
 ## 5. Verify, deploy, archive
 
-- [ ] 5.1 Full check battery; deploy bot (Jetson) + worker image (CI → CM5).
-- [ ] 5.2 Verify on a real book: re-run with force, review queue populates, correction persists across a second re-run.
-- [ ] 5.3 Update docs; archive this change.
+- [x] 5.1 Full check battery; deploy bot (Jetson) + worker image (CI → CM5).
+- [x] 5.2 Verify on a real book: re-run with force, review queue populates, correction persists across a second re-run.
+- [x] 5.3 Update docs; archive this change.
