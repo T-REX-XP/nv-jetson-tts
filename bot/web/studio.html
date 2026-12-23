@@ -139,6 +139,40 @@
       </div>
       <span class="count-tag" id="casting-catalog-count"></span>
     </div>
+    <div class="panel-heading">
+      <div>
+        <h2>Engines</h2>
+        <p>
+          Hide engines you never want offered — they disappear from the studio
+          voice dropdowns and the casting catalog. Existing jobs keep working.
+        </p>
+      </div>
+      <span class="count-tag" id="engines-hidden-count" hidden></span>
+    </div>
+    <form id="engines-config-form" class="panel-body">
+      <p id="engines-config-error" class="notice error" role="alert" hidden></p>
+      <div class="table-scroll">
+        <table aria-label="Engine visibility">
+          <thead>
+            <tr>
+              <th>Engine</th>
+              <th>Voices</th>
+              <th>Hidden from dropdowns</th>
+            </tr>
+          </thead>
+          <tbody id="engines-config-rows">
+            <tr>
+              <td class="empty" colspan="3">Loading engines…</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="row-actions">
+        <button type="submit" class="primary" id="engines-config-save">
+          <svg class="icon"><use href="/icons.svg#check" /></svg>Save engines
+        </button>
+      </div>
+    </form>
     <div class="toolbar">
       <select id="casting-catalog-engine" aria-label="Filter catalog by engine">
         <option value="">All engines</option>

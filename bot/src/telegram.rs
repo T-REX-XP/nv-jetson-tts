@@ -254,7 +254,7 @@ fn option_menu(app: &App, user: &User, field: &str) -> Result<Vec<Vec<Value>>> {
             .map(|e| {
                 (
                     format!("{} · {}", e.name, e.backend),
-                    e.id.into(),
+                    e.id.clone(),
                     e.id == p.engine,
                 )
             })

@@ -786,3 +786,21 @@
   margin: 0 0 8px;
   font-size: 12px;
 }
+
+/* Gender badge dots in the casting catalog (neutral gray by default;
+   dropdown options use a "● F"/"● M" text prefix instead — see studio.js). */
+.gender-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--muted);
+  margin-right: 6px;
+  vertical-align: middle;
+}
+.gender-dot.dot-male {
+  background: #3b82f6;
+}
+.gender-dot.dot-female {
+  background: #ec4899;
+}

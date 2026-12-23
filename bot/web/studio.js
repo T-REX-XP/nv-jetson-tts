@@ -72,6 +72,7 @@ const options = (select, values, desired) => {
         typeof value === "string" ? value : value.label,
       );
       option.value = typeof value === "string" ? value : value.id;
+      if (typeof value === "object" && value.disabled) option.disabled = true;
       return option;
     }),
   );
@@ -727,7 +728,11 @@ function drawProduction() {
         );
         const update = (desired, desiredSpeed) => {
           const selectedEngine = engines.find((e) => e.id === eng.value);
-          options(voice, selectedEngine?.voices || [], desired);
+          options(
+            voice,
+            catalogVoiceOptions(eng.value, selectedEngine?.voices || []),
+            desired,
+          );
           options(
             speed,
             (selectedEngine?.speeds || speeds).map((s) => ({
@@ -780,7 +785,8 @@ function drawSoundLevels() {
 function voiceOptions(prefs = {}) {
   const engine = engines.find((e) => e.id === $("engine").value);
   if (!engine) return;
-  options($("voice"), engine.voices, prefs.voice);
+  const voices = engine.voices || [];
+  options($("voice"), voices.length ? voices : [NO_VOICES_HINT], prefs.voice);
   options($("style"), engine.styles, prefs.style);
   options(
     $("speed"),
@@ -1088,6 +1094,23 @@ $("suggest").onclick = () =>
 let castingCatalog = [],
   castingEngines = [],
   castingDirty = false;
+/* Gender rendering: <option> elements cannot show a colored dot, so dropdowns
+   use a "● F" / "● M" text prefix (plain name when the catalog does not know
+   the gender); the catalog table renders a real dot via .gender-dot. */
+let catalogGender = new Map();
+const NO_VOICES_HINT = { id: "", label: "no voices in catalog", disabled: true };
+const genderPrefix = (gender) =>
+  gender === "male" ? "● M " : gender === "female" ? "● F " : "";
+const genderDotClass = (gender) =>
+  gender === "male" ? " dot-male" : gender === "female" ? " dot-female" : "";
+const catalogVoiceOptions = (engineId, voices) =>
+  voices.length
+    ? voices.map((voice) => ({
+        id: voice,
+        label:
+          genderPrefix(catalogGender.get(engineId + "\u0000" + voice)) + voice,
+      }))
+    : [NO_VOICES_HINT];
 const showCastingError = (message) => {
   const box = $("casting-error");
   box.textContent = message || "";
@@ -1099,14 +1122,18 @@ const narratorEngineChoices = () => [
 ];
 const drawNarratorVoices = (desired) => {
   const engineId = $("casting-narrator-engine").value;
-  const voices = engineId
-    ? castingCatalog
-        .filter((entry) => entry.engine === engineId)
-        .map((entry) => ({ id: entry.voice, label: entry.voice }))
+  const entries = engineId
+    ? castingCatalog.filter((entry) => entry.engine === engineId)
     : [];
+  const voices = entries.map((entry) => ({
+    id: entry.voice,
+    label: genderPrefix(entry.gender) + entry.voice,
+  }));
+  const choices = [{ id: "", label: "Automatic" }, ...voices];
+  if (engineId && !voices.length) choices.push(NO_VOICES_HINT);
   options(
     $("casting-narrator-voice"),
-    [{ id: "", label: "Automatic" }, ...voices],
+    choices,
     desired,
   );
 };
@@ -1128,12 +1155,17 @@ function drawCastingCatalog() {
   const body = $("casting-catalog-rows");
   body.replaceChildren();
   for (const entry of rows) {
-    const row = element("tr");
+    const row = element("tr"),
+      gender = element("td");
+    gender.append(
+      element("span", undefined, "gender-dot" + genderDotClass(entry.gender)),
+      document.createTextNode(entry.gender || "unknown"),
+    );
     row.append(
       element("td", entry.engine),
       element("td", entry.voice, "job-name"),
       element("td", entry.language),
-      element("td", entry.gender),
+      gender,
       element("td", entry.tier == null ? "—" : String(entry.tier)),
     );
     body.append(row);
@@ -1327,6 +1359,12 @@ async function loadCasting() {
       ? data.catalog
       : data.catalog?.voices || [];
     castingEngines = data.engines || [];
+    catalogGender = new Map(
+      castingCatalog.map((entry) => [
+        entry.engine + "\u0000" + entry.voice,
+        entry.gender,
+      ]),
+    );
     drawCastingCatalog();
     drawCastingEvidence(data.evidence || []);
     if (!castingDirty) prefillCasting(data.config);
@@ -1361,6 +1399,98 @@ $("casting-form").onsubmit = async (event) => {
     showCastingError(error.message);
   } finally {
     busy = false;
+  }
+};
+/* Engine ignore list: checked engines are hidden from the studio voice
+   dropdowns and the casting catalog (PUT saves the full list of checked ids). */
+let enginesConfig = null,
+  enginesConfigBusy = false;
+const showEnginesConfigError = (message) => {
+  const box = $("engines-config-error");
+  box.textContent = message || "";
+  box.hidden = !message;
+};
+const checkedIgnoreIds = () =>
+  [...$("engines-config-rows").querySelectorAll("input:checked")].map(
+    (box) => box.dataset.engine,
+  );
+const drawEnginesHiddenCount = () => {
+  const tag = $("engines-hidden-count");
+  if (!enginesConfig?.engines?.length) {
+    tag.hidden = true;
+    return;
+  }
+  tag.textContent = checkedIgnoreIds().length + " hidden";
+  tag.hidden = false;
+};
+function drawEnginesConfig() {
+  const list = enginesConfig?.engines || [],
+    body = $("engines-config-rows");
+  body.replaceChildren();
+  if (!list.length) {
+    const row = element("tr"),
+      cell = element("td", "No engines registered yet.", "empty");
+    cell.colSpan = 3;
+    row.append(cell);
+    body.append(row);
+  }
+  for (const engine of list) {
+    const row = element("tr"),
+      name = element("td"),
+      hidden = element("td"),
+      box = element("input");
+    name.append(
+      element("strong", engine.name || engine.id, "job-name"),
+      element("span", engine.id, "job-metadata"),
+    );
+    box.type = "checkbox";
+    box.dataset.engine = engine.id;
+    box.checked = Boolean(engine.ignored);
+    box.setAttribute(
+      "aria-label",
+      "Hide " + (engine.name || engine.id) + " from dropdowns",
+    );
+    box.onchange = drawEnginesHiddenCount;
+    hidden.append(box);
+    row.append(
+      name,
+      element("td", AppUI.number(engine.voices ?? 0)),
+      hidden,
+    );
+    body.append(row);
+  }
+  drawEnginesHiddenCount();
+}
+async function loadEnginesConfig() {
+  try {
+    enginesConfig = await api("/engines/config");
+    showEnginesConfigError("");
+    drawEnginesConfig();
+  } catch (error) {
+    showEnginesConfigError(error.message);
+  }
+}
+$("engines-config-form").onsubmit = async (event) => {
+  event.preventDefault();
+  if (enginesConfigBusy) return;
+  enginesConfigBusy = true;
+  $("engines-config-save").disabled = true;
+  showEnginesConfigError("");
+  try {
+    await api(
+      "/engines/config",
+      { ignorelist: checkedIgnoreIds() },
+      false,
+      "PUT",
+    );
+    notice("Engine visibility saved.");
+    await loadEnginesConfig();
+    await loadCasting();
+  } catch (error) {
+    showEnginesConfigError(error.message);
+  } finally {
+    enginesConfigBusy = false;
+    $("engines-config-save").disabled = false;
   }
 };
 /* Book-level cast table: extraction, editing and staleness */
@@ -1944,7 +2074,10 @@ function setStudioTab(tab) {
     button.classList.toggle("active", active);
     button.setAttribute("aria-selected", String(active));
   }
-  if (casting) loadCasting();
+  if (casting) {
+    loadCasting();
+    loadEnginesConfig();
+  }
 }
 for (const button of document.querySelectorAll("[data-page-tab]"))
   button.onclick = () => setStudioTab(button.dataset.pageTab);
@@ -1959,8 +2092,8 @@ window.addEventListener("beforeunload", (event) => {
 (async () => {
   try {
     await loadLibrary();
-    await loadDirectionProviders();
-    await loadFixtures();
+    /* The casting catalog also feeds gender prefixes for the cast editor. */
+    await Promise.all([loadDirectionProviders(), loadFixtures(), loadCasting()]);
     const params = new URLSearchParams(location.search),
       requested = params.get("project");
     activeView = params.get("view") || "script";

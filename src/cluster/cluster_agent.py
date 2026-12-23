@@ -1,10 +1,12 @@
 """Enroll one Linux device and expose its configured TTS, encoding and storage roles."""
 
 import argparse
+from glob import glob as glob_files
 import hmac
 import hashlib
 import json
 import os
+import platform
 import re
 import secrets
 import shutil
@@ -174,6 +176,84 @@ def telemetry():
             "temperatures_c": temperatures, "npu_percent": npu}
 
 
+# ---- Platform identity (openspec cluster-platform-visibility 1.1) ----
+
+# Filesystem probes behind detect_platform; keys map to the paths the agent
+# reads. Tests override these (and the touch callables) instead of the hosts.
+PLATFORM_PROBES = {
+    "compatible": "/proc/device-tree/compatible",
+    "soc_machine": "/sys/devices/soc0/machine",
+    "soc_family": "/sys/devices/soc0/family",
+    "rknpu": "/dev/rknpu",
+    "nvidia_devices": "/dev/nvidia*",
+    "nvhost_devices": "/dev/nvhost*",
+}
+
+
+def _read_text(path):
+    try:
+        return Path(path).read_text()
+    except (OSError, UnicodeDecodeError):
+        return ""
+
+
+def detect_platform(machine=None, exists=None, read_text=None, which=None, glob=None,
+                    probes=None):
+    """Platform identity of this host: {"arch", "soc", "accelerator"}.
+
+    Pure and fail-soft: every filesystem touch is injectable (the arch value,
+    exists/read_text/which/glob callables, probe paths) so unit tests run on
+    any host. An unreadable SoC source degrades to an empty soc and a missed
+    accelerator probe to "cpu" — a broken probe never fails the agent.
+    """
+    probes = probes or PLATFORM_PROBES
+    read_text = read_text or _read_text
+    exists = exists or os.path.exists
+    glob = glob or glob_files
+    which = which or shutil.which
+    soc = ""
+    try:
+        entries = [entry.strip() for entry in read_text(probes["compatible"]).split("\0")
+                   if entry.strip()]
+        # The last compatible entry names the silicon (e.g. rockchip,rk3588).
+        soc = entries[-1] if entries else ""
+    except (OSError, ValueError):
+        soc = ""
+    for key in ("soc_machine", "soc_family"):
+        if soc:
+            break
+        try:
+            value = read_text(probes[key]).strip()
+        except (OSError, ValueError):
+            value = ""
+        if value:
+            soc = value
+    try:
+        if exists(probes["rknpu"]):
+            accelerator = "npu"
+        elif glob(probes["nvidia_devices"]) or glob(probes["nvhost_devices"]) or which("nvidia-smi"):
+            accelerator = "gpu"
+        else:
+            accelerator = "cpu"
+    except OSError:
+        accelerator = "cpu"
+    return {"arch": platform.machine() if machine is None else machine,
+            "soc": soc, "accelerator": accelerator}
+
+
+def node_version(environ=None, version_file=None):
+    """Build identity reported in health: TTS_NODE_VERSION env wins, else a
+    VERSION file next to this agent (baked at image build), else empty."""
+    environ = os.environ if environ is None else environ
+    raw = (environ.get("TTS_NODE_VERSION") or "").strip()
+    if raw:
+        return raw
+    try:
+        return (version_file or Path(__file__).with_name("VERSION")).read_text().strip()
+    except (OSError, UnicodeDecodeError):
+        return ""
+
+
 def ffmpeg_capabilities():
     if not shutil.which("ffmpeg"):
         return [], []
@@ -226,7 +306,8 @@ class AgentHandler:
                      hardware=telemetry(), storage=storage, formats=server.formats,
                      hardware_encoders=server.hardware_encoders, transcode_busy=server.transcode_lock.locked(),
                      tts_state=server.tts_state, tts_error=server.tts_error, book_direction=runtime is not None,
-                     uptime_seconds=int(time.monotonic()-server.started))
+                     uptime_seconds=int(time.monotonic()-server.started),
+                     platform=detect_platform(), version=node_version())
         return value
 
     def send_payload(self, payload, content_type):

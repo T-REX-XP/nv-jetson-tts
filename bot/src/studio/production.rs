@@ -1178,7 +1178,9 @@ fn read_source(
     require_draft: bool,
     require_undirected: bool,
 ) -> ApiResult<SourceBook> {
-    let available_engines = crate::cluster::engines(app);
+    // Direction input and plan fallback are routing: registry-backed engines
+    // only, so unregistered union entries and ignored ids never steer plans.
+    let available_engines = crate::cluster::registered_engines(app);
     let supertonic = available_engines
         .iter()
         .any(|e| e.id == "supertonic-rknn-v3");
@@ -1399,7 +1401,7 @@ pub(super) async fn voices(State(app): State<Arc<App>>) -> ApiResult<Json<Value>
             "cast_overrides": std::env::var("TTS_CAST_OVERRIDES").ok(),
             "narrator_voice": std::env::var("TTS_NARRATOR_VOICE").ok(),
             "book_language": std::env::var("TTS_BOOK_LANGUAGE").ok(),
-            "coordinator_engines": crate::cluster::engines(&app).iter().map(|e| e.id.to_string()).collect::<Vec<_>>(),
+            "coordinator_engines": engines_for_ui(&app).iter().map(|e| e.id.clone()).collect::<Vec<_>>(),
         },
     })))
 }
@@ -1638,16 +1640,17 @@ fn casting_evidence(conn: &Connection) -> Result<Vec<Value>> {
 /// GET /api/studio/casting: saved config, catalog, live engines and recent
 /// gender evidence for the casting console.
 pub(super) async fn casting(State(app): State<Arc<App>>) -> ApiResult<Json<Value>> {
-    // Scope the DB lock: cluster::engines() takes the same non-reentrant
-    // lock internally, so it must run after the connection is released.
+    // Scope the DB lock: engines_for_ui takes the same non-reentrant lock
+    // internally (via cluster::engines), so it must run after the connection
+    // is released.
     let (config, evidence) = {
         let conn = app.db.lock()?;
         (load_casting_config(&conn)?, casting_evidence(&conn)?)
     };
     let catalog = voice_catalog()?;
-    let engines = crate::cluster::engines(&app)
+    let engines = engines_for_ui(&app)
         .iter()
-        .map(|e| e.id.to_string())
+        .map(|e| e.id.clone())
         .collect::<Vec<_>>();
     Ok(Json(json!({
         "config": config,
@@ -1667,6 +1670,126 @@ pub(super) async fn save_casting(
     let conn = app.db.lock()?;
     save_casting_config(&conn, &document)?;
     Ok(Json(json!({"ok": true, "config": document})))
+}
+
+// ---- Engine ignore list (openspec cluster-platform-visibility 3.1) ----
+
+/// Settings key holding the admin's ignored engine ids (JSON array), stored
+/// like direction_default.
+const ENGINE_IGNORELIST_KEY: &str = "engine_ignorelist";
+
+/// Stored ignore list; a missing or unparsable value reads as empty so one
+/// broken entry never hides every engine.
+pub(crate) fn engine_ignorelist(conn: &Connection) -> Result<Vec<String>> {
+    let raw: Option<String> = conn
+        .query_row(
+            "SELECT value FROM settings WHERE key=?1",
+            [ENGINE_IGNORELIST_KEY],
+            |row| row.get(0),
+        )
+        .optional()
+        .context("Reading engine ignore list")?;
+    Ok(raw
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default())
+}
+
+/// Replace the ignore list (PUT handler); the caller validates the ids.
+pub(crate) fn save_engine_ignorelist(conn: &Connection, ids: &[String]) -> Result<()> {
+    conn.execute(
+        "INSERT INTO settings(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        params![ENGINE_IGNORELIST_KEY, serde_json::to_string(ids)?],
+    )
+    .context("Saving engine ignore list")?;
+    Ok(())
+}
+
+/// Validate a PUT /api/studio/engines/config body: an `ignorelist` array of
+/// registry engine ids. Unknown ids answer 400 before anything is stored.
+fn validate_ignorelist_put(body: &Value) -> ApiResult<Vec<String>> {
+    let ids = body
+        .as_object()
+        .and_then(|object| object.get("ignorelist"))
+        .and_then(Value::as_array)
+        .ok_or_else(|| bad_request("Engine config must carry an ignorelist array"))?;
+    let mut result = Vec::with_capacity(ids.len());
+    for id in ids {
+        let id = id
+            .as_str()
+            .ok_or_else(|| bad_request("Ignore list entries must be engine id strings"))?;
+        if engine(id).is_none() {
+            return Err(bad_request(format!("Unknown engine: {id}")));
+        }
+        if !result.iter().any(|known| known == id) {
+            result.push(id.to_owned());
+        }
+    }
+    Ok(result)
+}
+
+/// Catalog voice count for an engine id (0 when the catalog has none).
+fn catalog_voice_count(catalog: &Value, id: &str) -> usize {
+    catalog["voices"].as_array().map_or(0, |voices| {
+        voices
+            .iter()
+            .filter(|voice| voice["engine"].as_str() == Some(id))
+            .count()
+    })
+}
+
+/// User-facing engine list: the cluster union minus the admin's ignored
+/// engines (settings engine_ignorelist). Routing, dispatch and fallback
+/// keep the full list; only dropdown and catalog population filter here.
+pub(crate) fn engines_for_ui(app: &App) -> Vec<crate::cluster::EngineView> {
+    let engines = crate::cluster::engines(app);
+    let ignored = app
+        .db
+        .lock()
+        .map(|conn| engine_ignorelist(&conn).unwrap_or_default())
+        .unwrap_or_default();
+    engines
+        .into_iter()
+        .filter(|engine| !ignored.contains(&engine.id))
+        .collect()
+}
+
+/// GET /api/studio/engines/config: every union engine with its ignored flag
+/// and catalog voice count, plus the stored ignore list.
+pub(super) async fn engines_config(State(app): State<Arc<App>>) -> ApiResult<Json<Value>> {
+    // cluster::engines() takes the db lock internally; release it before
+    // reading the settings row.
+    let engines = crate::cluster::engines(&app);
+    let catalog = voice_catalog()?;
+    let ignorelist = {
+        let conn = app.db.lock()?;
+        engine_ignorelist(&conn)?
+    };
+    let rows = engines
+        .iter()
+        .map(|engine| {
+            json!({
+                "id": engine.id,
+                "name": engine.name,
+                "ignored": ignorelist.iter().any(|id| id == &engine.id),
+                "voices": catalog_voice_count(&catalog, &engine.id),
+            })
+        })
+        .collect::<Vec<_>>();
+    Ok(Json(json!({"engines": rows, "ignorelist": ignorelist})))
+}
+
+/// PUT /api/studio/engines/config: replace the ignore list; unknown engine
+/// ids answer 400 and leave the stored list untouched.
+pub(super) async fn save_engines_config(
+    State(app): State<Arc<App>>,
+    Json(body): Json<Value>,
+) -> ApiResult<Json<Value>> {
+    let ids = validate_ignorelist_put(&body)?;
+    {
+        let conn = app.db.lock()?;
+        save_engine_ignorelist(&conn, &ids)?;
+    }
+    Ok(Json(json!({"ok": true, "ignorelist": ids})))
 }
 
 /// Primary (spoken) piece per source clip, in book order.
@@ -2325,7 +2448,9 @@ fn save_plan(
                 .map(|clip| (clip.id.as_str(), clip.text.as_str()))
         })
         .collect();
-    let available = crate::cluster::engines(app);
+    // Plan fallback selection is routing: registry-backed engines only
+    // (unregistered union entries and ignored ids never steer plans).
+    let available = crate::cluster::registered_engines(app);
     let available_ids: Vec<String> = available.iter().map(|e| e.id.to_string()).collect();
     let default = crate::cluster::default_prefs(app);
     let fallback = crate::model::engine(&default.engine).context("No fallback voice")?;
@@ -3574,5 +3699,93 @@ mod tests {
         // Only spoken pieces survive into the rows; the tag text joins the
         // spoken piece's row (see spoken_rows pairing).
         assert!(spoken_rows(&directed).is_empty());
+    }
+
+    // ---- Engine ignore list (cluster-platform-visibility 3.1) ----
+
+    fn temp_dir(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "studio-{name}-{}-{}",
+            std::process::id(),
+            Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(&dir).expect("test directory");
+        dir
+    }
+
+    #[test]
+    fn ignorelist_put_validation_rejects_unknown_engines() {
+        // Registry ids round-trip, duplicates collapse.
+        let ok = validate_ignorelist_put(
+            &json!({"ignorelist": ["liltts-gpu", "piper-lada", "liltts-gpu"]}),
+        )
+        .unwrap();
+        assert_eq!(ok, vec!["liltts-gpu".to_string(), "piper-lada".to_string()]);
+        // Unknown ids answer 400 (nothing stored — the handler writes only
+        // after this passes).
+        let error = validate_ignorelist_put(&json!({"ignorelist": ["future-engine"]})).unwrap_err();
+        assert_eq!(error.0, StatusCode::BAD_REQUEST);
+        // Non-string entries and a missing/shapeless ignorelist are 400s too.
+        let error = validate_ignorelist_put(&json!({"ignorelist": [7]})).unwrap_err();
+        assert_eq!(error.0, StatusCode::BAD_REQUEST);
+        let error = validate_ignorelist_put(&json!({})).unwrap_err();
+        assert_eq!(error.0, StatusCode::BAD_REQUEST);
+        let error = validate_ignorelist_put(&json!({"ignorelist": "liltts-gpu"})).unwrap_err();
+        assert_eq!(error.0, StatusCode::BAD_REQUEST);
+    }
+
+    #[test]
+    fn ignorelist_persists_across_reload() {
+        let path = temp_dir("ignorelist").join("tts.sqlite3");
+        // The settings table lives in Db::open's migration batch; create it
+        // directly so the test exercises the raw storage path.
+        let conn = Connection::open(&path).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);",
+        )
+        .unwrap();
+        assert!(engine_ignorelist(&conn).unwrap().is_empty());
+        save_engine_ignorelist(&conn, &["liltts-cpu".to_string(), "piper-lada".to_string()])
+            .unwrap();
+        drop(conn);
+        let reloaded = Connection::open(&path).unwrap();
+        assert_eq!(
+            engine_ignorelist(&reloaded).unwrap(),
+            vec!["liltts-cpu".to_string(), "piper-lada".to_string()]
+        );
+        // A corrupted settings value reads as empty, never hides everything.
+        reloaded
+            .execute(
+                "UPDATE settings SET value='not-json' WHERE key='engine_ignorelist'",
+                [],
+            )
+            .unwrap();
+        assert!(engine_ignorelist(&reloaded).unwrap().is_empty());
+        std::fs::remove_file(&path).ok();
+    }
+
+    #[test]
+    fn engines_for_ui_filters_ignored_engines() {
+        let dir = temp_dir("filter");
+        let app = crate::cluster::test_app(&dir, true);
+        // The union itself keeps ignored engines (routing stays complete).
+        assert!(crate::cluster::engines(&app)
+            .iter()
+            .any(|engine| engine.id == "liltts-cpu"));
+        save_engine_ignorelist(&app.db.lock().unwrap(), &["liltts-cpu".to_string()]).unwrap();
+        let ui = engines_for_ui(&app);
+        assert!(!ui.iter().any(|engine| engine.id == "liltts-cpu"));
+        assert!(ui.iter().any(|engine| engine.id == "liltts-gpu"));
+        // Unregistered union entries are never ignore-listable but stay listed.
+        assert!(ui.iter().all(|engine| engine.id != "future-engine"));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn catalog_voice_counts_union_engines() {
+        let catalog = voice_catalog().unwrap();
+        assert!(catalog_voice_count(&catalog, "liltts-gpu") >= 2);
+        assert_eq!(catalog_voice_count(&Value::Null, "liltts-gpu"), 0);
+        assert_eq!(catalog_voice_count(&catalog, "engine-not-in-catalog"), 0);
     }
 }

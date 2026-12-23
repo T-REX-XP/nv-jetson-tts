@@ -9,6 +9,11 @@ use std::{
 
 pub const FORMATS: &[&str] = &["mp3", "opus", "wav", "m4b"];
 pub const SPEEDS: &[f64] = &[0.8, 1.0, 1.2, 1.5];
+
+/// Coordinator build identity reported in the cluster status (package
+/// version at compile time). Node agents report their own TTS_NODE_VERSION /
+/// VERSION file instead (cluster_agent.py node_version).
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const STYLES: &[&str] = &[
     "neutral",
     "excited",

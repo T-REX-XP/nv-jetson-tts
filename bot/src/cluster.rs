@@ -16,7 +16,7 @@ use axum::{
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use ring::hmac;
 use rusqlite::{params, Connection, OptionalExtension};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeMap, HashSet},
@@ -49,6 +49,9 @@ pub struct Target {
 pub struct Health {
     pub online: bool,
     pub value: Value,
+    /// Platform object from the health payload (the agent's
+    /// detect_platform); Null while an agent predates the field.
+    pub platform: Value,
     pub seen: i64,
 }
 
@@ -76,8 +79,9 @@ impl Cluster {
         if let Ok(mut nodes) = self.health.write() {
             let current = nodes.entry(id).or_default();
             current.online = result.is_ok();
-            if let Ok(value) = result {
-                current.value = value;
+            if let Ok(value) = &result {
+                current.value = value.clone();
+                current.platform = value.get("platform").cloned().unwrap_or(Value::Null);
                 current.seen = now();
             }
         }
@@ -89,6 +93,145 @@ impl Cluster {
             Err(anyhow::anyhow!("Worker connection unavailable")),
         );
     }
+}
+
+// ---- Platform identity (openspec cluster-platform-visibility 1.2) ----
+
+/// Platform identity of a cluster node, matching the agents' health payload
+/// shape ({arch, soc, accelerator} from cluster_agent.py detect_platform).
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct Platform {
+    pub arch: String,
+    pub soc: String,
+    pub accelerator: String,
+}
+
+/// SoC identity: the last entry of /proc/device-tree/compatible names the
+/// silicon (e.g. rockchip,rk3588); the soc0 machine/family attributes are
+/// the fallback. `read` answers None for unreadable paths (non-Linux hosts)
+/// so detection degrades to an empty soc instead of failing.
+fn detect_soc(read: impl Fn(&str) -> Option<String>) -> String {
+    let clean = |raw: Option<String>| {
+        raw.map(|value| value.trim().trim_end_matches('\0').to_owned())
+            .filter(|value| !value.is_empty())
+    };
+    let compatible = clean(read("/proc/device-tree/compatible")).unwrap_or_default();
+    compatible
+        .split('\0')
+        .map(str::trim)
+        .rev()
+        .find(|entry| !entry.is_empty())
+        .map(str::to_owned)
+        .or_else(|| clean(read("/sys/devices/soc0/machine")))
+        .or_else(|| clean(read("/sys/devices/soc0/family")))
+        .unwrap_or_default()
+}
+
+/// Accelerator class: npu with the Rockchip RKNN device, gpu with NVIDIA
+/// device nodes (desktop /dev/nvidia*, Tegra /dev/nvhost*) or nvidia-smi on
+/// the path, else cpu. The npu check wins when both exist.
+fn detect_accelerator(rknpu: bool, nvidia_devices: bool, smi_on_path: bool) -> String {
+    if rknpu {
+        "npu".into()
+    } else if nvidia_devices || smi_on_path {
+        "gpu".into()
+    } else {
+        "cpu".into()
+    }
+}
+
+/// Any /dev entry of an NVIDIA or Tegra GPU device node.
+fn nvidia_device_present() -> bool {
+    std::fs::read_dir("/dev")
+        .map(|entries| {
+            entries.flatten().any(|entry| {
+                let name = entry.file_name();
+                let name = name.to_string_lossy();
+                name.starts_with("nvidia") || name.starts_with("nvhost")
+            })
+        })
+        .unwrap_or(false)
+}
+
+fn nvidia_smi_on_path() -> bool {
+    let names: &[&str] = if cfg!(windows) {
+        &["nvidia-smi.exe", "nvidia-smi.bat"]
+    } else {
+        &["nvidia-smi"]
+    };
+    std::env::var_os("PATH").is_some_and(|paths| {
+        std::env::split_paths(&paths).any(|dir| names.iter().any(|name| dir.join(name).is_file()))
+    })
+}
+
+/// The coordinator's own platform, same rules as the node agents. Runtime
+/// checks only (like web::hardware): on non-Linux hosts the device probes
+/// miss and this degrades to the build arch + cpu with an empty soc.
+pub fn detect_platform() -> Platform {
+    Platform {
+        arch: std::env::consts::ARCH.into(),
+        soc: detect_soc(|path| {
+            std::fs::read(path)
+                .ok()
+                .map(|bytes| String::from_utf8_lossy(&bytes).to_string())
+        }),
+        accelerator: detect_accelerator(
+            std::path::Path::new("/dev/rknpu").exists(),
+            nvidia_device_present(),
+            nvidia_smi_on_path(),
+        ),
+    }
+}
+
+// ---- Studio-facing engine union (openspec cluster-platform-visibility 4.1) ----
+
+const VOICES_CATALOG: &str = include_str!("../../src/books/voices.catalog.json");
+
+/// UI-facing engine description: the static registry entry for registered
+/// engines, id-derived metadata for node-advertised engines the registry
+/// does not know yet. Owned so unregistered engines can join the union.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct EngineView {
+    pub id: String,
+    pub name: String,
+    pub language: String,
+    pub voices: Vec<String>,
+    pub styles: Vec<String>,
+    pub backend: String,
+    pub speeds: Vec<f64>,
+}
+
+impl From<&Engine> for EngineView {
+    fn from(engine: &Engine) -> Self {
+        Self {
+            id: engine.id.into(),
+            name: engine.name.into(),
+            language: engine.language.into(),
+            voices: engine
+                .voices
+                .iter()
+                .map(|voice| voice.to_string())
+                .collect(),
+            styles: engine
+                .styles
+                .iter()
+                .map(|style| style.to_string())
+                .collect(),
+            backend: engine.backend.into(),
+            speeds: engine.speeds.to_vec(),
+        }
+    }
+}
+
+/// Catalog voices offered for an engine id; empty when it has none.
+fn catalog_voices(catalog: &Value, id: &str) -> Vec<String> {
+    catalog["voices"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|voice| voice["engine"].as_str() == Some(id))
+        .filter_map(|voice| voice["voice"].as_str().map(str::to_owned))
+        .collect()
 }
 
 pub fn init(conn: &Connection) -> Result<()> {
@@ -179,6 +322,20 @@ fn advertised(value: &Value) -> Vec<String> {
         .collect()
 }
 
+/// Every engine id a live node advertises, without registry filtering:
+/// unregistered ids pass through so the union widens without a bot update
+/// (openspec cluster-platform-visibility 4.1). Routing keeps the filtered
+/// `advertised`.
+fn advertised_raw(value: &Value) -> Vec<String> {
+    value["engines"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(str::to_owned)
+        .collect()
+}
+
 fn target_engines(app: &App, node: &Target) -> Vec<String> {
     let status = app.cluster.health(&node.id);
     if status.seen > 0 {
@@ -188,18 +345,65 @@ fn target_engines(app: &App, node: &Target) -> Vec<String> {
     }
 }
 
-pub fn engines(app: &App) -> Vec<&'static Engine> {
-    let mut ids: HashSet<String> = app.cfg.engines().iter().map(|e| e.id.into()).collect();
+/// Studio-facing engine union: the coordinator's configured engines plus
+/// every tts node's advertised engines, refreshed from health without a
+/// restart. Registered ids keep their registry metadata; ids missing from
+/// the registry are synthesized (name = id, voices from the voice catalog
+/// when it carries the engine, else none — the engine is then listed but
+/// not voice-selectable).
+pub fn engines(app: &App) -> Vec<EngineView> {
+    let mut ids: Vec<String> = app.cfg.engines().iter().map(|e| e.id.into()).collect();
     for node in targets(app).unwrap_or_default() {
         if node.roles.iter().any(|r| r == "tts") {
-            ids.extend(target_engines(app, &node));
+            let status = app.cluster.health(&node.id);
+            let advertised = if status.seen > 0 {
+                advertised_raw(&status.value)
+            } else {
+                node.engines.clone()
+            };
+            for id in advertised {
+                if !ids.contains(&id) {
+                    ids.push(id);
+                }
+            }
         }
     }
-    ENGINES.iter().filter(|e| ids.contains(e.id)).collect()
+    let catalog: Value = serde_json::from_str(VOICES_CATALOG).unwrap_or(Value::Null);
+    ids.into_iter()
+        .map(|id| engine_view(&id, &catalog))
+        .collect()
+}
+
+/// One union entry: registry metadata when registered, otherwise id-derived
+/// metadata with the catalog's voices for that id (else none — the engine
+/// is then listed but not voice-selectable).
+fn engine_view(id: &str, catalog: &Value) -> EngineView {
+    match model::engine(id) {
+        Some(engine) => EngineView::from(engine),
+        None => EngineView {
+            id: id.into(),
+            name: id.into(),
+            language: String::new(),
+            voices: catalog_voices(catalog, id),
+            styles: Vec::new(),
+            backend: String::new(),
+            speeds: Vec::new(),
+        },
+    }
+}
+
+/// Registry-backed subset of the union (direction input, plan fallback and
+/// default preferences): unregistered union entries never enter routing, so
+/// Prefs::validate keeps accepting every id these lists carry.
+pub fn registered_engines(app: &App) -> Vec<&'static Engine> {
+    engines(app)
+        .iter()
+        .filter_map(|view| model::engine(&view.id))
+        .collect()
 }
 
 pub fn default_prefs(app: &App) -> model::Prefs {
-    let engines = engines(app);
+    let engines = registered_engines(app);
     let fallback = [
         "liltts-gpu",
         "supertonic-rknn-v3",
@@ -384,6 +588,7 @@ pub fn inventory(app: &App, hardware: Value) -> Result<Vec<Value>> {
         "paused": paused(app, MASTER), "roles": if app.cfg.local_worker { vec!["coordinator","tts"] } else { vec!["coordinator"] },
         "engines":local_engines, "hardware":hardware, "active_jobs":running.get(MASTER).copied().unwrap_or(0),
         "last_seen":now(), "managed":false, "address":"local",
+        "platform":detect_platform(), "version":model::VERSION,
     })];
     for node in targets(app)? {
         let health = app.cluster.health(&node.id);
@@ -396,6 +601,7 @@ pub fn inventory(app: &App, hardware: Value) -> Result<Vec<Value>> {
             "transcode_busy":health.value["transcode_busy"], "active_jobs":running.get(&node.id).copied().unwrap_or(0),
             "last_seen":health.seen.max(node.updated), "managed":node.id != LEGACY, "address":node.url,
             "exporter_port":node.exporter_port,
+            "platform":health.platform, "version":health.value["version"],
         }));
     }
     Ok(nodes)
@@ -897,6 +1103,54 @@ pub async fn discover(app: Arc<App>) {
     }
 }
 
+/// Test-only App backed by a throwaway sqlite under `dir` (Db::open runs the
+/// migrations). Manual Config assembly: from_env needs deployment secrets.
+#[cfg(test)]
+pub(crate) fn test_app(dir: &std::path::Path, local_worker: bool) -> Arc<App> {
+    let cfg = model::Config {
+        data: dir.to_path_buf(),
+        artifacts: dir.to_path_buf(),
+        research: dir.to_path_buf(),
+        python: "python".into(),
+        worker: dir.join("tts_worker.py"),
+        bind: "127.0.0.1:0".parse().unwrap(),
+        admin_password: "unit-test-admin-password".into(),
+        telegram_token: None,
+        telegram_base: "https://api.telegram.org".into(),
+        ffmpeg: "ffmpeg".into(),
+        max_chars: 5000,
+        daily_chars: 10000,
+        queue_limit: 10,
+        per_user_limit: 3,
+        retention_hours: 24,
+        prewarm: false,
+        local_worker,
+        master_name: "Test coordinator".into(),
+        discovery_port: 0,
+        metrics_token: None,
+        cm5_url: None,
+        cm5_token: None,
+        direction_provider: "rules".into(),
+        attribution_review_threshold: 0.5,
+        mistral_api_key: None,
+        mistral_model: None,
+        mistral_base_url: "https://api.mistral.ai".into(),
+    };
+    let db = crate::db::Db::open(&dir.join("tts.sqlite3")).expect("test database");
+    Arc::new(App {
+        cfg,
+        db,
+        cluster: Cluster::default(),
+        wake: tokio::sync::Notify::new(),
+        delivery_wake: tokio::sync::Notify::new(),
+        worker_ready: std::sync::atomic::AtomicBool::new(false),
+        cm5_online: std::sync::atomic::AtomicBool::new(false),
+        cm5_status: std::sync::Mutex::new(json!({})),
+        telegram_online: std::sync::atomic::AtomicBool::new(false),
+        started: now(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -922,5 +1176,149 @@ mod tests {
         assert!(!ticket_allows(&ticket, &["transcode".to_string()]));
         // Role-less tickets defer to the node's own detection.
         assert!(ticket_allows(&[], &["tts".to_string()]));
+    }
+
+    #[test]
+    fn detect_soc_prefers_last_compatible_entry() {
+        let reads = |path: &str| match path {
+            "/proc/device-tree/compatible" => {
+                Some("rockchip,rk3588s-orangepi-5\0rockchip,rk3588s\0rockchip,rk3588\0".into())
+            }
+            _ => Some("fallback-not-used".into()),
+        };
+        assert_eq!(detect_soc(reads), "rockchip,rk3588");
+    }
+
+    #[test]
+    fn detect_soc_falls_back_to_soc0_machine_then_family() {
+        let reads = |path: &str| match path {
+            "/sys/devices/soc0/machine" => Some("Orange Pi CM5\n".into()),
+            "/sys/devices/soc0/family" => Some("RK3588S".into()),
+            _ => None,
+        };
+        assert_eq!(detect_soc(reads), "Orange Pi CM5");
+        let reads = |path: &str| match path {
+            "/sys/devices/soc0/family" => Some("RK3588S".into()),
+            _ => None,
+        };
+        assert_eq!(detect_soc(reads), "RK3588S");
+        assert_eq!(detect_soc(|_| None), "");
+    }
+
+    #[test]
+    fn detect_accelerator_ranks_npu_over_gpu() {
+        assert_eq!(detect_accelerator(true, true, true), "npu");
+        assert_eq!(detect_accelerator(false, true, false), "gpu");
+        assert_eq!(detect_accelerator(false, false, true), "gpu");
+        assert_eq!(detect_accelerator(false, false, false), "cpu");
+    }
+
+    #[test]
+    fn health_records_the_platform_object() {
+        let cluster = Cluster::default();
+        cluster.record(
+            "node-x".into(),
+            Ok(json!({
+                "ready": true, "engines": [],
+                "platform": {"arch": "aarch64", "soc": "rockchip,rk3588", "accelerator": "npu"},
+            })),
+        );
+        let health = cluster.health("node-x");
+        assert_eq!(health.platform["arch"], json!("aarch64"));
+        assert_eq!(health.platform["accelerator"], json!("npu"));
+        // A payload without a platform object keeps the field null.
+        cluster.record("node-y".into(), Ok(json!({"ready": true})));
+        assert!(cluster.health("node-y").platform.is_null());
+    }
+
+    fn temp_dir(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "cluster-{name}-{}-{}",
+            std::process::id(),
+            Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(&dir).expect("test directory");
+        dir
+    }
+
+    fn enroll_node(app: &App, id: &str) {
+        app.db
+            .lock()
+            .unwrap()
+            .execute(
+                "INSERT INTO cluster_nodes(id,name,url,token,roles,engines,updated)
+                 VALUES(?1,'Future node','http://future:8099','t','[\"tts\"]','[]',1)",
+                [id],
+            )
+            .unwrap();
+    }
+
+    #[test]
+    fn unregistered_advertised_engine_widens_the_union() {
+        let dir = temp_dir("union");
+        let app = test_app(&dir, true);
+        enroll_node(&app, "future");
+        app.cluster.record(
+            "future".into(),
+            Ok(json!({"ready": true, "engines": ["future-engine"]})),
+        );
+        let union = engines(&app);
+        let view = union
+            .iter()
+            .find(|engine| engine.id == "future-engine")
+            .expect("advertised id missing from the registry joins the union");
+        assert_eq!(view.name, "future-engine");
+        assert!(view.voices.is_empty());
+        // Registered advertised engines keep their registry metadata.
+        app.cluster.record(
+            "future".into(),
+            Ok(json!({"ready": true, "engines": ["supertonic-rknn-v3"]})),
+        );
+        let union = engines(&app);
+        let view = union
+            .iter()
+            .find(|engine| engine.id == "supertonic-rknn-v3")
+            .expect("registered advertised engine present");
+        assert_eq!(view.name, "Supertonic 3");
+        assert!(view.voices.contains(&"M1".to_string()));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn union_engine_voices_come_from_the_catalog() {
+        let catalog = json!({"voices": [
+            {"engine": "future-engine", "voice": "nova"},
+            {"engine": "other", "voice": "x"},
+        ]});
+        // An unregistered engine with catalog entries keeps voice selection.
+        let view = engine_view("future-engine", &catalog);
+        assert_eq!(view.id, "future-engine");
+        assert_eq!(view.name, "future-engine");
+        assert_eq!(view.voices, vec!["nova".to_string()]);
+        // No catalog entries: the engine is listed, not voice-selectable.
+        let view = engine_view("mystery-engine", &catalog);
+        assert_eq!(view.name, "mystery-engine");
+        assert!(view.voices.is_empty());
+        // Registered engines keep registry metadata regardless of the catalog.
+        let view = engine_view("liltts-gpu", &Value::Null);
+        assert_eq!(view.name, "liltts");
+        assert_eq!(view.voices, vec!["Siren".to_string(), "Boyd".to_string()]);
+        assert_eq!(view.backend, "CUDA");
+    }
+
+    #[test]
+    fn default_prefs_stays_on_registered_engines() {
+        let dir = temp_dir("prefs");
+        let app = test_app(&dir, false);
+        enroll_node(&app, "future");
+        app.cluster.record(
+            "future".into(),
+            Ok(json!({"ready": true, "engines": ["future-engine"]})),
+        );
+        // The union holds only the unregistered engine, yet default prefs
+        // fall back to a registry engine (routing semantics unchanged).
+        let prefs = default_prefs(&app);
+        assert_eq!(prefs.engine, "supertonic-rknn-v3");
+        std::fs::remove_dir_all(&dir).ok();
     }
 }

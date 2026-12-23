@@ -1,6 +1,6 @@
 # mova-tts RTF spike on the Orange Pi CM5 (RK3588 CPU)
 
-Task 2.1 of [openspec/changes/ukrainian-front-end-completion](../../openspec/changes/ukrainian-front-end-completion/tasks.md):
+Task 2.1 of [openspec/changes/ukrainian-front-end-completion](../../openspec/specs/ukrainian-front-end/spec.md):
 the mova-tts GGUF engine is admitted to the batch lane only when its real-time
 factor on the CM5 stays at or below 20 (median over the fixed paragraph set).
 Measured 2026-12-23 on the CM5 host (Debian 13, Python 3.13.5, 4 generation

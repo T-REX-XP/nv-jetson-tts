@@ -500,6 +500,17 @@ const percent = (n) => (Number.isFinite(n) ? Math.round(n) + "%" : "—");
 const temperature = (n) => (Number.isFinite(n) ? n.toFixed(1) + "°C" : "—");
 const gib = (n) =>
   Number.isFinite(n) ? (n / 1073741824).toFixed(1) + " GiB" : "—";
+const gb = (n) => (Number.isFinite(n) ? (n / 1e9).toFixed(1) + " GB" : "—");
+const uptimeLabel = (seconds) => {
+  if (!Number.isFinite(seconds) || seconds < 0) return null;
+  const n = Math.floor(seconds);
+  if (n >= 86400)
+    return Math.floor(n / 86400) + "d " + Math.floor((n % 86400) / 3600) + "h";
+  if (n >= 3600)
+    return Math.floor(n / 3600) + "h " + Math.floor((n % 3600) / 60) + "m";
+  if (n >= 60) return Math.floor(n / 60) + "m";
+  return "<1m";
+};
 const roleLabels = {
   coordinator: "Coordinator",
   tts: "Speech synthesis",
@@ -518,7 +529,20 @@ function nodeCard(n) {
     card.querySelector(".node-icon").append(icon("cpu"));
     nodeCards.set(n.id, card);
   }
-  card.querySelector("h2").textContent = n.name;
+  const heading = card.querySelector("h2");
+  heading.textContent = n.name;
+  const platform = n.platform || {};
+  const chipLabel = [
+    platform.arch,
+    String(platform.accelerator || "").toUpperCase(),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  if (chipLabel) {
+    const chip = element("span", chipLabel, "backend-tag");
+    if (platform.soc) chip.title = "SoC: " + platform.soc;
+    heading.append(document.createTextNode(" "), chip);
+  }
   card.querySelector(".node-card-head p").textContent = n.coordinator
     ? "Master coordinator"
     : (n.managed ? "Enrolled worker" : "Configured worker") +
@@ -571,8 +595,47 @@ function nodeCard(n) {
     metric("Disk capacity", gib(n.storage?.total_bytes));
   }
   const extra = card.querySelector(".node-extra");
-  const wasOpen = extra.querySelector("details")?.open;
+  const wasOpen = extra.querySelector(
+    "details.node-capabilities:not(.node-system-report)",
+  )?.open;
+  const reportOpen = extra.querySelector("details.node-system-report")?.open;
   extra.replaceChildren();
+  const report = element(
+    "details",
+    undefined,
+    "node-system-report node-capabilities",
+  );
+  report.open = reportOpen ?? true;
+  report.append(element("summary", "System report"));
+  const reportRows = [
+    [
+      "Version",
+      typeof n.version === "string" && n.version.trim() ? n.version : "—",
+    ],
+  ];
+  if (platform.arch || platform.soc)
+    reportRows.push([
+      "Platform",
+      [platform.arch, platform.soc].filter(Boolean).join(" · "),
+    ]);
+  if (n.storage?.free_bytes != null || n.storage?.total_bytes != null)
+    reportRows.push([
+      "Disk",
+      gb(n.storage.free_bytes) + " / " + gb(n.storage.total_bytes),
+    ]);
+  if (Number.isFinite(n.hardware.ram_total_mib))
+    reportRows.push([
+      "Memory",
+      number(n.hardware.ram_used_mib || 0) +
+        " / " +
+        number(n.hardware.ram_total_mib) +
+        " MiB",
+    ]);
+  const uptime = uptimeLabel(n.uptime_seconds ?? n.hardware?.uptime_seconds);
+  if (uptime) reportRows.push(["Uptime", uptime]);
+  for (const [label, value] of reportRows)
+    report.append(element("p", label + ": " + value, "job-metadata"));
+  extra.append(report);
   if (n.engines?.length || n.formats?.length || n.hardware_encoders?.length) {
     const details = element("details", undefined, "node-capabilities");
     details.open = !!wasOpen;
@@ -590,8 +653,12 @@ function nodeCard(n) {
           .join(" · ") || "Capabilities",
       ),
     );
-    if (n.engines?.length)
-      details.append(element("p", n.engines.join(" · "), "job-metadata"));
+    if (n.engines?.length) {
+      const chips = element("div", undefined, "row-actions");
+      for (const engine of n.engines)
+        chips.append(element("span", engine, "backend-tag"));
+      details.append(chips);
+    }
     if (n.formats?.length)
       details.append(
         element(
@@ -616,7 +683,7 @@ function nodeCard(n) {
     : n.last_seen
       ? "Last seen " + timestamp(n.last_seen)
       : "Never connected";
-  const actions = card.querySelector(".row-actions");
+  const actions = card.querySelector(".node-card-foot .row-actions");
   actions.replaceChildren();
   if (n.roles.includes("tts") || n.roles.includes("transcode")) {
     const control = actionButton(

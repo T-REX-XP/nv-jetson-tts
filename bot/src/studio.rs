@@ -119,6 +119,10 @@ pub fn routes() -> Router<Arc<App>> {
         )
         .route("/api/studio/voices", get(production::voices))
         .route(
+            "/api/studio/engines/config",
+            get(production::engines_config).put(production::save_engines_config),
+        )
+        .route(
             "/api/studio/casting",
             get(production::casting).put(production::save_casting),
         )
@@ -766,7 +770,7 @@ async fn import(
 }
 
 async fn library(State(app): State<Arc<App>>) -> ApiResult<Json<Value>> {
-    let engines = crate::cluster::engines(&app);
+    let engines = production::engines_for_ui(&app);
     let direction_online = crate::cluster::book_target(&app, "direction").is_some();
     let conn = app.db.lock()?;
     let mut query = conn.prepare("SELECT p.id,p.title,p.author,p.export_state,COUNT(s.id),SUM(s.state='completed'),CASE WHEN p.export_state='ready' AND p.export_duration IS NOT NULL THEN p.export_duration ELSE COALESCE(SUM(s.duration),0) END,SUM(s.state IN ('queued','rendering')),p.archived
