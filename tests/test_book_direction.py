@@ -1,5 +1,7 @@
 import json
+import os
 import unittest
+from unittest import mock
 
 from src.books.book_direction import compact, plan_book
 
@@ -39,6 +41,36 @@ class BookDirectionTest(unittest.TestCase):
         self.assertEqual(narrator["prefs"]["engine"], "supertonic-rknn-v3")
         self.assertEqual(narrator["prefs"]["voice"], "M1")
         self.assertFalse(any(clip["prefs"]["engine"].startswith("piper") for clip in clips))
+
+
+class RequestCastingTest(unittest.TestCase):
+    def setUp(self):
+        self.env = mock.patch.dict(os.environ, {}, clear=True)
+        self.env.start()
+        self.addCleanup(self.env.stop)
+
+    def book(self):
+        source = [
+            "Олена підійшла до вікна.",
+            "— Привіт! — сказала Олена.",
+            "— Здоров! — відповів Філіп.",
+        ]
+        return {"chapters": [{"id": "chapter", "clips": [
+            {"id": str(i), "text": text} for i, text in enumerate(source)]}],
+            "engines": ["liltts-gpu", "supertonic-rknn-v3", "holos-cuda"]}
+
+    def test_request_overrides_flow_into_plan(self):
+        data = self.book()
+        data["casting"] = {"overrides": {
+            "narrator": {"engine": "holos-cuda", "voice": "male-baritone-mature-warm"},
+            "characters": {"Олена": {"engine": "supertonic-rknn-v3", "voice": "F3"}}}}
+        plan = plan_book(data)
+        cast = {row["name"]: (row["engine"], row["voice"]) for row in plan["cast"]}
+        self.assertEqual(cast["Narrator"], ("holos-cuda", "male-baritone-mature-warm"))
+        self.assertEqual(cast["Олена"], ("supertonic-rknn-v3", "F3"))
+        for clip in plan["chapters"][0]["clips"]:
+            self.assertEqual((clip["prefs"]["engine"], clip["prefs"]["voice"]),
+                             cast[clip["speaker"]])
 
 
 if __name__ == "__main__":

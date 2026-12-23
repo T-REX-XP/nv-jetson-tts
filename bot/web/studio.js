@@ -548,6 +548,12 @@ function drawProduction() {
           book.segments.filter((c) => c.effect !== "none").length +
           " effects"
         : "Direct a draft to detect characters, emotions and scenes.";
+  const warnings = p.cast_warnings || [];
+  if (warnings.length) {
+    $("direction-summary").textContent +=
+      " · ⚠ pinned voice offline for: " + warnings.join(", ") + " (plan voice used)";
+  }
+  $("direction-force-label").hidden = p.analysis_state !== "ready";
   const signature = JSON.stringify([book.id, p.cast, locked]);
   if (signature !== productionSignature) {
     productionSignature = signature;
@@ -559,7 +565,7 @@ function drawProduction() {
           element("strong", role.name),
           element(
             "small",
-            role.clips + " clips" + (role.mixed ? " · mixed voices" : ""),
+            role.clips + " clips" + (role.mixed ? " · mixed voices" : "") + (role.pinned ? " · 📌 pinned" : ""),
           ),
         );
         const eng = element("select"),
@@ -871,10 +877,13 @@ $("suggest").onclick = () =>
         ? { model: $("direction-model").value }
         : {}),
       ...(scope ? { chapters: [scope] } : {}),
+      ...($("direction-force").checked ? { force: true } : {}),
     });
     $("clip-form").dataset.clip = "";
     notice(
-      "Book direction started. Character voices and soundtrack cues will appear when analysis finishes.",
+      $("direction-force").checked
+        ? "Re-direction started. Manual cast edits are preserved; only changed clips will re-render."
+        : "Book direction started. Character voices and soundtrack cues will appear when analysis finishes.",
     );
   });
 $("sound-form").oninput = () => {

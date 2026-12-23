@@ -10,7 +10,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # repository root
 
-from src.books.voice_registry import default_engines, map_cast  # noqa: E402
+from src.books.voice_registry import (default_engines, load_overrides, map_cast,  # noqa: E402
+                                      merge_overrides, request_overrides)
 
 STYLES = ("neutral", "excited", "angry", "happy", "annoyed", "sad", "surprised",
           "thoughtful", "curious", "whispers", "shouting", "sarcastic", "laughing")
@@ -196,6 +197,9 @@ def parsed_rows(answer):
 
 
 def plan_book(data, infer=None):
+    # Request-scoped pins (data["casting"]["overrides"]) win over the env
+    # document (TTS_CAST_OVERRIDES), which wins over built-in defaults.
+    overrides = merge_overrides(load_overrides(), request_overrides(data))
     scenes, all_groups = [], []
     for chapter in data["chapters"]:
         pieces, ambient, cooldown, previous = [], "forest", {}, None
@@ -292,7 +296,8 @@ def plan_book(data, infer=None):
     casting = map_cast(
         [{"name": name, "clips": count, "tags": role_tags.get(name, []),
           "narrator": name == "Narrator"} for name, count in counts.most_common()],
-        engines, language=data.get("language") or os.environ.get("TTS_BOOK_LANGUAGE") or "uk")
+        engines, language=data.get("language") or os.environ.get("TTS_BOOK_LANGUAGE") or "uk",
+        overrides=overrides)
     assignments = {name: (row["engine"], row["voice"]) for name, row in casting.items()}
     for scene in scenes:
         for piece in scene["clips"]:

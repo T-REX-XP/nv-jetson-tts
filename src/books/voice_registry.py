@@ -24,6 +24,10 @@ Configuration (environment, never committed):
     TTS_VOICE_MAP_W_DISTINCT  weight for giving each character a fresh voice (3.0)
     TTS_VOICE_MAP_W_GENDER    soft gender-match weight for low-confidence cases (1.5)
 
+A direction input JSON may also carry request-scoped overrides under
+"casting": {"overrides": {...}} with the same shape; plan_book merges them
+over TTS_CAST_OVERRIDES (the request wins) via request_overrides/merge_overrides.
+
 CLI:
     python src/books/voice_registry.py --validate
     python src/books/voice_registry.py --json
@@ -215,6 +219,53 @@ def load_overrides(value=None):
     if not isinstance(characters, dict):
         raise ValueError("TTS_CAST_OVERRIDES.characters must be an object")
     return data
+
+
+def request_overrides(data):
+    """Extract request-scoped casting overrides from a direction input dict.
+
+    Same document shape as TTS_CAST_OVERRIDES, carried under
+    ``data["casting"]["overrides"]``. A missing "casting" key means legacy
+    behavior (no request overrides); invalid shapes raise ValueError.
+    """
+    if "casting" not in data:
+        return {}
+    casting = data["casting"]
+    if not isinstance(casting, dict):
+        raise ValueError("casting must be an object")
+    if "overrides" not in casting:
+        return {}
+    overrides = casting["overrides"]
+    if not isinstance(overrides, dict):
+        raise ValueError("casting.overrides must be an object")
+    if "characters" in overrides and not isinstance(overrides["characters"], dict):
+        raise ValueError("casting.overrides.characters must be an object")
+    return overrides
+
+
+def _copy_row(row):
+    return dict(row) if isinstance(row, dict) else row
+
+
+def merge_overrides(base, extra):
+    """Merge ``extra`` over ``base``; the request-scoped document wins.
+
+    "narrator" is replaced wholesale; "characters" merge per speaker name
+    (the request entry wins for that name). Neither input is mutated.
+    """
+    base = base or {}
+    extra = extra or {}
+    merged = {key: _copy_row(value) for key, value in base.items() if key != "characters"}
+    characters = {}
+    for source in (base, extra):
+        for name, row in (source.get("characters") or {}).items():
+            characters[name] = _copy_row(row)
+    if characters or "characters" in base or "characters" in extra:
+        merged["characters"] = characters
+    for key, value in extra.items():
+        if key != "characters":
+            merged[key] = _copy_row(value)
+    return merged
 
 
 def env_float(name, default):

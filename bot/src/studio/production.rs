@@ -39,6 +39,25 @@ pub(super) fn init(conn: &Connection) -> Result<()> {
         enabled INTEGER NOT NULL DEFAULT 0, music REAL NOT NULL DEFAULT 0.18,
         ambience REAL NOT NULL DEFAULT 0.24, effect REAL NOT NULL DEFAULT 0.35
     ); UPDATE studio_production SET analysis_state='failed',analysis_error='Analysis interrupted by restart' WHERE analysis_state='analyzing';")?;
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS studio_cast_overrides (
+        project_id TEXT NOT NULL REFERENCES studio_projects(id),
+        speaker TEXT NOT NULL,
+        engine TEXT NOT NULL,
+        voice TEXT NOT NULL,
+        speed REAL NOT NULL DEFAULT 1.0,
+        updated INTEGER NOT NULL,
+        PRIMARY KEY (project_id, speaker)
+    );",
+    )?;
+    let prod_columns = {
+        let mut query = conn.prepare("PRAGMA table_info(studio_production)")?;
+        let rows = query.query_map([], |row| row.get::<_, String>(1))?;
+        rows.collect::<rusqlite::Result<Vec<_>>>()?
+    };
+    if !prod_columns.iter().any(|column| column == "cast_warnings") {
+        conn.execute_batch("ALTER TABLE studio_production ADD COLUMN cast_warnings TEXT")?;
+    }
     Ok(())
 }
 
@@ -78,10 +97,16 @@ pub(super) fn settings(conn: &Connection, id: &str) -> Result<Sound> {
 }
 
 pub(super) fn details(conn: &Connection, id: &str) -> Result<Value> {
-    let mut value = conn.query_row("SELECT analysis_state,analysis_error,analyzer,dialogue_groups,model_groups FROM studio_production WHERE project_id=?1", [id], |r|
+    let mut value = conn.query_row("SELECT analysis_state,analysis_error,analyzer,dialogue_groups,model_groups,cast_warnings FROM studio_production WHERE project_id=?1", [id], |r|
         Ok(json!({"analysis_state":r.get::<_,String>(0)?,"error":r.get::<_,Option<String>>(1)?,"analyzer":r.get::<_,Option<String>>(2)?,
-            "dialogue_groups":r.get::<_,i64>(3)?,"model_groups":r.get::<_,i64>(4)?}))).optional()?
+            "dialogue_groups":r.get::<_,i64>(3)?,"model_groups":r.get::<_,i64>(4)?,"cast_warnings":r.get::<_,Option<String>>(5)?}))).optional()?
         .unwrap_or_else(||json!({"analysis_state":"draft"}));
+    // cast_warnings is stored as a JSON string; expose it as an array.
+    let warnings = value["cast_warnings"].as_str().map(str::to_owned);
+    value["cast_warnings"] = match warnings {
+        Some(raw) => serde_json::from_str(&raw).unwrap_or_else(|_| json!([])),
+        None => json!([]),
+    };
     value["sound"] = json!(settings(conn, id)?);
     let mut query = conn.prepare("SELECT s.speaker,s.engine,s.voice,s.speed,COUNT(*) FROM studio_segments s JOIN studio_chapters c ON c.id=s.chapter_id WHERE c.project_id=?1 GROUP BY s.speaker,s.engine,s.voice,s.speed ORDER BY COUNT(*) DESC,s.speaker")?;
     let mut cast = BTreeMap::<String, Value>::new();
@@ -103,6 +128,23 @@ pub(super) fn details(conn: &Connection, id: &str) -> Result<Value> {
         }
     }
     value["cast"] = json!(cast.into_values().collect::<Vec<_>>());
+    // Flag cast roles with a manual override so the console can badge them.
+    let pinned: std::collections::HashSet<String> = {
+        let mut query =
+            conn.prepare("SELECT speaker FROM studio_cast_overrides WHERE project_id=?1")?;
+        let rows = query.query_map([id], |row| row.get::<_, String>(0))?;
+        rows.collect::<rusqlite::Result<std::collections::HashSet<String>>>()?
+    };
+    if let Some(roles) = value["cast"].as_array_mut() {
+        for role in roles {
+            if role["name"]
+                .as_str()
+                .is_some_and(|name| pinned.contains(name))
+            {
+                role["pinned"] = json!(true);
+            }
+        }
+    }
     Ok(value)
 }
 
@@ -143,6 +185,106 @@ fn invalidate(conn: &Connection, id: &str) -> Result<()> {
         params![id, now()],
     )?;
     Ok(())
+}
+
+/// A manual per-speaker cast override persisted by the admin.
+#[derive(Clone, Debug, PartialEq)]
+struct OverrideRow {
+    speaker: String,
+    engine: String,
+    voice: String,
+    speed: f64,
+}
+
+/// Snapshot of a pre-existing segment row, used for selective invalidation.
+struct OldSeg {
+    speaker: String,
+    engine: String,
+    voice: String,
+    text: String,
+    state: String,
+    duration: Option<f64>,
+    seconds: Option<f64>,
+    job_id: Option<String>,
+    error: Option<String>,
+}
+
+/// Active cast overrides for a project.
+fn load_overrides(conn: &Connection, project: &str) -> Result<Vec<OverrideRow>> {
+    let mut query = conn.prepare(
+        "SELECT speaker,engine,voice,speed FROM studio_cast_overrides WHERE project_id=?1",
+    )?;
+    let rows = query
+        .query_map([project], |row| {
+            Ok(OverrideRow {
+                speaker: row.get(0)?,
+                engine: row.get(1)?,
+                voice: row.get(2)?,
+                speed: row.get(3)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(rows)
+}
+
+/// Upsert one cast override (cast endpoint); manual edits survive re-runs.
+fn upsert_override(conn: &Connection, project: &str, speaker: &str, prefs: &Prefs) -> Result<()> {
+    conn.execute(
+        "INSERT INTO studio_cast_overrides(project_id,speaker,engine,voice,speed,updated)
+         VALUES(?1,?2,?3,?4,?5,?6)
+         ON CONFLICT(project_id,speaker) DO UPDATE SET engine=excluded.engine,
+         voice=excluded.voice,speed=excluded.speed,updated=excluded.updated",
+        params![
+            project,
+            speaker,
+            prefs.engine,
+            prefs.voice,
+            prefs.speed,
+            now()
+        ],
+    )?;
+    Ok(())
+}
+
+/// Request-scoped pins for the direction input (`input.casting.overrides`),
+/// consumed by plan_book/map_cast on both coordinator and worker paths.
+fn casting_input(overrides: &[OverrideRow]) -> Value {
+    let mut characters = serde_json::Map::new();
+    for row in overrides {
+        characters.insert(
+            row.speaker.clone(),
+            json!({"engine": row.engine, "voice": row.voice}),
+        );
+    }
+    json!({"overrides": {"characters": characters}})
+}
+
+/// Resolve the override for a speaker against the live engine inventory.
+/// Returns the override prefs to apply, or None when the speaker has no
+/// override; offline engines are reported via the returned flag so the plan
+/// assignment stands and the admin sees a warning.
+fn resolve_override<'a>(
+    overrides: &'a [OverrideRow],
+    speaker: &str,
+    available: &[String],
+) -> (Option<&'a OverrideRow>, bool) {
+    match overrides.iter().find(|row| row.speaker == speaker) {
+        Some(row) if available.iter().any(|id| id == &row.engine) => (Some(row), false),
+        Some(_) => (None, true),
+        None => (None, false),
+    }
+}
+
+/// Selective invalidation: does an old segment keep its render state under
+/// the new plan clip? Compares speaker, engine, voice and compacted text.
+fn render_tuple_matches(
+    old: (&str, &str, &str, &str),
+    speaker: &str,
+    engine: &str,
+    voice: &str,
+    text: &str,
+) -> bool {
+    old.0 == speaker && old.1 == engine && old.2 == voice && compact(old.3) == compact(text)
 }
 
 #[derive(Deserialize, Serialize)]
@@ -193,6 +335,10 @@ pub(super) struct DirectRequest {
     provider: Option<String>,
     model: Option<String>,
     chapters: Option<Vec<String>>,
+    /// Re-run direction on an already-directed book (manual cast overrides
+    /// are preserved; only changed clips lose their rendered audio).
+    #[serde(default)]
+    force: bool,
 }
 
 #[derive(Deserialize)]
@@ -589,12 +735,43 @@ pub(super) async fn direct(
         }
     }
     let scope = request.chapters.clone();
-    let input = read_source(&app, &id, scope.as_deref(), true, scope.is_none())?;
+    let force = request.force;
+    if force {
+        // Re-directing a rendered book is safe only when no render work is in
+        // flight; queued/rendering segments would lose their jobs.
+        let conn = app.db.lock()?;
+        let active: bool = conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM studio_segments s JOIN studio_chapters c ON s.chapter_id=c.id WHERE c.project_id=?1 AND s.state IN ('queued','rendering'))",
+                [&id],
+                |row| row.get(0),
+            )
+            .context("Checking active render jobs")?;
+        if active {
+            return Err(conflict(
+                "Project has active render jobs; wait for them to finish before re-directing",
+            ));
+        }
+    }
+    let input = read_source(
+        &app,
+        &id,
+        scope.as_deref(),
+        !force,
+        scope.is_none() && !force,
+    )?;
     {
         let conn = app.db.lock()?;
-        conn.execute("INSERT INTO studio_production(project_id,analysis_state) VALUES(?1,'analyzing') ON CONFLICT(project_id) DO UPDATE SET analysis_state='analyzing',analysis_error=NULL", [&id]).context("Starting analysis")?;
+        conn.execute("INSERT INTO studio_production(project_id,analysis_state) VALUES(?1,'analyzing') ON CONFLICT(project_id) DO UPDATE SET analysis_state='analyzing',analysis_error=NULL,cast_warnings=NULL", [&id]).context("Starting analysis")?;
     }
-    let input_value = serde_json::to_value(&input).context("Encoding book input")?;
+    let mut input_value = serde_json::to_value(&input).context("Encoding book input")?;
+    {
+        let conn = app.db.lock()?;
+        let overrides = load_overrides(&conn, &id)?;
+        if !overrides.is_empty() {
+            input_value["casting"] = casting_input(&overrides);
+        }
+    }
     let spec = RunSpec {
         provider: provider.clone(),
         model: request.model.clone(),
@@ -630,6 +807,7 @@ fn save_plan(app: &App, id: &str, input: &SourceBook, mut plan: Plan) -> Result<
         bail!("Direction changed chapter count");
     }
     let available = crate::cluster::engines(app);
+    let available_ids: Vec<String> = available.iter().map(|e| e.id.to_string()).collect();
     let default = crate::cluster::default_prefs(app);
     let fallback = crate::model::engine(&default.engine).context("No fallback voice")?;
     let mut assigned = HashMap::<String, Prefs>::new();
@@ -643,6 +821,37 @@ fn save_plan(app: &App, id: &str, input: &SourceBook, mut plan: Plan) -> Result<
                     prefs
                 });
                 clip.prefs = prefs.clone();
+            }
+        }
+    }
+    // Manual cast overrides win over the plan. Request-scoped pins already
+    // steered plan_book; this re-apply also carries speed and covers plans
+    // produced before an override existed. Offline engines keep the plan
+    // assignment and are reported as warnings.
+    let overrides = {
+        let conn = app.db.lock()?;
+        load_overrides(&conn, id)?
+    };
+    let mut offline_pins: Vec<String> = Vec::new();
+    for chapter in &mut plan.chapters {
+        for clip in &mut chapter.clips {
+            let (row, offline) = resolve_override(&overrides, &clip.speaker, &available_ids);
+            if offline && !offline_pins.contains(&clip.speaker) {
+                offline_pins.push(clip.speaker.clone());
+            }
+            if let Some(row) = row {
+                let expressive = engine(&row.engine).is_some_and(|e| e.styles.len() > 1);
+                clip.prefs = Prefs {
+                    engine: row.engine.clone(),
+                    voice: row.voice.clone(),
+                    style: if expressive {
+                        clip.emotion.clone()
+                    } else {
+                        "neutral".into()
+                    },
+                    speed: row.speed,
+                    format: "wav".into(),
+                };
             }
         }
     }
@@ -696,20 +905,79 @@ fn save_plan(app: &App, id: &str, input: &SourceBook, mut plan: Plan) -> Result<
     }
     let mut conn = app.db.lock()?;
     let tx = conn.transaction()?;
+    let mut changed = false;
     for chapter in &plan.chapters {
+        // Snapshot old rows for selective invalidation, then replace all of
+        // them (force re-runs may target rendered books, not only drafts).
+        let mut old_rows: HashMap<i64, OldSeg> = HashMap::new();
+        {
+            let mut query = tx.prepare("SELECT ordinal,speaker,engine,voice,text,state,duration,seconds,job_id,error FROM studio_segments WHERE chapter_id=?1")?;
+            let rows = query.query_map([&chapter.id], |row| {
+                Ok((
+                    row.get::<_, i64>(0)?,
+                    OldSeg {
+                        speaker: row.get(1)?,
+                        engine: row.get(2)?,
+                        voice: row.get(3)?,
+                        text: row.get(4)?,
+                        state: row.get(5)?,
+                        duration: row.get(6)?,
+                        seconds: row.get(7)?,
+                        job_id: row.get(8)?,
+                        error: row.get(9)?,
+                    },
+                ))
+            })?;
+            for row in rows {
+                let (ordinal, seg) = row?;
+                old_rows.insert(ordinal, seg);
+            }
+        }
+        if old_rows.len() != chapter.clips.len() {
+            changed = true;
+        }
         tx.execute(
-            "DELETE FROM studio_segments WHERE chapter_id=?1 AND state='draft'",
+            "DELETE FROM studio_segments WHERE chapter_id=?1",
             [&chapter.id],
         )?;
         for (ordinal, clip) in chapter.clips.iter().enumerate() {
+            let new_id = uid();
             tx.execute("INSERT INTO studio_segments(id,chapter_id,ordinal,text,speaker,engine,voice,style,speed,emotion,direction_method,ambient,effect,offset_ms)
             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)",
-            params![uid(),chapter.id,ordinal,clip.text,clip.speaker,clip.prefs.engine,clip.prefs.voice,clip.prefs.style,clip.prefs.speed,
+            params![new_id,chapter.id,ordinal,clip.text,clip.speaker,clip.prefs.engine,clip.prefs.voice,clip.prefs.style,clip.prefs.speed,
                 clip.emotion,clip.method,clip.ambient,clip.effect,clip.offset_ms])?;
+            match old_rows.get(&(ordinal as i64)) {
+                Some(old) => {
+                    let same = render_tuple_matches(
+                        (&old.speaker, &old.engine, &old.voice, &old.text),
+                        &clip.speaker,
+                        &clip.prefs.engine,
+                        &clip.prefs.voice,
+                        &clip.text,
+                    );
+                    if !same {
+                        changed = true;
+                    } else if old.state == "ready" {
+                        // Unchanged clip keeps its rendered audio.
+                        tx.execute(
+                            "UPDATE studio_segments SET state='ready',duration=?2,seconds=?3,job_id=?4,error=?5 WHERE id=?1",
+                            params![new_id, old.duration, old.seconds, old.job_id, old.error],
+                        )?;
+                    }
+                }
+                None => changed = true,
+            }
         }
     }
-    tx.execute("UPDATE studio_production SET analysis_state='ready',analysis_error=NULL,analyzer=?2,dialogue_groups=?3,model_groups=?4,enabled=1 WHERE project_id=?1",params![id,plan.analyzer,plan.dialogue_groups,plan.model_groups])?;
-    invalidate(&tx, id)?;
+    let warnings = if offline_pins.is_empty() {
+        None
+    } else {
+        Some(serde_json::to_string(&offline_pins)?)
+    };
+    tx.execute("UPDATE studio_production SET analysis_state='ready',analysis_error=NULL,analyzer=?2,dialogue_groups=?3,model_groups=?4,enabled=1,cast_warnings=?5 WHERE project_id=?1",params![id,plan.analyzer,plan.dialogue_groups,plan.model_groups,warnings])?;
+    if changed {
+        invalidate(&tx, id)?;
+    }
     tx.commit()?;
     Ok(())
 }
@@ -744,6 +1012,7 @@ pub(super) async fn cast(
         WHERE chapter_id IN (SELECT id FROM studio_chapters WHERE project_id=?1) AND speaker=?2
         AND (engine<>?3 OR voice<>?4 OR speed<>?5 OR style<>CASE WHEN ?6 THEN emotion ELSE 'neutral' END)",
         params![id,request.speaker,prefs.engine,prefs.voice,prefs.speed,expressive]).context("Editing cast")?;
+    upsert_override(&tx, &id, &request.speaker, &prefs).context("Saving cast override")?;
     if changed > 0 {
         invalidate(&tx, &id)?;
     }
@@ -805,4 +1074,156 @@ pub(super) async fn cue(
     invalidate(&tx, &project)?;
     tx.commit().context("Saving sound cue")?;
     Ok(Json(json!({"ok":true})))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn prefs(engine: &str, voice: &str, speed: f64) -> Prefs {
+        Prefs {
+            engine: engine.into(),
+            voice: voice.into(),
+            style: "neutral".into(),
+            format: "wav".into(),
+            speed,
+        }
+    }
+
+    fn test_db() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        crate::studio::init(&conn).unwrap();
+        for id in ["p1", "p2"] {
+            conn.execute(
+                "INSERT INTO studio_projects(id,title,author,created,updated) VALUES(?1,'t','a',1,1)",
+                [id],
+            )
+            .unwrap();
+        }
+        conn
+    }
+
+    #[test]
+    fn override_upsert_and_project_isolation() {
+        let conn = test_db();
+        upsert_override(
+            &conn,
+            "p1",
+            "Олена",
+            &prefs("holos-cuda", "female-mezzo-young-light", 1.0),
+        )
+        .unwrap();
+        let rows = load_overrides(&conn, "p1").unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].speaker, "Олена");
+        assert_eq!(rows[0].engine, "holos-cuda");
+        assert_eq!(rows[0].voice, "female-mezzo-young-light");
+        // Per-project isolation.
+        assert!(load_overrides(&conn, "p2").unwrap().is_empty());
+        // Re-upsert updates in place (primary key project+speaker).
+        upsert_override(
+            &conn,
+            "p1",
+            "Олена",
+            &prefs("supertonic-rknn-v3", "F2", 0.9),
+        )
+        .unwrap();
+        let rows = load_overrides(&conn, "p1").unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].voice, "F2");
+        assert_eq!(rows[0].speed, 0.9);
+    }
+
+    #[test]
+    fn casting_input_shape() {
+        let rows = vec![OverrideRow {
+            speaker: "Філіп".into(),
+            engine: "holos-cuda".into(),
+            voice: "male-bass-adult-ringing".into(),
+            speed: 1.0,
+        }];
+        let value = casting_input(&rows);
+        assert_eq!(
+            value["overrides"]["characters"]["Філіп"]["engine"],
+            json!("holos-cuda")
+        );
+        assert_eq!(
+            value["overrides"]["characters"]["Філіп"]["voice"],
+            json!("male-bass-adult-ringing")
+        );
+    }
+
+    #[test]
+    fn resolve_override_precedence() {
+        let rows = vec![
+            OverrideRow {
+                speaker: "Олена".into(),
+                engine: "holos-cuda".into(),
+                voice: "f".into(),
+                speed: 1.0,
+            },
+            OverrideRow {
+                speaker: "Гість".into(),
+                engine: "offline-engine".into(),
+                voice: "v".into(),
+                speed: 1.0,
+            },
+        ];
+        let available = vec!["holos-cuda".to_string(), "liltts-gpu".to_string()];
+        // Override wins for a known speaker with an online engine.
+        let (row, offline) = resolve_override(&rows, "Олена", &available);
+        assert!(row.is_some());
+        assert!(!offline);
+        assert_eq!(row.unwrap().voice, "f");
+        // Unknown speaker: no override, no warning.
+        let (row, offline) = resolve_override(&rows, "Незнайомець", &available);
+        assert!(row.is_none());
+        assert!(!offline);
+        // Offline engine: plan assignment stands, warning flagged.
+        let (row, offline) = resolve_override(&rows, "Гість", &available);
+        assert!(row.is_none());
+        assert!(offline);
+    }
+
+    #[test]
+    fn render_tuple_matching() {
+        let old = ("Олена", "holos-cuda", "f", "— Привіт!  — сказала Олена.");
+        // Identical tuple (compact-normalized text) matches.
+        assert!(render_tuple_matches(
+            old,
+            "Олена",
+            "holos-cuda",
+            "f",
+            "— Привіт! — сказала Олена."
+        ));
+        // Changed speaker, engine, voice or text does not.
+        assert!(!render_tuple_matches(
+            old,
+            "Філіп",
+            "holos-cuda",
+            "f",
+            "— Привіт! — сказала Олена."
+        ));
+        assert!(!render_tuple_matches(
+            old,
+            "Олена",
+            "liltts-gpu",
+            "f",
+            "— Привіт! — сказала Олена."
+        ));
+        assert!(!render_tuple_matches(
+            old,
+            "Олена",
+            "holos-cuda",
+            "F2",
+            "— Привіт! — сказала Олена."
+        ));
+        assert!(!render_tuple_matches(
+            old,
+            "Олена",
+            "holos-cuda",
+            "f",
+            "— Інший текст."
+        ));
+    }
 }

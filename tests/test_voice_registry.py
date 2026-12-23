@@ -1,3 +1,4 @@
+import copy
 import json
 import os
 import tempfile
@@ -8,7 +9,8 @@ from unittest import mock
 from src.books.book_direction import compact, plan_book
 from src.books.voice_registry import (HARD_GENDER_CONFIDENCE, default_engines,
                                       infer_gender, load_catalog, load_overrides,
-                                      map_cast, mapping_weights, validate_catalog)
+                                      map_cast, mapping_weights, merge_overrides,
+                                      request_overrides, validate_catalog)
 
 ENGINES = ["liltts-gpu", "supertonic-rknn-v3", "holos-cuda", "piper-english"]
 
@@ -108,6 +110,70 @@ class OverridesTest(unittest.TestCase):
             load_overrides("{not json")
         with self.assertRaises(ValueError):
             load_overrides("[1, 2]")
+
+
+class MergeOverridesTest(unittest.TestCase):
+    def test_empty(self):
+        self.assertEqual(merge_overrides(None, None), {})
+        self.assertEqual(merge_overrides({}, {}), {})
+
+    def test_narrator_replaced_wholesale(self):
+        base = {"narrator": {"engine": "a", "voice": "x", "gender": "male"},
+                "characters": {"Олена": {"engine": "e1"}}}
+        extra = {"narrator": {"engine": "b", "voice": "y"}}
+        merged = merge_overrides(base, extra)
+        self.assertEqual(merged["narrator"], {"engine": "b", "voice": "y"})
+        self.assertEqual(merged["characters"], {"Олена": {"engine": "e1"}})
+
+    def test_base_narrator_kept_without_request_narrator(self):
+        base = {"narrator": {"engine": "a", "voice": "x"}}
+        merged = merge_overrides(base, {"characters": {"Олена": {"voice": "v"}}})
+        self.assertEqual(merged["narrator"], {"engine": "a", "voice": "x"})
+
+    def test_characters_merge_per_name(self):
+        base = {"characters": {"Олена": {"voice": "a"}, "Філіп": {"voice": "b"}}}
+        extra = {"characters": {"Філіп": {"voice": "c"}, "Дмитро": {"voice": "d"}}}
+        merged = merge_overrides(base, extra)
+        self.assertEqual(merged["characters"], {
+            "Олена": {"voice": "a"}, "Філіп": {"voice": "c"}, "Дмитро": {"voice": "d"}})
+
+    def test_no_mutation_of_inputs(self):
+        base = {"narrator": {"engine": "a"}, "characters": {"Олена": {"voice": "x"}}}
+        extra = {"narrator": {"engine": "b"}, "characters": {"Олена": {"voice": "y"}}}
+        base_copy, extra_copy = copy.deepcopy(base), copy.deepcopy(extra)
+        merged = merge_overrides(base, extra)
+        self.assertEqual(base, base_copy)
+        self.assertEqual(extra, extra_copy)
+        merged["narrator"]["engine"] = "mutated"
+        merged["characters"]["Олена"]["voice"] = "mutated"
+        self.assertEqual(base, base_copy)
+        self.assertEqual(extra, extra_copy)
+
+
+class RequestOverridesTest(unittest.TestCase):
+    def test_missing_casting_key_is_legacy(self):
+        self.assertEqual(request_overrides({}), {})
+        self.assertEqual(request_overrides({"chapters": []}), {})
+
+    def test_casting_without_overrides(self):
+        self.assertEqual(request_overrides({"casting": {}}), {})
+
+    def test_valid_document_passed_through(self):
+        doc = {"narrator": {"engine": "e"}, "characters": {"Олена": {"voice": "v"}}}
+        self.assertEqual(request_overrides({"casting": {"overrides": doc}}), doc)
+
+    def test_invalid_shapes_raise(self):
+        bad_inputs = [
+            {"casting": "yes"}, {"casting": ["x"]}, {"casting": 1}, {"casting": None},
+            {"casting": {"overrides": "yes"}}, {"casting": {"overrides": ["x"]}},
+            {"casting": {"overrides": None}},
+            {"casting": {"overrides": {"characters": ["x"]}}},
+            {"casting": {"overrides": {"characters": "x"}}},
+            {"casting": {"overrides": {"characters": None}}},
+        ]
+        for bad in bad_inputs:
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                request_overrides(bad)
 
 
 class MappingTest(unittest.TestCase):
@@ -253,6 +319,74 @@ class PlanBookCastingTest(unittest.TestCase):
         self.assertEqual((cast["Narrator"]["engine"], cast["Narrator"]["voice"]),
                          ("supertonic-rknn-v3", "M1"))
         self.assertIn("gender", cast["Олена"])
+
+    def test_request_pin_beats_env_pin(self):
+        engines = ["liltts-gpu", "supertonic-rknn-v3", "holos-cuda"]
+        env_doc = json.dumps({"characters": {"Олена": {"engine": "holos-cuda",
+                                                       "voice": "female-mezzo-young-light"}}})
+        with mock.patch.dict(os.environ, {"TTS_CAST_OVERRIDES": env_doc}):
+            env_only = plan_book(self.book(engines))
+            data = self.book(engines)
+            data["casting"] = {"overrides": {"characters": {"Олена": {
+                "engine": "supertonic-rknn-v3", "voice": "F2"}}}}
+            plan = plan_book(data)
+        env_cast = {row["name"]: row for row in env_only["cast"]}
+        self.assertEqual((env_cast["Олена"]["engine"], env_cast["Олена"]["voice"]),
+                         ("holos-cuda", "female-mezzo-young-light"))
+        cast = {row["name"]: row for row in plan["cast"]}
+        self.assertEqual((cast["Олена"]["engine"], cast["Олена"]["voice"]),
+                         ("supertonic-rknn-v3", "F2"))
+
+    def test_request_character_pin_end_to_end(self):
+        data = self.book(["liltts-gpu", "supertonic-rknn-v3", "holos-cuda"])
+        data["casting"] = {"overrides": {"characters": {"Філіп": {
+            "engine": "holos-cuda", "voice": "male-bass-adult-ringing"}}}}
+        plan = plan_book(data)
+        cast = {row["name"]: row for row in plan["cast"]}
+        self.assertEqual((cast["Філіп"]["engine"], cast["Філіп"]["voice"]),
+                         ("holos-cuda", "male-bass-adult-ringing"))
+        pinned = [clip for clip in plan["chapters"][0]["clips"] if clip["speaker"] == "Філіп"]
+        self.assertTrue(pinned)
+        for clip in pinned:
+            self.assertEqual(clip["prefs"]["engine"], "holos-cuda")
+            self.assertEqual(clip["prefs"]["voice"], "male-bass-adult-ringing")
+
+    def test_request_narrator_pin_applies(self):
+        data = self.book(["liltts-gpu", "supertonic-rknn-v3", "holos-cuda"])
+        data["casting"] = {"overrides": {"narrator": {
+            "engine": "holos-cuda", "voice": "male-bass-adult-ringing"}}}
+        with mock.patch.dict(os.environ, {"TTS_NARRATOR_VOICE": "liltts-gpu:Boyd"}):
+            plan = plan_book(data)
+        cast = {row["name"]: row for row in plan["cast"]}
+        self.assertEqual((cast["Narrator"]["engine"], cast["Narrator"]["voice"]),
+                         ("holos-cuda", "male-bass-adult-ringing"))
+
+    def test_override_for_absent_speaker_ignored(self):
+        engines = ["liltts-gpu", "supertonic-rknn-v3", "holos-cuda"]
+        baseline = plan_book(self.book(engines))
+        data = self.book(engines)
+        data["casting"] = {"overrides": {"characters": {"Неіснуючий": {
+            "engine": "holos-cuda", "voice": "male-bass-adult-ringing"}}}}
+        plan = plan_book(data)
+        self.assertEqual(plan, baseline)
+        self.assertNotIn("Неіснуючий", {row["name"] for row in plan["cast"]})
+
+    def test_legacy_input_without_casting_unchanged(self):
+        engines = ["liltts-gpu", "supertonic-rknn-v3", "holos-cuda"]
+        legacy = plan_book(self.book(engines))
+        self.assertEqual(plan_book(dict(self.book(engines), casting={})), legacy)
+        self.assertEqual(plan_book(dict(self.book(engines), casting={"overrides": {}})), legacy)
+
+    def test_invalid_casting_shapes_raise(self):
+        bad_values = ["yes", ["x"], 1, None,
+                      {"overrides": "yes"}, {"overrides": ["x"]},
+                      {"overrides": {"characters": []}},
+                      {"overrides": {"characters": "x"}}]
+        for bad in bad_values:
+            data = self.book(["liltts-gpu"])
+            data["casting"] = bad
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                plan_book(data)
 
 
 if __name__ == "__main__":
