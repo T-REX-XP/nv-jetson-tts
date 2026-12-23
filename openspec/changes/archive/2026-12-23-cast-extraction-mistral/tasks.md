@@ -22,5 +22,5 @@
 ## 5. Evidence, deploy, archive
 
 - [x] 5.1 Run extraction on a real book sample; commit script-produced JSON under `results/cast-extraction/`.
-- [ ] 5.2 Full check battery; deploy bot (Jetson) + worker image (CI → CM5); verify mapping uses cast gender on a re-run.
-- [ ] 5.3 Update docs (privacy note + casting section); archive this change.
+- [x] 5.2 Full check battery; deploy bot (Jetson) + worker image (CI → CM5); verify mapping uses cast gender on a re-run.
+- [x] 5.3 Update docs (privacy note + casting section); archive this change.

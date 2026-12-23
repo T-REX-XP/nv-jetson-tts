@@ -10,8 +10,8 @@
 
 - [ ] 2.1 plan_book: tag spans emit method "tag"; spoken pieces carry their tag text.
 - [ ] 2.2 Schema: additive `tag_text` column migration on studio_segments.
-- [ ] 2.3 save_plan: insert only spoken/narration pieces as segments; store tag_text on the spoken row; verification reconstructs source text from pieces + tags.
-- [ ] 2.4 Python + Rust tests: tag not saved as segment, verification passes with tags, text-alteration still rejected, existing test_book_direction expectations updated deliberately.
+- [ ] 2.3 save_plan: insert only spoken/narration pieces as segments; store tag_text on the spoken row; persist each original clip's text (e.g. `source_text` column) so re-runs read the original, not split pieces; verification reconstructs source text from pieces + tags.
+- [ ] 2.4 Python + Rust tests: tag not saved as segment, verification passes with tags, text-alteration still rejected, re-run of a directed dialogue book keeps attribution anchors (regression: re-run collapsed to "Dialogue — review"), existing test_book_direction expectations updated deliberately.
 
 ## 3. Studio UI
 

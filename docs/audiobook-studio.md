@@ -117,6 +117,27 @@ scores prefer higher tiers for prominent characters, unused voices
 character; the narrator keeps its legacy default (Supertonic M1, else liltts
 Siren) unless pinned. Manual pins always win.
 
+**Cast table (character metadata)**: each project has a book-level cast table
+(`GET/PUT /api/studio/projects/{id}/cast`, edited in the Studio "Cast table"
+section): name, aliases, gender, age, prominence, description, sample quote,
+confidence and source. **Extract** fills it from the book sample (first
+chapter + up to 2 dialogue-dense chapters, 24 000-character cap) via
+`POST .../cast/extract` with a provider picker — `mistral` (cloud LLM) or
+`rules` (local heuristics, always available). The book changes after an
+extraction → the API flags the table `stale` (sample-hash comparison) and the
+UI shows a badge; edit-wins: manual rows keep `source: manual` and survive
+re-extraction review. Mapping consumes the table with precedence
+manual pin > cast-table gender/age > local inference — cast gender
+(confidence 90) hard-filters voices like a confident inference, age biases
+the timbre choice.
+
+**Cloud privacy**: extraction with `mistral` sends the sampled text
+(≤24k characters of book text) to the Mistral cloud API — it never happens
+automatically: extraction runs only when the admin presses Extract, and
+`rules` keeps everything local. The Mistral key lives in the coordinator
+env (`TTS_MISTRAL_API_KEY`, git-ignored); without it the mistral option is
+rejected and the local fallback still works.
+
 **Admin tuning — Casting tab (preferred)**: the Studio "Casting" tab edits a
 saved casting document (weights, per-speaker pins, narrator pin) via
 `GET`/`PUT /api/studio/casting`; the bot validates pins against the embedded

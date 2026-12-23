@@ -14,6 +14,15 @@
 - Short-tail fragment merging with a bounded overage.
 - Dialogue+tag cohesion at import.
 - Tags stored as metadata, never synthesized; verification reconstructs source text.
+- **Re-run source regression (found during `cast-extraction-mistral` on-device
+  verification, A/B-confirmed, independent of that change)**: `read_source`
+  builds direction input from `studio_segments`; after any direction run the
+  clips are split into speech/tag pieces (`— Вітаю, друзі` + `— сказав
+  Михайло.`), so a force re-run loses its attribution anchors and every group
+  collapses to `Dialogue — review`. Fix here: persist each original clip's
+  text (additive column, e.g. `studio_segments.source_text` on the first piece
+  row or an equivalent per-chapter store) and make `read_source` prefer it
+  over the joined piece text.
 
 **Non-Goals:**
 - No re-splitting of existing projects automatically (re-import or explicit re-split action later).
