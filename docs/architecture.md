@@ -69,8 +69,13 @@ Telegram ──long polling──▶ Rust bot (bot/src/main.rs)
                  └────────────────────────────────────────
 ```
 
-Jobs retain their engine, so an offline worker leaves its compatible queued
-jobs pending while other nodes continue. See [deploy/README.md](../deploy/README.md).
+Enrollment uses one-time invitation tickets (`["*"]` by default, meaning "the
+node self-detects"). The agent probes model bundles, FFmpeg encoders and shared
+storage at startup, registers with the roles it can actually honour, and the
+coordinator stores them. Tickets created with an explicit role list keep the
+legacy exact-match validation during the transition. Jobs retain their engine,
+so an offline worker leaves its compatible queued jobs pending while other
+nodes continue. See [deploy/README.md](../deploy/README.md).
 
 ## Book production (src/books/)
 

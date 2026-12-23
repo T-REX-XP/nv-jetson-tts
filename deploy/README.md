@@ -4,7 +4,7 @@ The existing Jetson Nano service can remain the coordinator. Additional Linux de
 
 ## Enroll another RK3588
 
-1. On the existing coordinator, open **Compute nodes → Add node**. Name the device, select speech synthesis and any other roles, then generate an invitation.
+1. On the existing coordinator, open **Compute nodes → Add node**. Name the device, then generate an invitation. Tickets are single-use node tokens: by default ("Auto-detect roles") the new agent claims exactly the roles it can honour — `tts` when model bundles load, `transcode` when FFmpeg exposes encoders, `storage` when the shared directory is readable. Uncheck auto-detection only to pin an exact role list for stricter deployments; an explicit `--roles` argument on the agent overrides detection the same way.
 2. On the new RK3588 board, clone or update this repository. Save the invitation configuration shown in the UI as `node.env` at the repository root. Restrict its permissions with `chmod 600 node.env`.
 3. Use a 64-bit Linux kernel with a working Rockchip NPU driver. Check that `/dev/dri`, `/dev/dma_heap` and `/proc/device-tree/compatible` exist. The supplied RK3588 Compose overlay maps these devices and the read-only compatibility entry used by RKNNLite.
 4. Start the agent and optional host exporter.
@@ -43,7 +43,7 @@ A transcode-only or storage-only node uses the smaller general-purpose image wit
 docker compose --env-file node.env --profile worker --profile exporter up -d --build
 ```
 
-Choose the roles in the invitation and in `TTS_NODE_ROLES`. Nodes with multiple roles can participate in each compatible operation. Encoding is routed to a free enrolled encoder when available, with local FFmpeg as a fallback. The assigned synthesis and encoding device are recorded on the job. Audio codecs use FFmpeg's supported audio encoders; the agent also reports the video hardware encoder names exposed by its FFmpeg installation.
+Roles are auto-detected at enrollment: the agent claims `tts` when model bundles are installed, `transcode` when its FFmpeg exposes encoders and `storage` when the shared directory is readable, and the coordinator stores what it detects. Set `TTS_NODE_ROLES=tts,storage` (or `--roles`) to replace detection with an exact list — the invitation must then carry those same roles, or leave auto-detection checked so any detected set is accepted. Nodes with multiple roles can participate in each compatible operation. Encoding is routed to a free enrolled encoder when available, with local FFmpeg as a fallback. The assigned synthesis and encoding device are recorded on the job. Audio codecs use FFmpeg's supported audio encoders; the agent also reports the video hardware encoder names exposed by its FFmpeg installation. The Compute nodes page shows the live capabilities from each node's health payload — a node whose engines degrade keeps its registered roles but stops advertising the engines that fail.
 
 Pausing a node stops new render and transcode assignments and allows ongoing work to finish. Offline nodes retain their registered capabilities; their compatible queued jobs will be picked up when an eligible worker becomes available. The coordinator continues operating when any worker disconnects. Its local SQLite state resides on the coordinator, and only the coordinator claims job IDs.
 
@@ -57,7 +57,7 @@ For example, on a dedicated Linux NFS storage node, install `nfs-kernel-server` 
 sudo bash deploy/export-storage.sh /srv/tts/artifacts 192.168.1.0/24
 ```
 
-Enroll the storage node with `TTS_NODE_ROLES=storage` and `TTS_SHARED_HOST=/srv/tts/artifacts`. The export is root-squashed for the trusted client subnet. On the coordinator, mount the export using the storage node's address:
+Enroll the storage node with `TTS_SHARED_HOST=/srv/tts/artifacts` — a readable directory is detected as the storage role automatically (`TTS_NODE_ROLES=storage` pins it explicitly). The export is root-squashed for the trusted client subnet. On the coordinator, mount the export using the storage node's address:
 
 ```bash
 sudo mkdir -p /mnt/tts-artifacts

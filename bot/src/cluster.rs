@@ -417,6 +417,14 @@ fn validate_roles(roles: &[String]) -> bool {
         && roles.iter().collect::<HashSet<_>>().len() == roles.len()
 }
 
+/// A wildcard ticket (stored `["*"]` or an empty list) approves whatever roles
+/// the enrolling node self-detected; an explicit list keeps exact matching.
+fn ticket_allows(ticket: &[String], requested: &[String]) -> bool {
+    ticket.first().map(String::as_str) == Some("*")
+        || ticket.is_empty()
+        || requested.iter().all(|role| ticket.contains(role))
+}
+
 fn secret() -> String {
     format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple())
 }
@@ -438,7 +446,8 @@ async fn ticket(
     State(app): State<Arc<App>>,
     Json(request): Json<TicketRequest>,
 ) -> ApiResult<Json<Value>> {
-    if !validate_roles(&request.roles) {
+    let wildcard = request.roles.len() == 1 && request.roles[0] == "*";
+    if !wildcard && !validate_roles(&request.roles) {
         return Err(ApiError(
             StatusCode::BAD_REQUEST,
             "Choose at least one valid role".into(),
@@ -600,7 +609,7 @@ async fn register(
         };
         let allowed: Vec<String> =
             serde_json::from_str(&roles).context("Reading enrollment roles")?;
-        if request.roles.iter().any(|r| !allowed.contains(r)) {
+        if !ticket_allows(&allowed, &request.roles) {
             return Err(ApiError(
                 StatusCode::FORBIDDEN,
                 "Requested role was not approved".into(),
@@ -885,5 +894,33 @@ pub async fn discover(app: Arc<App>) {
             let reply = json!({"kind":DISCOVERY_VERSION,"nonce":request.nonce,"port":port,"proof":proof(&token,&message)});
             let _ = socket.send_to(reply.to_string().as_bytes(), peer).await;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wildcard_tickets_accept_any_detected_roles() {
+        let ticket = vec!["*".to_string()];
+        assert!(ticket_allows(&ticket, &["tts".to_string()]));
+        assert!(ticket_allows(
+            &ticket,
+            &["tts".to_string(), "storage".to_string()]
+        ));
+    }
+
+    #[test]
+    fn explicit_tickets_keep_exact_matching() {
+        let ticket = vec!["tts".to_string()];
+        assert!(ticket_allows(&ticket, &["tts".to_string()]));
+        assert!(!ticket_allows(
+            &ticket,
+            &["tts".to_string(), "storage".to_string()]
+        ));
+        assert!(!ticket_allows(&ticket, &["transcode".to_string()]));
+        // Role-less tickets defer to the node's own detection.
+        assert!(ticket_allows(&[], &["tts".to_string()]));
     }
 }

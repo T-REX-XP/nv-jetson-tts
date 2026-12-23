@@ -332,10 +332,57 @@ def env_int(name, default):
         return default
 
 
+def model_bundles(path):
+    """Model bundle directories discovered under the models root."""
+    try:
+        return sorted(entry.name for entry in path.iterdir()
+                      if entry.is_dir() and not entry.name.startswith("."))
+    except OSError:
+        return []
+
+
+def storage_ready(path):
+    """True when the shared storage directory exists and is readable."""
+    try:
+        return path.is_dir() and os.access(path, os.R_OK)
+    except OSError:
+        return False
+
+
+def detect_roles(args, encoders, prepare_tts=False):
+    """Detected enrollment roles (probe results injected; pure): tts when model
+    bundles exist or TTS models are being provisioned here, transcode when
+    FFmpeg exposed encoders, storage when the shared directory is readable.
+    A runtime that later fails to load any engine never claims work through
+    this role: the live health payload (tts_state, engines) stays the source
+    of truth for routing."""
+    roles = []
+    if prepare_tts or model_bundles(args.models):
+        roles.append("tts")
+    if encoders:
+        roles.append("transcode")
+    if storage_ready(args.storage):
+        roles.append("storage")
+    return roles
+
+
+def resolve_roles(requested, args, encoders, prepare_tts=False):
+    """Enrollment roles: 'auto' (or empty) detects, an explicit comma-separated
+    list replaces detection exactly as given."""
+    if requested not in (None, "", "auto"):
+        roles = [role.strip() for role in requested.split(",") if role.strip()]
+        if (not roles or len(set(roles)) != len(roles)
+                or any(role not in ("tts", "storage", "transcode") for role in roles)):
+            raise ValueError("Choose unique roles from tts, transcode and storage")
+        return roles
+    return detect_roles(args, encoders, prepare_tts)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--name", default=os.environ.get("TTS_NODE_NAME", socket.gethostname()))
-    parser.add_argument("--roles", default=os.environ.get("TTS_NODE_ROLES", "tts,transcode"))
+    parser.add_argument("--roles", default=os.environ.get("TTS_NODE_ROLES", "auto"),
+                        help="Explicit role list (tts, transcode, storage); 'auto' or empty detects this machine")
     parser.add_argument("--bind", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=env_int("TTS_NODE_PORT", 8099))
     parser.add_argument("--advertise-port", type=int,
@@ -349,9 +396,16 @@ def main():
     parser.add_argument("--reference", type=Path, default=Path("Audiobooker"))
     parser.add_argument("--demo", type=Path, default=Path("results/audiobooker"))
     args = parser.parse_args()
-    args.roles = [role.strip() for role in args.roles.split(",")]
-    if not args.roles or len(set(args.roles)) != len(args.roles) or any(role not in ("tts","storage","transcode") for role in args.roles):
-        parser.error("Choose unique roles from tts, transcode and storage")
+    try:
+        formats, hardware = ffmpeg_capabilities()
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        print(f"FFmpeg capability probe failed: {error}", flush=True)
+        formats, hardware = [], []
+    try:
+        args.roles = resolve_roles(args.roles, args, hardware,
+                                   prepare_tts=os.environ.get("TTS_PREPARE_SUPERTONIC") == "1")
+    except ValueError as error:
+        parser.error(str(error))
     if "storage" in args.roles:
         args.storage.mkdir(parents=True, exist_ok=True)
     args.state.mkdir(parents=True, exist_ok=True)
@@ -372,7 +426,7 @@ def main():
     server.tts_state = "preparing" if "tts" in args.roles else "disabled"
     server.tts_error = None
     server.transcode_lock = threading.Lock()
-    server.formats, server.hardware_encoders = ffmpeg_capabilities() if "transcode" in args.roles else ([], [])
+    server.formats, server.hardware_encoders = (formats, hardware) if "transcode" in args.roles else ([], [])
     threading.Thread(target=enroll, args=(server, args, identity, path), daemon=True).start()
     if "tts" in args.roles:
         threading.Thread(target=prepare_runtime, args=(server,args), daemon=True).start()

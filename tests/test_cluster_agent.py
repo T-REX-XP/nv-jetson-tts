@@ -1,9 +1,11 @@
 import argparse
 import os
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
-from src.cluster.cluster_agent import env_int, registration
+from src.cluster.cluster_agent import detect_roles, env_int, registration, resolve_roles
 
 
 def make_args(port=8099, advertise=None):
@@ -39,6 +41,50 @@ class RegistrationTest(unittest.TestCase):
         self.assertEqual(request["id"], "abc")
         self.assertEqual(request["token"], "sekret")
         self.assertEqual(request["roles"], ["tts"])
+
+
+class DetectRolesTest(unittest.TestCase):
+    def test_detection_covers_probed_capabilities(self):
+        with tempfile.TemporaryDirectory() as models, \
+             tempfile.TemporaryDirectory() as storage:
+            Path(models, "supertonic3").mkdir()
+            args = argparse.Namespace(models=Path(models), storage=Path(storage))
+            self.assertEqual(detect_roles(args, ["libmp3lame"]),
+                             ["tts", "transcode", "storage"])
+
+    def test_empty_probes_claim_only_readable_storage(self):
+        with tempfile.TemporaryDirectory() as models, \
+             tempfile.TemporaryDirectory() as storage:
+            args = argparse.Namespace(models=Path(models), storage=Path(storage))
+            self.assertEqual(detect_roles(args, []), ["storage"])
+            self.assertEqual(detect_roles(args, ["libmp3lame"]), ["transcode", "storage"])
+
+    def test_missing_models_dir_claims_no_tts(self):
+        args = argparse.Namespace(models=Path("definitely-missing"), storage=Path("also-missing"))
+        self.assertEqual(detect_roles(args, []), [])
+
+    def test_provisioning_intent_claims_tts(self):
+        args = argparse.Namespace(models=Path("definitely-missing"), storage=Path("also-missing"))
+        self.assertEqual(detect_roles(args, [], prepare_tts=True), ["tts"])
+
+
+class ResolveRolesTest(unittest.TestCase):
+    def setUp(self):
+        self.args = argparse.Namespace(models=Path("models"), storage=Path("shared"))
+
+    def test_auto_resolves_to_detection(self):
+        with mock.patch("src.cluster.cluster_agent.detect_roles", return_value=["tts"]) as detected:
+            self.assertEqual(resolve_roles("auto", self.args, [], True), ["tts"])
+        detected.assert_called_once_with(self.args, [], True)
+
+    def test_explicit_roles_replace_detection(self):
+        self.assertEqual(resolve_roles("tts,storage", self.args, ["ffmpeg"]), ["tts", "storage"])
+
+    def test_invalid_explicit_roles_are_rejected(self):
+        with self.assertRaises(ValueError):
+            resolve_roles("tts,bogus", self.args, [])
+        with self.assertRaises(ValueError):
+            resolve_roles("tts,tts", self.args, [])
 
 
 if __name__ == "__main__":

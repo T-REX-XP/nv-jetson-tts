@@ -741,9 +741,12 @@ function showEnrollment(open) {
 }
 async function createInvitation(event) {
   event.preventDefault();
-  const roles = [
-    ...$("enroll-form").querySelectorAll('input[name="role"]:checked'),
-  ].map((e) => e.value);
+  const auto = $("enroll-auto").checked;
+  const roles = auto
+    ? ["*"]
+    : [
+        ...$("enroll-form").querySelectorAll('input[name="role"]:checked'),
+      ].map((e) => e.value);
   const name = $("enroll-name")
     .value.replace(/['"\r\n]/g, " ")
     .trim();
@@ -751,7 +754,7 @@ async function createInvitation(event) {
     text("enroll-error", "Enter a node name.");
     return;
   }
-  if (!roles.length) {
+  if (!auto && !roles.length) {
     text("enroll-error", "Select at least one capability.");
     return;
   }
@@ -759,22 +762,21 @@ async function createInvitation(event) {
   try {
     const result = await json("/api/cluster/tickets", { roles });
     enrollment = { name, token: result.token };
+    const tts = auto || roles.includes("tts");
     $("enroll-env").value = [
       "TTS_NODE_NAME='" + name + "'",
-      "TTS_NODE_ROLES=" + roles.join(","),
+      "TTS_NODE_ROLES=" + (auto ? "auto" : roles.join(",")),
       "TTS_JOIN_TOKEN=" + result.token,
       "TTS_COORDINATOR_URL=" + (result.discovery_port ? "" : location.origin),
       "# Discovery fallback: TTS_COORDINATOR_URL=" + location.origin,
       "TTS_DISCOVERY_PORT=" + result.discovery_port,
       "TTS_NODE_PORT=8099",
       "TTS_NODE_EXPORTER_PORT=9100",
-      roles.includes("tts")
-        ? "TTS_PREPARE_SUPERTONIC=1"
-        : "TTS_PREPARE_SUPERTONIC=0",
+      tts ? "TTS_PREPARE_SUPERTONIC=1" : "TTS_PREPARE_SUPERTONIC=0",
     ].join("\n");
     $("enroll-command").value =
       "docker compose --env-file node.env " +
-      (roles.includes("tts") ? "-f compose.yaml -f compose.rk3588.yaml " : "") +
+      (tts ? "-f compose.yaml -f compose.rk3588.yaml " : "") +
       "--profile worker --profile exporter up -d --build";
     $("enroll-output").hidden = false;
     text("enroll-expiry", "Expires " + timestamp(result.expires));
@@ -1042,6 +1044,10 @@ if (page === "jobs") {
 } else if (page === "nodes") {
   $("enroll-open").onclick = () => showEnrollment($("enroll-panel").hidden);
   $("enroll-close").onclick = () => showEnrollment(false);
+  $("enroll-auto").onchange = () => {
+    $("enroll-roles").disabled = $("enroll-auto").checked;
+  };
+  $("enroll-roles").disabled = $("enroll-auto").checked;
   $("enroll-form").onsubmit = createInvitation;
   $("enroll-copy").onclick = async () => {
     const field = $("enroll-env");

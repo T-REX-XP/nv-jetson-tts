@@ -50,7 +50,10 @@
   <div class="panel-heading">
     <div>
       <h2>Enroll a Linux node</h2>
-      <p>Create a one-time invitation for the device's roles.</p>
+      <p>
+        Create a one-time invitation. The node claims its own detected
+        capabilities unless you pin exact roles.
+      </p>
     </div>
     <button
       id="enroll-close"
@@ -70,7 +73,17 @@
         maxlength="80"
         required
     /></label>
-    <fieldset class="node-role-grid">
+    <label class="role-option role-auto">
+      <input type="checkbox" id="enroll-auto" checked />
+      <span
+        ><strong>Auto-detect roles</strong>
+        <small
+          >The agent probes this machine at startup and claims the roles that
+          work; uncheck to pin exact roles</small
+        ></span
+      ></label
+    >
+    <fieldset class="node-role-grid" id="enroll-roles" disabled>
       <legend>Capabilities</legend>
       <label class="role-option"
         ><input type="checkbox" name="role" value="tts" checked /><span
