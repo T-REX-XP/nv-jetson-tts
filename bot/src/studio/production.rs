@@ -160,6 +160,8 @@ struct SourceBook {
     chapters: Vec<SourceChapter>,
     npu: bool,
     supertonic: bool,
+    #[serde(default)]
+    engines: Vec<String>,
 }
 #[derive(Deserialize)]
 struct DirectedClip {
@@ -275,6 +277,7 @@ fn read_source(
         chapters,
         npu,
         supertonic,
+        engines: available_engines.iter().map(|e| e.id.to_string()).collect(),
     })
 }
 
@@ -403,6 +406,34 @@ async fn mistral_models(app: &App) -> Result<Vec<Value>> {
         .collect();
     models.sort_by(|a, b| a["id"].as_str().cmp(&b["id"].as_str()));
     Ok(models)
+}
+
+/// Voice metadata catalog for automatic casting plus the active mapping config.
+/// The catalog is the curated JSON shared with src/books/voice_registry.py.
+pub(super) async fn voices(State(app): State<Arc<App>>) -> ApiResult<Json<Value>> {
+    let catalog: Value =
+        serde_json::from_str(include_str!("../../../src/books/voices.catalog.json"))
+            .context("Parsing voice catalog")?;
+    let weight = |name: &str, default: f64| -> f64 {
+        std::env::var(name)
+            .ok()
+            .and_then(|raw| raw.parse::<f64>().ok())
+            .unwrap_or(default)
+    };
+    Ok(Json(json!({
+        "catalog": catalog,
+        "config": {
+            "weights": {
+                "tier": weight("TTS_VOICE_MAP_W_TIER", 2.0),
+                "distinct": weight("TTS_VOICE_MAP_W_DISTINCT", 3.0),
+                "gender": weight("TTS_VOICE_MAP_W_GENDER", 1.5),
+            },
+            "cast_overrides": std::env::var("TTS_CAST_OVERRIDES").ok(),
+            "narrator_voice": std::env::var("TTS_NARRATOR_VOICE").ok(),
+            "book_language": std::env::var("TTS_BOOK_LANGUAGE").ok(),
+            "coordinator_engines": crate::cluster::engines(&app).iter().map(|e| e.id.to_string()).collect::<Vec<_>>(),
+        },
+    })))
 }
 
 /// Primary (spoken) piece per source clip, in book order.

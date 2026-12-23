@@ -1,0 +1,280 @@
+{
+  "fixture": "results\\voice-mapping\\fixtures\\sample-book.json",
+  "scenarios": {
+    "cm5": {
+      "engines": [
+        "supertonic-rknn-v3",
+        "supertonic-cm5-v3",
+        "grainspeech-cm5-native",
+        "holos-rknn-acoustic"
+      ],
+      "cast": [
+        {
+          "character": "Narrator",
+          "clips": 8,
+          "inferred_gender": "unknown",
+          "gender_method": "role",
+          "gender_confidence": 0,
+          "gender_conflict": false,
+          "registry_voice": {
+            "engine": "supertonic-rknn-v3",
+            "voice": "M1",
+            "gender": "male",
+            "match": null
+          },
+          "legacy_voice": {
+            "engine": "supertonic-rknn-v3",
+            "voice": "M1",
+            "gender": "male",
+            "match": null
+          }
+        },
+        {
+          "character": "Філіп",
+          "clips": 2,
+          "inferred_gender": "male",
+          "gender_method": "lexicon",
+          "gender_confidence": 80,
+          "gender_conflict": false,
+          "registry_voice": {
+            "engine": "holos-rknn-acoustic",
+            "voice": "male-baritone-mature-warm",
+            "gender": "male",
+            "match": true
+          },
+          "legacy_voice": {
+            "engine": "liltts-gpu",
+            "voice": "Boyd",
+            "gender": "male",
+            "match": true
+          }
+        },
+        {
+          "character": "Дмитро",
+          "clips": 1,
+          "inferred_gender": "male",
+          "gender_method": "lexicon",
+          "gender_confidence": 80,
+          "gender_conflict": false,
+          "registry_voice": {
+            "engine": "holos-rknn-acoustic",
+            "voice": "male-bass-adult-ringing",
+            "gender": "male",
+            "match": true
+          },
+          "legacy_voice": {
+            "engine": "supertonic-rknn-v3",
+            "voice": "F1",
+            "gender": "female",
+            "match": false
+          }
+        },
+        {
+          "character": "Касандра",
+          "clips": 1,
+          "inferred_gender": "female",
+          "gender_method": "verb",
+          "gender_confidence": 70,
+          "gender_conflict": false,
+          "registry_voice": {
+            "engine": "holos-rknn-acoustic",
+            "voice": "female-mezzo-young-light",
+            "gender": "female",
+            "match": true
+          },
+          "legacy_voice": {
+            "engine": "supertonic-rknn-v3",
+            "voice": "F2",
+            "gender": "female",
+            "match": true
+          }
+        },
+        {
+          "character": "Марта",
+          "clips": 1,
+          "inferred_gender": "female",
+          "gender_method": "lexicon",
+          "gender_confidence": 80,
+          "gender_conflict": false,
+          "registry_voice": {
+            "engine": "supertonic-rknn-v3",
+            "voice": "F1",
+            "gender": "female",
+            "match": true
+          },
+          "legacy_voice": {
+            "engine": "supertonic-rknn-v3",
+            "voice": "M2",
+            "gender": "male",
+            "match": false
+          }
+        },
+        {
+          "character": "Олена",
+          "clips": 1,
+          "inferred_gender": "female",
+          "gender_method": "lexicon",
+          "gender_confidence": 80,
+          "gender_conflict": false,
+          "registry_voice": {
+            "engine": "supertonic-rknn-v3",
+            "voice": "F2",
+            "gender": "female",
+            "match": true
+          },
+          "legacy_voice": {
+            "engine": "liltts-gpu",
+            "voice": "Siren",
+            "gender": "female",
+            "match": true
+          }
+        }
+      ],
+      "summary": {
+        "characters": 6,
+        "hard_gender_rows": 5,
+        "legacy_gender_mismatches": 2,
+        "registry_gender_mismatches": 0
+      }
+    },
+    "jetson": {
+      "engines": [
+        "liltts-gpu",
+        "liltts-cpu",
+        "piper-lada",
+        "piper-medium",
+        "piper-english",
+        "holos-int8",
+        "holos-cuda"
+      ],
+      "cast": [
+        {
+          "character": "Narrator",
+          "clips": 8,
+          "inferred_gender": "unknown",
+          "gender_method": "role",
+          "gender_confidence": 0,
+          "gender_conflict": false,
+          "registry_voice": {
+            "engine": "liltts-gpu",
+            "voice": "Siren",
+            "gender": "female",
+            "match": null
+          },
+          "legacy_voice": {
+            "engine": "liltts-gpu",
+            "voice": "Siren",
+            "gender": "female",
+            "match": null
+          }
+        },
+        {
+          "character": "Філіп",
+          "clips": 2,
+          "inferred_gender": "male",
+          "gender_method": "lexicon",
+          "gender_confidence": 80,
+          "gender_conflict": false,
+          "registry_voice": {
+            "engine": "liltts-gpu",
+            "voice": "Boyd",
+            "gender": "male",
+            "match": true
+          },
+          "legacy_voice": {
+            "engine": "liltts-gpu",
+            "voice": "Boyd",
+            "gender": "male",
+            "match": true
+          }
+        },
+        {
+          "character": "Дмитро",
+          "clips": 1,
+          "inferred_gender": "male",
+          "gender_method": "lexicon",
+          "gender_confidence": 80,
+          "gender_conflict": false,
+          "registry_voice": {
+            "engine": "holos-cuda",
+            "voice": "male-baritone-mature-warm",
+            "gender": "male",
+            "match": true
+          },
+          "legacy_voice": {
+            "engine": "liltts-gpu",
+            "voice": "Boyd",
+            "gender": "male",
+            "match": true
+          }
+        },
+        {
+          "character": "Касандра",
+          "clips": 1,
+          "inferred_gender": "female",
+          "gender_method": "verb",
+          "gender_confidence": 70,
+          "gender_conflict": false,
+          "registry_voice": {
+            "engine": "holos-cuda",
+            "voice": "female-mezzo-young-light",
+            "gender": "female",
+            "match": true
+          },
+          "legacy_voice": {
+            "engine": "liltts-gpu",
+            "voice": "Boyd",
+            "gender": "male",
+            "match": false
+          }
+        },
+        {
+          "character": "Марта",
+          "clips": 1,
+          "inferred_gender": "female",
+          "gender_method": "lexicon",
+          "gender_confidence": 80,
+          "gender_conflict": false,
+          "registry_voice": {
+            "engine": "liltts-cpu",
+            "voice": "Siren",
+            "gender": "female",
+            "match": true
+          },
+          "legacy_voice": {
+            "engine": "liltts-gpu",
+            "voice": "Siren",
+            "gender": "female",
+            "match": true
+          }
+        },
+        {
+          "character": "Олена",
+          "clips": 1,
+          "inferred_gender": "female",
+          "gender_method": "lexicon",
+          "gender_confidence": 80,
+          "gender_conflict": false,
+          "registry_voice": {
+            "engine": "piper-medium",
+            "voice": "lada",
+            "gender": "female",
+            "match": true
+          },
+          "legacy_voice": {
+            "engine": "liltts-gpu",
+            "voice": "Siren",
+            "gender": "female",
+            "match": true
+          }
+        }
+      ],
+      "summary": {
+        "characters": 6,
+        "hard_gender_rows": 5,
+        "legacy_gender_mismatches": 1,
+        "registry_gender_mismatches": 0
+      }
+    }
+  }
+}

@@ -8,6 +8,10 @@ import sys
 import unicodedata
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # repository root
+
+from src.books.voice_registry import default_engines, map_cast  # noqa: E402
+
 STYLES = ("neutral", "excited", "angry", "happy", "annoyed", "sad", "surprised",
           "thoughtful", "curious", "whispers", "shouting", "sarcastic", "laughing")
 ATTRIBUTION = re.compile(
@@ -277,23 +281,29 @@ def plan_book(data, infer=None):
         for piece in group["pieces"]:
             piece.update(speaker=name, emotion=group["emotion"], method=group["method"])
     counts = collections.Counter(piece["speaker"] for scene in scenes for piece in scene["clips"])
-    remote = data.get("supertonic", False)
-    # Keep one timbre per character. Expressive roles receive the CUDA voices;
-    # the narrator and secondary roles use Supertonic's separate NPU profiles.
-    voices = [("liltts-gpu", "Boyd"), ("liltts-gpu", "Siren")]
-    voices += [("supertonic-rknn-v3",voice) for voice in ("F1","M2","F2","M3","F3","M4","F4","M5","F5")] if remote else []
-    assignments = {"Narrator": ("supertonic-rknn-v3","M1") if remote else ("liltts-gpu","Siren")}
-    characters = [name for name,_ in counts.most_common() if name != "Narrator"]
-    for i, name in enumerate(characters):
-        assignments[name] = voices[i % len(voices)]
+    # Gender-aware casting through the curated voice registry: one voice per
+    # character, hard gender/language constraints when inference is confident,
+    # admin pins always win. Falls back to the legacy engine derivation when
+    # the input carries no engines list.
+    role_tags = collections.defaultdict(list)
+    for group in all_groups:
+        role_tags[canonical[group["role"]]].append(group["tag"])
+    engines = data.get("engines") or default_engines(data)
+    casting = map_cast(
+        [{"name": name, "clips": count, "tags": role_tags.get(name, []),
+          "narrator": name == "Narrator"} for name, count in counts.most_common()],
+        engines, language=data.get("language") or os.environ.get("TTS_BOOK_LANGUAGE") or "uk")
+    assignments = {name: (row["engine"], row["voice"]) for name, row in casting.items()}
     for scene in scenes:
         for piece in scene["clips"]:
             engine, voice = assignments[piece["speaker"]]
-            piece["prefs"] = {"engine":engine,"voice":voice,"style":piece["emotion"] if engine=="liltts-gpu" else "neutral",
+            piece["prefs"] = {"engine":engine,"voice":voice,"style":piece["emotion"] if engine.startswith("liltts") else "neutral",
                               "speed":1.0,"format":"wav"}
-    return {"chapters":scenes,"cast":[{"name":name,"engine":engine,"voice":voice,"clips":counts[name]}
-                                        for name,(engine,voice) in assignments.items()],
-            "analyzer":"RKLLM + Ukrainian speech rules" if model_rows else "Ukrainian speech rules",
+    return {"chapters":scenes,"cast":[{"name":name,"engine":row["engine"],"voice":row["voice"],"clips":counts[name],
+                                        "gender":row["gender"],"gender_method":row["gender_method"],
+                                        "gender_confidence":row["gender_confidence"],"gender_conflict":row["gender_conflict"]}
+                                        for name,row in casting.items()],
+            "analyzer":("RKLLM + Ukrainian speech rules" if model_rows else "Ukrainian speech rules") + " + registry casting",
             "dialogue_groups":len(all_groups),"model_groups":model_rows}
 
 

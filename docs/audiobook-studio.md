@@ -12,9 +12,10 @@ implementation plan: [bot/AUDIOBOOK_STUDIO_PLAN.md](../bot/AUDIOBOOK_STUDIO_PLAN
 2. **Create audiobook** — every chapter/paragraph becomes an editable Studio
    draft project (or import EPUB/FB2/TXT/Markdown directly, ≤ 16 MiB).
 3. **Direct book** — detect Ukrainian speakers and emotions, assign a
-   consistent engine/voice per character (RKLLM Qwen2.5 1.5B on the CM5 when
-   installed, deterministic rules as fallback); the coordinator verifies the
-   exact original text and clip order before saving.
+   consistent engine/voice per character (gender-aware automatic casting via
+   the voice registry, RKLLM Qwen2.5 1.5B on the CM5 when installed,
+   deterministic rules as fallback); the coordinator verifies the exact
+   original text and clip order before saving.
 4. **Sound design** — per-clip ambience, effects and offsets with gain/fades;
    the mix is rendered by the real Audiobooker mixer on the CM5. Saving new
    sound settings invalidates the export so the book can be remixed from the
@@ -57,6 +58,58 @@ Cloud/rules direction runs **on the coordinator** through
 when the CM5 worker is offline. Benchmarks:
 `src/benchmarks/benchmark_direction.py`.
 
+## Automatic casting (voice registry)
+
+Direction used to assign character voices round-robin, ignoring gender — a
+female character could receive a male bass. Casting now runs through
+`src/books/voice_registry.py` and the curated catalog
+`src/books/voices.catalog.json` (46 voices across 13 engines), which is the
+single source of truth shared with the Rust admin console.
+
+**Catalog fields** per voice: `engine`, `voice`, `gender` (male/female),
+`age`, `timbre`, `language` (uk/en), `tier` (3 = flagship/expressive,
+2 = standard, 1 = basic), `backend`, `source` (upstream-verified,
+parsed-from-name, or curated). Keep engine ids in sync with
+`bot/src/model.rs` `ENGINES` when adding engines.
+
+**Gender inference** (highest confidence first): admin override → patronymic
+suffix (-ович/-івна) → name lexicon → past-tense verb agreement in the
+character's speech tags (сказав/сказала) → pronoun (він/вона, only with a
+speech verb) → name-ending heuristic (low confidence, soft preference only).
+Confidence ≥ 60 hard-filters voices by gender; conflicting signals are flagged
+(`gender_conflict`) in the plan's `cast` output for admin review.
+
+**Mapping**: hard constraints are the live cluster engine inventory (passed as
+`engines` in the direction input), book language, and confident gender; soft
+scores prefer higher tiers for prominent characters, unused voices
+(distinctness), and gender match for low-confidence cases. One voice per
+character; the narrator keeps its legacy default (Supertonic M1, else liltts
+Siren) unless pinned. Manual pins always win.
+
+**Admin tuning** (environment on the coordinator — inherited by the direction
+subprocess — and passed through `compose.yaml` for workers):
+
+| Variable | Meaning |
+| --- | --- |
+| `TTS_CAST_OVERRIDES` | JSON string **or path to a JSON file**: `{"narrator": {"engine": ..., "voice": ..., "gender": ...}, "characters": {"Ім'я": {"gender": "male", "engine": ..., "voice": ...}}}` |
+| `TTS_NARRATOR_VOICE` | `engine:voice` pin for the narrator |
+| `TTS_BOOK_LANGUAGE` | book language when the input does not say (`uk`) |
+| `TTS_VOICE_MAP_W_TIER` | quality-tier weight (default 2.0) |
+| `TTS_VOICE_MAP_W_DISTINCT` | fresh-voice-per-character weight (default 3.0) |
+| `TTS_VOICE_MAP_W_GENDER` | soft gender-match weight (default 1.5) |
+
+`GET /api/studio/voices` returns the catalog plus the active weights, override
+location and coordinator engine list. File-based overrides survive
+re-direction; note that manual per-speaker edits via
+`POST /api/studio/projects/{id}/cast` live in the segment rows and are
+replaced when direction runs again (override-preserving re-runs are a
+follow-up).
+
+Evidence: [results/voice-mapping/cast-mapping.json](../results/voice-mapping/cast-mapping.json)
+— on the same fixture, legacy round-robin mismatched 2 (CM5) / 1 (Jetson)
+character genders; registry casting mismatched 0 with distinct voices.
+Reproduce with `python src/benchmarks/benchmark_voice_mapping.py`.
+
 ## Engines used for narration
 
 - liltts CUDA (Siren/Boyd, 12 styles + neutral) for expressive principal
@@ -73,6 +126,7 @@ when the CM5 worker is offline. Benchmarks:
 - Full-book production (68 clips): [results/full-book/README.md](../results/full-book/README.md),
   Supertonic variant: [results/full-book-supertonic/README.md](../results/full-book-supertonic/README.md)
 - Voice comparison: [results/quality-ukrainian/README.md](../results/quality-ukrainian/README.md)
+- Automatic casting benchmark: [results/voice-mapping/cast-mapping.json](../results/voice-mapping/cast-mapping.json)
 
 ## Production scripts
 

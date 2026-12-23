@@ -13,7 +13,8 @@ src/engines/     importable backends: rk_piper, holos_accelerated, supertonic_ba
                 supertonic_stress, ukrainian_stress, grainspeech_backend, audiobooker_adapter
 src/prepare/    prepare.py (pinned downloads), graph converters, legacy_liltts.py
 src/cluster/    cluster_agent.py (enrollment), cm5_worker.py (RK3588 worker)
-src/books/      book_direction.py, book_production.py
+src/books/      book_direction.py, book_production.py, cloud_direction.py,
+                voice_registry.py + voices.catalog.json (automatic casting)
 src/native/     native_probe.cpp, native_inputs.py, holos_cuda.cpp, grain_stream.cpp
 tests/          python unit tests (PYTHONPATH=. python -m unittest discover -s tests)
 scripts/        install-cm5-service.sh, prepare-cm5-*.sh, check_doc_links.py
