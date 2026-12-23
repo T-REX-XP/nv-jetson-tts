@@ -32,7 +32,10 @@ class BookDirectionTest(unittest.TestCase):
 
         plan = plan_book(data, incorrect_model)
         clips = plan["chapters"][0]["clips"]
-        dialogue = [clip for clip in clips if clip["method"] != "narration"]
+        # sentence-aware-clip-splitting 2.1: speech tags are method "tag"
+        # metadata now, no longer "narration" Narrator pieces, so the
+        # spoken-clip filter excludes both instead of only "narration".
+        dialogue = [clip for clip in clips if clip["method"] not in ("narration", "tag")]
         # BEHAVIOR CHANGE (attribution-cast-context 1.1): the untagged third
         # line goes to the model pass and its answer now stands; turn-taking
         # is a 0.4 rules-cue and no longer overrides model evidence, so the
@@ -217,7 +220,10 @@ class AttributionConfidenceTest(unittest.TestCase):
 
     @staticmethod
     def dialogue(plan):
-        return [clip for clip in plan["chapters"][0]["clips"] if clip["method"] != "narration"]
+        # sentence-aware-clip-splitting 2.1: tag spans are method "tag"
+        # metadata now (previously indistinguishable "narration" pieces).
+        return [clip for clip in plan["chapters"][0]["clips"]
+                if clip["method"] not in ("narration", "tag")]
 
     def test_no_blind_inheritance_between_consecutive_dialogues(self):
         # BEHAVIOR CHANGE (1.1): a group must NOT inherit the previous speaker
@@ -286,8 +292,12 @@ class AttributionConfidenceTest(unittest.TestCase):
             {"id": "c2", "clips": [{"id": "2", "text": "— Так!"},
                                     {"id": "3", "text": "— Ні!"}]}]}
         plan = plan_book(data)
-        first = [clip for clip in plan["chapters"][0]["clips"] if clip["method"] != "narration"]
-        second = [clip for clip in plan["chapters"][1]["clips"] if clip["method"] != "narration"]
+        # sentence-aware-clip-splitting 2.1: spoken-clip filters exclude the
+        # new method "tag" metadata pieces as well as "narration".
+        first = [clip for clip in plan["chapters"][0]["clips"]
+                 if clip["method"] not in ("narration", "tag")]
+        second = [clip for clip in plan["chapters"][1]["clips"]
+                  if clip["method"] not in ("narration", "tag")]
         self.assertEqual(first[0]["speaker"], "Олена")
         self.assertEqual([(clip["speaker"], clip["method"], clip["confidence"]) for clip in second],
                          [(ROLE_UNKNOWN, "unknown", 0.0), (ROLE_UNKNOWN, "unknown", 0.0)])
@@ -322,7 +332,10 @@ class ModelAttributionTest(unittest.TestCase):
 
     @staticmethod
     def dialogue(plan, chapter=0):
-        return [clip for clip in plan["chapters"][chapter]["clips"] if clip["method"] != "narration"]
+        # sentence-aware-clip-splitting 2.1: tag spans are method "tag"
+        # metadata now (previously indistinguishable "narration" pieces).
+        return [clip for clip in plan["chapters"][chapter]["clips"]
+                if clip["method"] not in ("narration", "tag")]
 
     def test_cast_answer_normalizes_to_canonical_name(self):
         data = {"chapters": [{"id": "chapter", "clips": [
@@ -466,6 +479,130 @@ class ModelAttributionTest(unittest.TestCase):
         self.assertEqual([(clip["speaker"], clip["method"], clip["confidence"]) for clip in dialogue],
                          [("Михайло", "rules-cue", 0.4)])
         self.assertEqual(plan["model_groups"], 0)
+
+
+class TagMetadataTest(unittest.TestCase):
+    """Speech tags are metadata (method "tag"), never synthesizable clips
+    (sentence-aware-clip-splitting 2.1/2.4, owner decision 2026-12-23)."""
+
+    def setUp(self):
+        self.env = mock.patch.dict(os.environ, {}, clear=True)
+        self.env.start()
+        self.addCleanup(self.env.stop)
+
+    @staticmethod
+    def book(source):
+        return {"chapters": [{"id": "chapter", "clips": [
+            {"id": str(i), "text": text} for i, text in enumerate(source)]}]}
+
+    @staticmethod
+    def spoken(clips):
+        return [clip for clip in clips if clip["method"] not in ("narration", "tag")]
+
+    def test_tag_spans_become_tag_pieces_not_narrator_clips(self):
+        # BEHAVIOR CHANGE (2.1): a tag span used to be emitted exactly like a
+        # narration piece (method "narration", speaker "Narrator"), so the
+        # bot saved it as a Narrator segment and read «— сказала Олена.»
+        # aloud. It now carries method "tag": still present in the plan's
+        # clip list with its full text (the Rust save_plan joins every piece
+        # to verify the source text), but never a synthesizable segment.
+        source = [
+            "Олена підійшла до вікна.",
+            "— Привіт! — сказала Олена.",
+            "— Раз! — гукнув Дмитро. — Два! — відповіла Галя.",
+        ]
+        clips = plan_book(self.book(source))["chapters"][0]["clips"]
+        tags = [clip for clip in clips if clip["method"] == "tag"]
+        self.assertEqual([clip["text"] for clip in tags],
+                         ["— сказала Олена.", "— гукнув Дмитро.", "— відповіла Галя."])
+        # Tag pieces stay plain metadata carriers: Narrator speaker, no
+        # confidence, no character voice.
+        self.assertTrue(all(clip["speaker"] == "Narrator" for clip in tags))
+        self.assertTrue(all("confidence" not in clip for clip in tags))
+        # Plain prose keeps its Narrator narration piece unchanged.
+        self.assertEqual([clip["text"] for clip in clips if clip["method"] == "narration"],
+                         ["Олена підійшла до вікна."])
+
+    def test_spoken_piece_count_and_text_unchanged(self):
+        # BEHAVIOR CHANGE (2.1) touched only tag pieces: one spoken piece per
+        # spoken span, same methods vocabulary, and no tag text embedded in
+        # the spoken piece (tags were never inside spoken text, so nothing is
+        # double-handled now that tags also leave the piece as metadata).
+        source = ["Олена підійшла до вікна.", "— Привіт! — сказала Олена.", "— Як справи?"]
+        clips = plan_book(self.book(source))["chapters"][0]["clips"]
+        spoken = self.spoken(clips)
+        self.assertEqual([clip["text"] for clip in spoken], ["— Привіт!", "— Як справи?"])
+        self.assertEqual([clip["method"] for clip in spoken], ["anchor", "rules-cue"])
+        self.assertEqual([clip["speaker"] for clip in spoken], ["Олена", "Олена"])
+        self.assertFalse(any("сказала" in clip["text"] for clip in spoken))
+
+    def test_text_reconstruction_holds_with_tags(self):
+        # The Rust save_plan verifies each source clip against ALL of its
+        # plan pieces (tags included), so the joined piece text must still
+        # reproduce the source clip exactly.
+        source = [
+            "Олена підійшла до вікна.",
+            "— Привіт! — сказала Олена.",
+            "— Раз! — гукнув Дмитро. — Два! — відповіла Галя.",
+            "«— текст — ми!»",
+        ]
+        clips = plan_book(self.book(source))["chapters"][0]["clips"]
+        by_source = {}
+        for clip in clips:
+            by_source.setdefault(clip["source_id"], []).append(clip)
+        self.assertEqual([compact(" ".join(clip["text"] for clip in by_source[str(i)]))
+                          for i in range(len(source))],
+                         [compact(text) for text in source])
+        # A tag-less tail the splitter kept inside the spoken span
+        # («— текст — ми!») is one spoken piece, never split and re-tagged.
+        self.assertEqual([(clip["text"], clip["method"] == "tag") for clip in by_source["3"]],
+                         [("«— текст — ми!»", False)])
+
+    def test_clip_that_is_only_a_tag_yields_tag_piece(self):
+        # BEHAVIOR CHANGE (2.1): a clip's tag-only tail must surface as
+        # method "tag", never as a synthesizable Narrator clip. Reachability
+        # note: split_dialogue always marks the first span of a dialogue-led
+        # clip as spoken, so within one source clip a tag piece never stands
+        # alone; the clip below is the realizable "only a tag after the
+        # spoken span" shape. (A clip with no spoken span at all is prose by
+        # split_dialogue's contract — see the next test.)
+        clips = plan_book(self.book(["— Так! — мовив він."]))["chapters"][0]["clips"]
+        self.assertEqual([(clip["text"], clip["method"]) for clip in clips],
+                         [("— Так!", "unknown"), ("— мовив він.", "tag")])
+
+    def test_prose_without_spoken_span_stays_narration(self):
+        # Guard for the same contract: the only realizable clip shape with no
+        # spoken span is plain prose (split_dialogue's [(text, False)] path),
+        # and it must stay a synthesizable Narrator narration piece — only
+        # tag spans of dialogue clips become metadata.
+        source = ["Олена прийшла додому.", "Михайло гукнув."]
+        clips = plan_book(self.book(source))["chapters"][0]["clips"]
+        self.assertEqual([(clip["text"], clip["method"], clip["speaker"]) for clip in clips],
+                         [("Олена прийшла додому.", "narration", "Narrator"),
+                          ("Михайло гукнув.", "narration", "Narrator")])
+
+    def test_group_tag_metadata_unchanged_for_attribution(self):
+        # group["tag"] (what the model prompt and history rows see) is
+        # untouched by the piece-level change: full tag span text, leading
+        # dash included.
+        prompts = []
+
+        def infer(prompt):
+            prompts.append(prompt)
+            batch = json.loads(prompt.split("Dialogue and context: ", 1)[1])
+            return json.dumps([{"id": item["id"], "speaker": "Олена", "emotion": "neutral"}
+                               for item in batch])
+
+        plan_book(self.book(["— Привіт! — сказала Олена.", "— Так! — мовив він."]), infer)
+        batch = json.loads(prompts[0].split("Dialogue and context: ", 1)[1])
+        self.assertEqual([entry["tag"] for entry in batch], ["— сказала Олена.", "— мовив він."])
+
+    def test_attribution_stats_ignore_tag_pieces(self):
+        # Tag pieces are attribution metadata, not evidence: the spoken-clip
+        # stats count the same clips as before the change.
+        plan = plan_book(self.book(["— Привіт! — сказала Олена.", "І тиша."]))
+        self.assertEqual(plan["attribution_stats"],
+                         {"anchor": 1, "model-cast": 0, "model": 0, "rules-cue": 0, "unknown": 0})
 
 
 if __name__ == "__main__":

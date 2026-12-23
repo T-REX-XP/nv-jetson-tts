@@ -25,6 +25,11 @@ pub(super) fn init(conn: &Connection) -> Result<()> {
         ("ambient", "TEXT NOT NULL DEFAULT 'none'"),
         ("effect", "TEXT NOT NULL DEFAULT 'none'"),
         ("offset_ms", "INTEGER NOT NULL DEFAULT 180"),
+        // Speech-tag metadata: tag spans never become segment rows, so the
+        // plan's tag text rides on the spoken row, and the first row of each
+        // source clip keeps the original clip text for re-runs.
+        ("tag_text", "TEXT"),
+        ("source_text", "TEXT"),
     ] {
         if !columns.iter().any(|column| column == name) {
             conn.execute_batch(&format!(
@@ -1191,7 +1196,7 @@ fn read_source(
     }
     let mut chapters = Vec::new();
     {
-        let mut query = tx.prepare("SELECT c.id,s.id,s.text,s.state FROM studio_chapters c JOIN studio_segments s ON s.chapter_id=c.id WHERE c.project_id=?1 ORDER BY c.ordinal,s.ordinal").context("Reading original text")?;
+        let mut query = tx.prepare("SELECT c.id,s.id,s.text,s.state,s.source_text FROM studio_chapters c JOIN studio_segments s ON s.chapter_id=c.id WHERE c.project_id=?1 ORDER BY c.ordinal,s.ordinal").context("Reading original text")?;
         let rows = query
             .query_map([&id], |r| {
                 Ok((
@@ -1199,11 +1204,12 @@ fn read_source(
                     r.get::<_, String>(1)?,
                     r.get::<_, String>(2)?,
                     r.get::<_, String>(3)?,
+                    r.get::<_, Option<String>>(4)?,
                 ))
             })
             .context("Reading original text")?;
         for row in rows {
-            let (chapter, clip, text, state) = row.context("Reading original text")?;
+            let (chapter, clip, text, state, source_text) = row.context("Reading original text")?;
             if let Some(scope) = scope {
                 if !scope.iter().any(|wanted| wanted == &chapter) {
                     continue;
@@ -1212,6 +1218,10 @@ fn read_source(
             if require_draft && state != "draft" {
                 return Err(conflict("Book direction requires draft clips"));
             }
+            // A directed segment row carries the original clip text in
+            // `source_text`; prefer it over the split piece text so a
+            // re-run reads the clip whole, attribution tags intact.
+            let text = source_text.unwrap_or(text);
             if chapters
                 .last()
                 .is_none_or(|c: &SourceChapter| c.id != chapter)
@@ -2075,7 +2085,10 @@ fn review_queue_entries(plan: &Plan, threshold: f64) -> Vec<ReviewQueueEntry> {
         }
         let mut queued = HashSet::<&str>::new();
         for clip in &chapter.clips {
-            if clip.method == "narration" || clip.confidence >= threshold {
+            if clip.method == "narration"
+                || clip.method == TAG_METHOD
+                || clip.confidence >= threshold
+            {
                 continue;
             }
             if !queued.insert(clip.source_id.as_str()) {
@@ -2239,6 +2252,56 @@ fn correct_review_row(
     Ok(())
 }
 
+/// Method value carried by non-spoken tag spans in a direction plan; a tag
+/// span never becomes a segment row — its text rides on the adjacent spoken
+/// piece's row instead.
+const TAG_METHOD: &str = "tag";
+
+/// Segment rows a chapter's plan clips produce: spoken pieces only, in plan
+/// order, each carrying the tag texts (space-joined, plan order) of the tag
+/// spans that attach to it — a tag span joins the next spoken piece of its
+/// own source clip, else the previous one.
+fn spoken_rows(clips: &[DirectedClip]) -> Vec<(&DirectedClip, Option<String>)> {
+    let mut tags: Vec<Vec<String>> = vec![Vec::new(); clips.len()];
+    for (index, clip) in clips.iter().enumerate() {
+        if clip.method != TAG_METHOD {
+            continue;
+        }
+        let same_clip = |candidate: &DirectedClip| {
+            candidate.source_id == clip.source_id && candidate.method != TAG_METHOD
+        };
+        let target = clips[index + 1..]
+            .iter()
+            .enumerate()
+            .find(|(_, candidate)| same_clip(candidate))
+            .map(|(offset, _)| index + 1 + offset)
+            .or_else(|| {
+                clips[..index]
+                    .iter()
+                    .enumerate()
+                    .rev()
+                    .find(|(_, candidate)| same_clip(candidate))
+                    .map(|(offset, _)| offset)
+            });
+        if let Some(target) = target {
+            tags[target].push(clip.text.clone());
+        }
+    }
+    clips
+        .iter()
+        .zip(tags)
+        .filter(|(clip, _)| clip.method != TAG_METHOD)
+        .map(|(clip, texts)| {
+            let joined = if texts.is_empty() {
+                None
+            } else {
+                Some(texts.join(" "))
+            };
+            (clip, joined)
+        })
+        .collect()
+}
+
 fn save_plan(
     app: &App,
     id: &str,
@@ -2249,6 +2312,19 @@ fn save_plan(
     if input.chapters.len() != plan.chapters.len() {
         bail!("Direction changed chapter count");
     }
+    // Original clip text per plan clip source id: the first written row of
+    // each source clip carries it so a re-run reads the original, not the
+    // split pieces.
+    let originals: HashMap<&str, &str> = input
+        .chapters
+        .iter()
+        .flat_map(|chapter| {
+            chapter
+                .clips
+                .iter()
+                .map(|clip| (clip.id.as_str(), clip.text.as_str()))
+        })
+        .collect();
     let available = crate::cluster::engines(app);
     let available_ids: Vec<String> = available.iter().map(|e| e.id.to_string()).collect();
     let default = crate::cluster::default_prefs(app);
@@ -2383,19 +2459,29 @@ fn save_plan(
                 old_rows.insert(ordinal, seg);
             }
         }
-        if old_rows.len() != chapter.clips.len() {
+        let rows = spoken_rows(&chapter.clips);
+        if old_rows.len() != rows.len() {
             changed = true;
         }
         tx.execute(
             "DELETE FROM studio_segments WHERE chapter_id=?1",
             [&chapter.id],
         )?;
-        for (ordinal, clip) in chapter.clips.iter().enumerate() {
+        let mut last_source: Option<&str> = None;
+        for (ordinal, (clip, tag_text)) in rows.iter().enumerate() {
             let new_id = uid();
-            tx.execute("INSERT INTO studio_segments(id,chapter_id,ordinal,text,speaker,engine,voice,style,speed,emotion,direction_method,ambient,effect,offset_ms)
-            VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)",
-            params![new_id,chapter.id,ordinal,clip.text,clip.speaker,clip.prefs.engine,clip.prefs.voice,clip.prefs.style,clip.prefs.speed,
-                clip.emotion,clip.method,clip.ambient,clip.effect,clip.offset_ms])?;
+            // The first written row of each source clip carries the clip's
+            // original text so a re-run reads it whole.
+            let source_text = if last_source != Some(clip.source_id.as_str()) {
+                originals.get(clip.source_id.as_str()).copied()
+            } else {
+                None
+            };
+            last_source = Some(clip.source_id.as_str());
+            tx.execute("INSERT INTO studio_segments(id,chapter_id,ordinal,text,speaker,engine,voice,style,speed,emotion,direction_method,ambient,effect,offset_ms,tag_text,source_text)
+            VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)",
+            params![new_id,chapter.id,ordinal as i64,clip.text,clip.speaker,clip.prefs.engine,clip.prefs.voice,clip.prefs.style,clip.prefs.speed,
+                clip.emotion,clip.method,clip.ambient,clip.effect,clip.offset_ms,tag_text,source_text])?;
             match old_rows.get(&(ordinal as i64)) {
                 Some(old) => {
                     let same = render_tuple_matches(
@@ -3419,5 +3505,74 @@ mod tests {
             review_items(&conn, "missing", 0.5).unwrap_err().0,
             StatusCode::NOT_FOUND
         );
+    }
+
+    #[test]
+    fn migration_adds_tag_metadata_columns() {
+        let conn = test_db();
+        let columns: Vec<String> = {
+            let mut query = conn.prepare("PRAGMA table_info(studio_segments)").unwrap();
+            query
+                .query_map([], |row| row.get::<_, String>(1))
+                .unwrap()
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .unwrap()
+        };
+        assert!(columns.iter().any(|column| column == "tag_text"));
+        assert!(columns.iter().any(|column| column == "source_text"));
+    }
+
+    #[test]
+    fn spoken_rows_pair_tag_text_with_adjacent_spoken_piece() {
+        let directed = vec![
+            DirectedClip {
+                source_id: "seg1".into(),
+                text: "— Вітаю, друзі".into(),
+                speaker: "Михайло".into(),
+                emotion: "neutral".into(),
+                method: TAG_METHOD.into(),
+                confidence: 0.0,
+                ambient: "none".into(),
+                effect: "none".into(),
+                offset_ms: 0,
+                prefs: prefs("liltts-gpu", "Siren", 1.0),
+            },
+            DirectedClip {
+                source_id: "seg1".into(),
+                text: "— Привіт!".into(),
+                speaker: "Михайло".into(),
+                emotion: "neutral".into(),
+                method: "rules".into(),
+                confidence: 0.0,
+                ambient: "none".into(),
+                effect: "none".into(),
+                offset_ms: 0,
+                prefs: prefs("liltts-gpu", "Siren", 1.0),
+            },
+        ];
+        let rows = spoken_rows(&directed);
+        // Spoken piece carries the tag text; the tag piece itself never
+        // becomes a row.
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].1.as_deref(), Some("— Вітаю, друзі"));
+    }
+
+    #[test]
+    fn spoken_rows_skip_tag_pieces_as_rows() {
+        let directed = vec![DirectedClip {
+            source_id: "seg1".into(),
+            text: "— Привіт!".into(),
+            speaker: "Михайло".into(),
+            emotion: "neutral".into(),
+            method: TAG_METHOD.into(),
+            confidence: 0.0,
+            ambient: "none".into(),
+            effect: "none".into(),
+            offset_ms: 0,
+            prefs: prefs("liltts-gpu", "Siren", 1.0),
+        }];
+        // Only spoken pieces survive into the rows; the tag text joins the
+        // spoken piece's row (see spoken_rows pairing).
+        assert!(spoken_rows(&directed).is_empty());
     }
 }

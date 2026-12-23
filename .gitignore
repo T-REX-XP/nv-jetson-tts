@@ -31,3 +31,4 @@ identity/
 # OS noise
 .DS_Store
 Thumbs.db
+explicit-joined.tmp.txt

@@ -28,7 +28,7 @@ mod production;
 
 pub(crate) const MAX_BOOK: usize = 2_000_000;
 const MAX_UPLOAD: usize = 16 * 1024 * 1024;
-const SEGMENT_COLS: &str = "s.id,s.chapter_id,s.ordinal,s.text,s.speaker,s.engine,s.voice,s.style,s.speed,s.state,s.duration,s.seconds,s.error,s.job_id,s.emotion,s.direction_method,s.ambient,s.effect,s.offset_ms";
+const SEGMENT_COLS: &str = "s.id,s.chapter_id,s.ordinal,s.text,s.speaker,s.engine,s.voice,s.style,s.speed,s.state,s.duration,s.seconds,s.error,s.job_id,s.emotion,s.direction_method,s.ambient,s.effect,s.offset_ms,s.tag_text";
 
 pub fn init(conn: &Connection) -> Result<()> {
     conn.execute_batch("CREATE TABLE IF NOT EXISTS studio_projects (
@@ -189,6 +189,7 @@ struct Segment {
     ambient: String,
     effect: String,
     offset_ms: i64,
+    tag_text: Option<String>,
 }
 
 fn segment(row: &Row) -> rusqlite::Result<Segment> {
@@ -215,6 +216,7 @@ fn segment(row: &Row) -> rusqlite::Result<Segment> {
         ambient: row.get(16)?,
         effect: row.get(17)?,
         offset_ms: row.get(18)?,
+        tag_text: row.get(19)?,
     })
 }
 
@@ -231,37 +233,268 @@ fn conflict(message: &str) -> ApiError {
     ApiError(StatusCode::CONFLICT, message.into())
 }
 
-// Keep clips short and preserve the original order, including dialogue at paragraph boundaries.
-fn split(text: &str, limit: usize) -> Vec<String> {
-    let mut result = Vec::new();
-    for line in text.lines().map(str::trim).filter(|s| !s.is_empty()) {
-        let mut current = String::new();
-        let mut count = 0;
-        for word in line.split_whitespace() {
-            let chars = word.chars().count();
-            if count > 0 && count + chars + 1 > limit {
-                result.push(std::mem::take(&mut current));
-                count = 0;
-            }
-            if chars > limit {
-                let letters: Vec<_> = word.chars().collect();
-                for piece in letters.chunks(limit) {
-                    result.push(piece.iter().collect());
-                }
-                continue;
-            }
-            if !current.is_empty() {
-                current.push(' ');
-                count += 1;
-            }
-            current.push_str(word);
-            count += chars;
+// Sentence-aware import splitting (openspec: sentence-aware-clip-splitting):
+// clips are packed from whole sentences so imported prose never tears a
+// sentence mid-way; dialogue lines keep speech and speech tag together.
+
+/// Hard clip cap in characters; the import caps `max_chars` by it.
+const MAX_CLIP_CHARS: usize = 600;
+/// A trailing fragment shorter than this many characters merges into the previous clip.
+const MERGE_THRESHOLD: usize = 120;
+/// Merging may push a clip past the cap by at most this many characters.
+const MERGE_OVERAGE: usize = 200;
+/// Lines opening with a Ukrainian dialogue dash keep speech and tag together.
+const DIALOGUE_DASHES: [char; 2] = ['—', '–'];
+/// Ukrainian abbreviations whose trailing dot never ends a sentence.
+const ABBREVIATIONS: [&str; 13] = [
+    "т", "р", "ім", "пр", "вул", "м", "о", "с", "ст", "зв", "ін", "проф", "акад",
+];
+
+/// Result of splitting imported chapter text into clips.
+struct Split {
+    /// Clips in the original order; every clip holds whole sentences unless `forced`.
+    clips: Vec<String>,
+    /// True when a sentence longer than the cap had to be force-split at word boundaries.
+    forced: bool,
+}
+
+/// Split chapter text into clips at sentence boundaries.
+///
+/// Whole sentences are packed greedily up to `limit` characters; a sentence
+/// longer than the cap is force-split at word boundaries (`Split::forced`).
+/// A trailing fragment shorter than `MERGE_THRESHOLD` merges into the previous
+/// clip while the combined length stays within `limit + MERGE_OVERAGE`. Clips
+/// never span lines, so paragraphs and dialogue turns keep their own clips.
+fn split(text: &str, limit: usize) -> Split {
+    let limit = limit.max(1);
+    let mut clips: Vec<String> = Vec::new();
+    let mut cut: Vec<bool> = Vec::new();
+    let mut forced = false;
+    for line in text.lines().map(str::trim).filter(|line| !line.is_empty()) {
+        let line_start = clips.len();
+        if is_dialogue_line(line) && line.chars().count() <= limit {
+            // Speech + speech tag on one dialogue line travel as a single clip.
+            clips.push(line.to_owned());
+            cut.push(false);
+            continue;
         }
-        if !current.is_empty() {
-            result.push(current);
+        let (packed, packed_cut) = pack_units(&tokenize_line(line), limit, &mut forced);
+        clips.extend(packed);
+        cut.extend(packed_cut);
+        merge_trailing_fragment(&mut clips, &mut cut, line_start, limit);
+    }
+    Split { clips, forced }
+}
+
+/// A line opening with a dialogue dash («— Хто там?»).
+fn is_dialogue_line(line: &str) -> bool {
+    line.starts_with(DIALOGUE_DASHES)
+}
+
+/// Greedily pack whole sentence units into clips no longer than `limit`.
+/// Returns the clips and, parallel to them, whether the clip ends mid-sentence
+/// (true for every force-split piece except the one that ends the sentence).
+fn pack_units(units: &[String], limit: usize, forced: &mut bool) -> (Vec<String>, Vec<bool>) {
+    let mut clips: Vec<String> = Vec::new();
+    let mut cut: Vec<bool> = Vec::new();
+    for unit in units {
+        if unit.chars().count() > limit {
+            *forced = true;
+            let pieces = force_split(unit, limit);
+            let count = pieces.len();
+            for (index, piece) in pieces.into_iter().enumerate() {
+                clips.push(piece);
+                cut.push(index + 1 < count);
+            }
+            continue;
+        }
+        let fits = clips
+            .last()
+            .is_some_and(|clip| clip.chars().count() + 1 + unit.chars().count() <= limit);
+        if fits {
+            if let Some(clip) = clips.last_mut() {
+                clip.push(' ');
+                clip.push_str(unit);
+            }
+        } else {
+            clips.push(unit.clone());
+            cut.push(false);
         }
     }
-    result
+    (clips, cut)
+}
+
+/// Split a sentence longer than the cap at word boundaries; a single word
+/// longer than the cap falls back to fixed-size character chunks.
+fn force_split(sentence: &str, limit: usize) -> Vec<String> {
+    let mut pieces: Vec<String> = Vec::new();
+    let mut current = String::new();
+    let mut count = 0;
+    for word in sentence.split_whitespace() {
+        let chars = word.chars().count();
+        if chars > limit {
+            if !current.is_empty() {
+                pieces.push(std::mem::take(&mut current));
+                count = 0;
+            }
+            for chunk in word.chars().collect::<Vec<_>>().chunks(limit) {
+                pieces.push(chunk.iter().collect());
+            }
+            continue;
+        }
+        if count > 0 && count + 1 + chars > limit {
+            pieces.push(std::mem::take(&mut current));
+            count = 0;
+        }
+        if !current.is_empty() {
+            current.push(' ');
+            count += 1;
+        }
+        current.push_str(word);
+        count += chars;
+    }
+    if !current.is_empty() {
+        pieces.push(current);
+    }
+    pieces
+}
+
+/// Merge the line's trailing fragment into the previous clip when it is short
+/// and the combined length stays within the overage allowance. A clip that
+/// already ends mid-sentence (a forced-split head) is never rejoined with its
+/// remainder. Returns whether the merge happened.
+fn merge_trailing_fragment(
+    clips: &mut Vec<String>,
+    cut: &mut Vec<bool>,
+    line_start: usize,
+    limit: usize,
+) -> bool {
+    if clips.len().saturating_sub(line_start) < 2 {
+        return false;
+    }
+    let last = clips.len() - 1;
+    if cut[last - 1] || clips[last].chars().count() >= MERGE_THRESHOLD {
+        return false;
+    }
+    let combined = clips[last - 1].chars().count() + 1 + clips[last].chars().count();
+    if combined > limit + MERGE_OVERAGE {
+        return false;
+    }
+    let Some(fragment) = clips.pop() else {
+        return false;
+    };
+    cut.pop();
+    if let Some(clip) = clips.last_mut() {
+        clip.push(' ');
+        clip.push_str(&fragment);
+    }
+    true
+}
+
+/// Tokenize one line into whole sentences on Ukrainian terminal punctuation
+/// (".", "!", "?", "…" and their combinations), keeping abbreviations
+/// (т., р., вул., …), single-letter initials (О., Т. Г.) and decimal numbers
+/// (2.5) inside their sentence.
+fn tokenize_line(line: &str) -> Vec<String> {
+    let chars: Vec<char> = line.chars().collect();
+    let mut sentences = Vec::new();
+    let mut start = 0;
+    let mut index = 0;
+    while index < chars.len() {
+        let end = match chars[index] {
+            '.' => sentence_end_at_dot(&chars, index),
+            '!' | '?' | '…' => Some(terminal_run_end(&chars, index)),
+            _ => None,
+        };
+        if let Some(end) = end {
+            let end = closing_end(&chars, end);
+            push_sentence(&mut sentences, &chars[start..end]);
+            start = end;
+            index = end;
+        } else {
+            index += 1;
+        }
+    }
+    if start < chars.len() {
+        push_sentence(&mut sentences, &chars[start..]);
+    }
+    sentences
+}
+
+fn push_sentence(sentences: &mut Vec<String>, chars: &[char]) {
+    let text: String = chars.iter().collect();
+    let trimmed = text.trim();
+    if !trimmed.is_empty() {
+        sentences.push(trimmed.to_owned());
+    }
+}
+
+/// Consume a run of terminal punctuation starting at `index`.
+fn terminal_run_end(chars: &[char], mut index: usize) -> usize {
+    while matches!(chars.get(index).copied(), Some('.' | '!' | '?' | '…')) {
+        index += 1;
+    }
+    index
+}
+
+/// Extend a sentence end over closing quotes and brackets.
+fn closing_end(chars: &[char], mut index: usize) -> usize {
+    while matches!(
+        chars.get(index).copied(),
+        Some('»' | '"' | '”' | '\'' | ')' | ']' | '}')
+    ) {
+        index += 1;
+    }
+    index
+}
+
+/// Decide whether the dot at `index` ends the sentence, returning the index
+/// after the terminal run when it does.
+fn sentence_end_at_dot(chars: &[char], index: usize) -> Option<usize> {
+    if matches!(chars.get(index + 1).copied(), Some('.' | '…')) {
+        return Some(terminal_run_end(chars, index));
+    }
+    if is_abbreviation_dot(chars, index)
+        || is_initial_dot(chars, index)
+        || is_decimal_dot(chars, index)
+    {
+        return None;
+    }
+    Some(terminal_run_end(chars, index))
+}
+
+/// A dot right after a known Ukrainian abbreviation (т., р., вул., …) belongs
+/// to it and never ends the sentence.
+fn is_abbreviation_dot(chars: &[char], index: usize) -> bool {
+    let mut start = index;
+    while start > 0 && chars[start - 1].is_alphabetic() {
+        start -= 1;
+    }
+    let word: String = chars[start..index].iter().collect();
+    ABBREVIATIONS.contains(&word.to_lowercase().as_str())
+}
+
+/// A single-letter initial ("О.", "Т. Г.") keeps the sentence going while a
+/// capitalized word follows it.
+fn is_initial_dot(chars: &[char], index: usize) -> bool {
+    let single = index > 0
+        && chars[index - 1].is_alphabetic()
+        && (index < 2 || !chars[index - 2].is_alphabetic());
+    if !single {
+        return false;
+    }
+    let mut next = index + 1;
+    while chars.get(next).copied() == Some(' ') {
+        next += 1;
+    }
+    chars.get(next).is_some_and(|c| c.is_uppercase())
+}
+
+/// A dot between digits ("2.5", "12.03.2020") is part of the number.
+fn is_decimal_dot(chars: &[char], index: usize) -> bool {
+    index > 0
+        && chars[index - 1].is_ascii_digit()
+        && matches!(chars.get(index + 1), Some(c) if c.is_ascii_digit())
 }
 
 fn character_name(value: &str) -> bool {
@@ -440,7 +673,16 @@ pub(crate) fn add_book_in_tx(
     )?;
     let mut count = 0;
     for (ordinal, chapter) in book.chapters.into_iter().enumerate() {
-        let segments = split(&chapter.text, max_chars.min(600));
+        let Split {
+            clips: segments,
+            forced,
+        } = split(&chapter.text, max_chars.min(MAX_CLIP_CHARS));
+        if forced {
+            tracing::info!(
+                chapter = ordinal,
+                "Import force-split a sentence that exceeds the clip cap at word boundaries"
+            );
+        }
         if segments.is_empty() {
             continue;
         }
@@ -1228,5 +1470,149 @@ pub async fn run(app: Arc<App>) {
             }
         }
         tokio::time::sleep(Duration::from_millis(400)).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sentences_stay_whole_when_packing() {
+        let sentence = format!("{}.", "сонячний ".repeat(15).trim());
+        assert_eq!(sentence.chars().count(), 135);
+        let text = [sentence.as_str(); 6].join(" ");
+        let result = split(&text, 600);
+        // Four sentences fill the first clip; the fifth starts clip two whole
+        // instead of being torn at the cap like the old word wrap.
+        assert_eq!(result.clips.len(), 2);
+        assert_eq!(result.clips[0], [sentence.as_str(); 4].join(" "));
+        assert_eq!(result.clips[1], [sentence.as_str(); 2].join(" "));
+        assert!(result.clips.iter().all(|clip| clip.ends_with('.')));
+        assert!(!result.forced);
+    }
+
+    #[test]
+    fn sentence_over_hard_cap_is_force_split_and_flagged() {
+        let sentence = format!("{}кінця.", "слово ".repeat(150));
+        assert_eq!(sentence.chars().count(), 906);
+        let result = split(&sentence, 600);
+        assert!(result.forced);
+        assert_eq!(result.clips.len(), 2);
+        assert!(result.clips.iter().all(|clip| clip.chars().count() <= 600));
+        assert_eq!(result.clips.join(" "), sentence);
+    }
+
+    #[test]
+    fn short_tail_fragment_merges_into_previous_clip() {
+        let long_a = format!("{}.", "абрикосовий ".repeat(25).trim());
+        let long_b = format!("{}.", "багряний ".repeat(33).trim());
+        let text = format!("{long_a} {long_b} Кінець.");
+        let result = split(&text, 600);
+        // 300 + 1 + 297 = 598 chars; the 7-char tail overflows the cap and
+        // merges back within the 200-character overage allowance.
+        assert_eq!(result.clips.len(), 1);
+        assert_eq!(result.clips[0], text);
+        assert_eq!(result.clips[0].chars().count(), 606);
+        assert!(result.clips[0].chars().count() <= 600 + MERGE_OVERAGE);
+        assert!(!result.forced);
+    }
+
+    #[test]
+    fn tail_merge_refuses_overage_and_forced_heads() {
+        // 750 + 101 = 851 > 600 + 200: the overage allowance refuses the merge.
+        // (Unreachable through packing, where the fragment stays under 120 and
+        // the previous clip under the cap; exercised directly on the guard.)
+        let mut clips = vec!["а".repeat(750), "б".repeat(100)];
+        let mut cut = vec![false, false];
+        assert!(!merge_trailing_fragment(&mut clips, &mut cut, 0, 600));
+        assert_eq!(clips.len(), 2);
+        assert_eq!(clips[0].chars().count(), 750);
+        // A forced head already ends mid-sentence; its remainder is never rejoined.
+        let mut clips = vec!["а".repeat(590), "б".repeat(10)];
+        let mut cut = vec![true, false];
+        assert!(!merge_trailing_fragment(&mut clips, &mut cut, 0, 600));
+        assert_eq!(clips.len(), 2);
+    }
+
+    #[test]
+    fn dialogue_line_with_tag_stays_whole() {
+        let line = "— Привіт! — сказала Олена. Як справи?";
+        let text = format!("Вступ до розмови.\n{line}");
+        let result = split(&text, 600);
+        assert_eq!(result.clips.len(), 2);
+        assert_eq!(result.clips[0], "Вступ до розмови.");
+        assert_eq!(result.clips[1], line);
+        assert!(!result.forced);
+    }
+
+    #[test]
+    fn over_cap_dialogue_splits_at_sentence_boundaries() {
+        let line = format!("— {}", "Довге речення діалогу. ".repeat(60).trim());
+        assert!(line.chars().count() > 600);
+        let result = split(&line, 600);
+        assert_eq!(result.clips.len(), 3);
+        assert!(result.clips.iter().all(|clip| clip.chars().count() <= 600));
+        assert_eq!(result.clips.join(" "), line);
+        assert!(!result.forced);
+    }
+
+    #[test]
+    fn tricky_ukrainian_punctuation_splits_cleanly() {
+        let text = concat!(
+            "Народився він у 1900 р. у м. Львові, на вул. Шевченка, за 2.5 км від центру.\n",
+            "«Це цитата… — сказала О. Кобилянська. — Продовжимо.»\n",
+            "Твори Т. Г. Шевченка видано у трьох т. видавництвом ім. Франка."
+        );
+        let result = split(text, 600);
+        assert_eq!(result.clips.len(), 3);
+        assert_eq!(
+            result.clips[0],
+            "Народився він у 1900 р. у м. Львові, на вул. Шевченка, за 2.5 км від центру."
+        );
+        assert_eq!(
+            result.clips[1],
+            "«Це цитата… — сказала О. Кобилянська. — Продовжимо.»"
+        );
+        assert_eq!(
+            result.clips[2],
+            "Твори Т. Г. Шевченка видано у трьох т. видавництвом ім. Франка."
+        );
+        assert!(!result.forced);
+    }
+
+    #[test]
+    fn multiline_text_keeps_paragraph_and_dialogue_boundaries() {
+        let text = concat!(
+            "Абзац перший із двома реченнями. Друге речення тут.\n",
+            "— Репліка героя. — відповів друг.\n",
+            "Абзац третій."
+        );
+        let result = split(text, 600);
+        assert_eq!(result.clips.len(), 3);
+        assert_eq!(
+            result.clips[0],
+            "Абзац перший із двома реченнями. Друге речення тут."
+        );
+        assert_eq!(result.clips[1], "— Репліка героя. — відповів друг.");
+        // A tiny final paragraph stays its own clip: the merge never spans lines.
+        assert_eq!(result.clips[2], "Абзац третій.");
+        assert!(!result.forced);
+    }
+
+    #[test]
+    fn blank_input_yields_no_clips() {
+        let result = split("  \n\t\n  ", 600);
+        assert!(result.clips.is_empty());
+        assert!(!result.forced);
+    }
+
+    #[test]
+    fn oversized_word_is_chunked_and_flagged() {
+        let word = "а".repeat(1500);
+        let result = split(&word, 600);
+        assert!(result.forced);
+        assert!(result.clips.iter().all(|clip| clip.chars().count() <= 600));
+        assert_eq!(result.clips.concat(), word);
     }
 }

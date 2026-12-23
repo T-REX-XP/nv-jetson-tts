@@ -307,6 +307,98 @@ async function refresh(force = false) {
     refreshBusy = false;
   }
 }
+/* Clip playback: one shared <audio> element per page. Audio is fetched with
+   the admin header (a media element cannot send it) and played from a blob
+   object URL; starting any playback stops the previous stream. */
+let playerAudio = null,
+  playerUrl = null,
+  playerClipId = null,
+  playerMode = null, // "clip" for a single clip, "chapter" for play-all
+  playerRest = [],
+  playerToken = 0;
+const clipById = (id) => book?.segments.find((clip) => clip.id === id);
+const playable = (clip) => clip.state === "completed";
+const chapterPlaybackActive = () =>
+  playerMode === "chapter" &&
+  chapterClips().some((clip) => clip.id === playerClipId);
+const detachPlayer = () => {
+  if (playerAudio) {
+    playerAudio.pause();
+    playerAudio.removeAttribute("src");
+    playerAudio.load();
+  }
+  if (playerUrl) {
+    URL.revokeObjectURL(playerUrl);
+    playerUrl = null;
+  }
+};
+const stopPlayback = () => {
+  playerToken++;
+  playerClipId = null;
+  playerMode = null;
+  playerRest = [];
+  detachPlayer();
+  if (book) drawBook();
+};
+const advancePlayback = () => {
+  if (playerMode !== "chapter") return stopPlayback();
+  playerRest = playerRest.filter((id) => {
+    const clip = clipById(id);
+    return clip && playable(clip);
+  });
+  if (!playerRest.length) return stopPlayback();
+  playClip(clipById(playerRest[0]), "chapter", playerRest.slice(1));
+};
+const ensurePlayer = () => {
+  if (playerAudio) return playerAudio;
+  const audio = new Audio();
+  audio.addEventListener("ended", advancePlayback);
+  audio.addEventListener("error", () => {
+    if (!playerClipId || !playerUrl) return; // stopped or superseded already
+    stopPlayback();
+    notice("Audio playback failed.");
+  });
+  playerAudio = audio;
+  return audio;
+};
+const playClip = async (clip, mode, rest) => {
+  if (!clip) return stopPlayback();
+  const token = ++playerToken;
+  playerMode = mode;
+  playerRest = mode === "chapter" ? rest : [];
+  detachPlayer();
+  playerClipId = clip.id;
+  $("clip-audio").pause();
+  $("book-audio").pause();
+  if (book) drawBook();
+  try {
+    const response = await fetch("/api/studio/segments/" + clip.id + "/audio", {
+      headers: { "X-TTS-Admin": "1" },
+    });
+    if (token !== playerToken) return;
+    if (!response.ok) {
+      let message = "Audio is unavailable.";
+      try {
+        const data = await response.json();
+        if (data?.error) message = data.error;
+      } catch {
+        /* non-JSON error body */
+      }
+      throw new Error(message);
+    }
+    const blob = await response.blob();
+    if (token !== playerToken) return;
+    const url = URL.createObjectURL(blob);
+    const audio = ensurePlayer();
+    playerUrl = url;
+    audio.src = url;
+    await audio.play();
+  } catch (error) {
+    if (token !== playerToken) return;
+    stopPlayback();
+    notice(error.message);
+  }
+};
 function drawBook() {
   $("projects-view").hidden = true;
   $("editor-view").hidden = false;
@@ -395,6 +487,17 @@ function drawBook() {
     !chapterClips().some((c) =>
       ["draft", "failed", "cancelled"].includes(c.state),
     );
+  $("play-chapter").disabled = !chapterClips().some(
+    (c) => c.state === "completed",
+  );
+  const playChapter = $("play-chapter");
+  if (chapterPlaybackActive())
+    playChapter.replaceChildren(document.createTextNode("■ Stop"));
+  else
+    playChapter.replaceChildren(
+      AppUI.icon("play"),
+      document.createTextNode("Play"),
+    );
   $("cancel").disabled = busy || (!queued && !exportActive());
   $("export").disabled =
     book.archived ||
@@ -475,25 +578,18 @@ function drawBook() {
       const button = element(
         "button",
         undefined,
-        "clip-card" + (clip.id === clipId ? " selected" : ""),
+        "clip-card" +
+          (clip.id === clipId || clip.id === playerClipId ? " selected" : ""),
       );
       const top = element("div", undefined, "clip-top");
       let status = clip.state;
       if (clip.state === "rendering")
         status += " · " + (clip.progress || 0) + "%";
-      top.append(
-        element(
-          "span",
-          String(clip.ordinal + 1).padStart(2, "0") +
-            " · " +
-            (clip.speaker || "Narrator"),
-          "clip-name",
-        ),
-        element("span", status, "clip-state " + clip.state),
-      );
+      const meta = element("span", undefined, "row-actions");
+      meta.append(element("span", status, "clip-state " + clip.state));
       const review = reviewFor(clip);
       if (review && review.status !== "confirmed")
-        top.append(
+        meta.append(
           element(
             "span",
             review.status === "corrected" ? "corrected" : "review",
@@ -503,10 +599,45 @@ function drawBook() {
                 : "state-queued"),
           ),
         );
+      const play = element("button", undefined, "mini");
+      play.type = "button";
+      play.disabled = !playable(clip) && clip.id !== playerClipId;
+      if (clip.id === playerClipId) {
+        play.append(document.createTextNode("■"));
+        play.setAttribute("aria-label", "Stop playback");
+      } else {
+        play.append(AppUI.icon("play"));
+        play.setAttribute("aria-label", "Play clip " + (clip.ordinal + 1));
+      }
+      play.onclick = (event) => {
+        event.stopPropagation();
+        if (playerClipId === clip.id) stopPlayback();
+        else playClip(clip, "clip", []);
+      };
+      meta.append(play);
+      top.append(
+        element(
+          "span",
+          String(clip.ordinal + 1).padStart(2, "0") +
+            " · " +
+            (clip.speaker || "Narrator"),
+          "clip-name",
+        ),
+        meta,
+      );
       const excerpt = element(
         "p",
         clip.text.length > 420 ? clip.text.slice(0, 420) + "…" : clip.text,
       );
+      const tagText = (clip.tag_text || "").trim();
+      const tagNote =
+        tagText &&
+        element(
+          "p",
+          "tag: " +
+            (tagText.length > 240 ? tagText.slice(0, 240) + "…" : tagText),
+          "engine-hint",
+        );
       const bottom = element("div", undefined, "clip-bottom");
       bottom.append(
         element(
@@ -521,7 +652,7 @@ function drawBook() {
           clip.duration ? duration(clip.duration) : clip.text.length + " chars",
         ),
       );
-      button.append(top, excerpt, bottom);
+      button.append(top, excerpt, ...(tagNote ? [tagNote] : []), bottom);
       button.onclick = () => {
         if (clipId === clip.id) {
           if (matchMedia("(max-width: 760px)").matches)
@@ -1694,6 +1825,19 @@ $("cue-form").onsubmit = (event) => {
   });
 };
 $("render-chapter").onclick = () => queue({ chapter_id: chapterId });
+$("play-chapter").onclick = () => {
+  if (chapterPlaybackActive()) return stopPlayback();
+  const clips = chapterClips()
+    .filter(playable)
+    .sort((a, b) => a.ordinal - b.ordinal);
+  if (!clips.length)
+    return notice("No rendered clips to play in this chapter.");
+  playClip(
+    clips[0],
+    "chapter",
+    clips.slice(1).map((clip) => clip.id),
+  );
+};
 $("render-clip").onclick = () => queue({ segment_id: clipId });
 $("cancel").onclick = () =>
   action(() => api("/projects/" + projectId + "/cancel", {}));

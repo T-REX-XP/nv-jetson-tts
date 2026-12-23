@@ -316,9 +316,21 @@ def plan_book(data, infer=None):
                     ambient, effect = scene_cues(text, ambient, cooldown)
                 else:
                     effect = "none"
+                # sentence-aware-clip-splitting 2.1: a non-spoken span of a
+                # dialogue clip is a speech tag («— сказав Михайло.»), not
+                # narration. It keeps its text and stays in the plan's clip
+                # list (the Rust save_plan joins every piece to verify the
+                # source text) but carries method "tag", so it is never
+                # inserted as a synthesizable segment; the Rust side attaches
+                # its text to the adjacent spoken piece as tag_text metadata.
+                # A clip with no spoken span is plain prose and stays a
+                # Narrator narration piece; a tag-less tail the splitter kept
+                # whole inside the spoken span (e.g. «— текст — ми!») never
+                # becomes a separate piece, so it is not double-handled.
                 piece = {"source_id": item["id"], "text": text, "speaker": "Narrator",
-                         "emotion": "neutral", "method": "narration", "ambient": ambient,
-                         "effect": effect, "offset_ms": 180}
+                         "emotion": "neutral",
+                         "method": "tag" if direct and not spoken else "narration",
+                         "ambient": ambient, "effect": effect, "offset_ms": 180}
                 pieces.append(piece)
                 if spoken:
                     group["pieces"].append(piece)
@@ -417,9 +429,11 @@ def plan_book(data, infer=None):
             piece["prefs"] = {"engine":engine,"voice":voice,"style":piece["emotion"] if engine.startswith("liltts") else "neutral",
                               "speed":1.0,"format":"wav"}
     # Spoken-clip counts per attribution method, for the review queue and the
-    # provider metadata.
+    # provider metadata. "tag" pieces are attribution metadata, not evidence:
+    # excluded just like the "narration" pieces they were indistinguishable
+    # from before sentence-aware-clip-splitting 2.1.
     stats = collections.Counter(piece["method"] for scene in scenes for piece in scene["clips"]
-                                if piece["method"] != "narration")
+                                if piece["method"] not in ("narration", "tag"))
     return {"chapters":scenes,"cast":[{"name":name,"engine":row["engine"],"voice":row["voice"],"clips":counts[name],
                                         "gender":row["gender"],"gender_method":row["gender_method"],
                                         "gender_confidence":row["gender_confidence"],"gender_conflict":row["gender_conflict"]}
