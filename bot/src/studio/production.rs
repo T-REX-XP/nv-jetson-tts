@@ -1021,14 +1021,17 @@ fn casting_evidence(conn: &Connection) -> Result<Vec<Value>> {
 /// GET /api/studio/casting: saved config, catalog, live engines and recent
 /// gender evidence for the casting console.
 pub(super) async fn casting(State(app): State<Arc<App>>) -> ApiResult<Json<Value>> {
-    let conn = app.db.lock()?;
-    let config = load_casting_config(&conn)?;
+    // Scope the DB lock: cluster::engines() takes the same non-reentrant
+    // lock internally, so it must run after the connection is released.
+    let (config, evidence) = {
+        let conn = app.db.lock()?;
+        (load_casting_config(&conn)?, casting_evidence(&conn)?)
+    };
     let catalog = voice_catalog()?;
     let engines = crate::cluster::engines(&app)
         .iter()
         .map(|e| e.id.to_string())
         .collect::<Vec<_>>();
-    let evidence = casting_evidence(&conn)?;
     Ok(Json(json!({
         "config": config,
         "catalog": catalog,
