@@ -1,0 +1,106 @@
+{
+ "description": "Cast extraction on the Фарбований Лис full-book sample (first + 2 dialogue-dense pages, 24k cap)",
+ "sample_chars": 5701,
+ "chapters_sampled": 24,
+ "rows": [
+  {
+   "name": "Лис Микита",
+   "aliases": [
+    "Лис",
+    "Микита"
+   ],
+   "gender": "male",
+   "age": "adult",
+   "prominence": "main",
+   "description": "Хитрий і гордий лис, який видає себе за царя звірів.",
+   "sample_quote": "Жив собі в однім лісі Лис Микита, хитрий-прехитрий.",
+   "confidence": 1.0,
+   "source": "mistral"
+  },
+  {
+   "name": "Оповідач",
+   "aliases": [],
+   "gender": "unknown",
+   "age": "unknown",
+   "prominence": "secondary",
+   "description": "Оповідач, який із гумором і співчуттям коментує пригоди Лиса Микити.",
+   "sample_quote": "Роби, що хочеш, небоже Микито!",
+   "confidence": 1.0,
+   "source": "mistral"
+  },
+  {
+   "name": "Пси",
+   "aliases": [],
+   "gender": "male",
+   "age": "unknown",
+   "prominence": "secondary",
+   "description": "Пси, які переслідують Лиса Микиту й чатують на міських вулицях.",
+   "sample_quote": "Там Пси купами по вулицях ходять",
+   "confidence": 1.0,
+   "source": "mistral"
+  },
+  {
+   "name": "Вовчик-братік",
+   "aliases": [
+    "Вовчик"
+   ],
+   "gender": "male",
+   "age": "adult",
+   "prominence": "secondary",
+   "description": "Переляканий вовк, який утікає від незнайомого синього звіря.",
+   "sample_quote": "— Онтам! Онтам! Ой, та й страшне ж! Ой, та й люте ж!",
+   "confidence": 1.0,
+   "source": "mistral"
+  },
+  {
+   "name": "Вовчиця",
+   "aliases": [],
+   "gender": "female",
+   "age": "adult",
+   "prominence": "minor",
+   "description": "Вовчиця, яка разом з іншими звірами розпитує Вовчика про його переляк.",
+   "sample_quote": "Подибав у лісі Вовчицю, далі Ведмедя, Кабана, Оленя",
+   "confidence": 1.0,
+   "source": "mistral"
+  },
+  {
+   "name": "Ведмідь",
+   "aliases": [],
+   "gender": "male",
+   "age": "adult",
+   "prominence": "minor",
+   "description": "Ведмідь, який разом з іншими звірами розпитує Вовчика про його переляк.",
+   "sample_quote": "Подибав у лісі Вовчицю, далі Ведмедя, Кабана, Оленя",
+   "confidence": 1.0,
+   "source": "mistral"
+  },
+  {
+   "name": "Кабан",
+   "aliases": [],
+   "gender": "male",
+   "age": "adult",
+   "prominence": "minor",
+   "description": "Кабан, який разом з іншими звірами розпитує Вовчика про його переляк.",
+   "sample_quote": "Подибав у лісі Вовчицю, далі Ведмедя, Кабана, Оленя",
+   "confidence": 1.0,
+   "source": "mistral"
+  },
+  {
+   "name": "Олень",
+   "aliases": [],
+   "gender": "male",
+   "age": "adult",
+   "prominence": "minor",
+   "description": "Олень, який разом з іншими звірами розпитує Вовчика про його переляк.",
+   "sample_quote": "Подибав у лісі Вовчицю, далі Ведмедя, Кабана, Оленя",
+   "confidence": 1.0,
+   "source": "mistral"
+  }
+ ],
+ "meta": {
+  "provider": "mistral",
+  "model": null,
+  "sample_hash": "e6fff97d9a956f84ee1d9fa70c9423d740396f30d3ec9fc3a79af7f7d699809d",
+  "degraded": false
+ }
+}
