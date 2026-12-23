@@ -141,6 +141,15 @@ pub fn routes() -> Router<Arc<App>> {
             "/api/studio/projects/{id}/cast/extract",
             post(production::extract_cast),
         )
+        .route("/api/studio/projects/{id}/review", get(production::review))
+        .route(
+            "/api/studio/projects/{id}/review/{chapter_id}/{source_id}/confirm",
+            post(production::confirm_review),
+        )
+        .route(
+            "/api/studio/projects/{id}/review/{chapter_id}/{source_id}/correct",
+            post(production::correct_review),
+        )
         .route("/api/studio/projects/{id}/sound", post(production::sound))
         .route("/api/studio/segments/{id}/cue", post(production::cue))
         .route("/api/studio/projects/{id}/cancel", post(cancel))

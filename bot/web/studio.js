@@ -302,6 +302,7 @@ async function refresh(force = false) {
     }
     drawBook();
     if (force || !dirty) drawInspector(force);
+    loadReviewQueue();
   } finally {
     refreshBusy = false;
   }
@@ -490,6 +491,18 @@ function drawBook() {
         ),
         element("span", status, "clip-state " + clip.state),
       );
+      const review = reviewFor(clip);
+      if (review && review.status !== "confirmed")
+        top.append(
+          element(
+            "span",
+            review.status === "corrected" ? "corrected" : "review",
+            "state-badge " +
+              (review.status === "corrected"
+                ? "state-completed"
+                : "state-queued"),
+          ),
+        );
       const excerpt = element(
         "p",
         clip.text.length > 420 ? clip.text.slice(0, 420) + "…" : clip.text,
@@ -1429,6 +1442,229 @@ $("cast-extract").onclick = () => {
       note.hidden = true;
     }
   })();
+};
+/* Review queue: attribution items below the confidence threshold */
+let reviewItems = [],
+  reviewThreshold = 0.5,
+  reviewLoadedFor = null,
+  reviewSignature = "";
+const reviewFor = (clip) =>
+  reviewItems.find(
+    (item) =>
+      String(item.chapter_id) === String(clip.chapter_id) &&
+      String(item.source_id) === String(clip.id),
+  );
+const lowConfidence = (item) => {
+  if (
+    item.confidence === null ||
+    item.confidence === undefined ||
+    item.confidence === ""
+  )
+    return false;
+  const number = Number(item.confidence);
+  return Number.isFinite(number) && number < reviewThreshold;
+};
+async function loadReviewQueue() {
+  if (!projectId) return;
+  const id = projectId;
+  try {
+    const data = await api("/projects/" + id + "/review");
+    if (projectId !== id) return;
+    reviewItems = Array.isArray(data.items) ? data.items : [];
+    const threshold = Number(data.threshold);
+    if (Number.isFinite(threshold)) reviewThreshold = threshold;
+    reviewLoadedFor = id;
+    const signature = JSON.stringify([reviewItems, reviewThreshold]);
+    if (signature === reviewSignature) return;
+    reviewSignature = signature;
+    drawReviewQueue();
+    if (book && book.id === id && !$("editor-view").hidden) drawBook();
+  } catch (error) {
+    if (projectId !== id || reviewLoadedFor === id) return;
+    reviewLoadedFor = id;
+    const row = element("tr"),
+      cell = element("td", error.message, "empty");
+    cell.colSpan = 6;
+    row.append(cell);
+    $("review-queue-rows").replaceChildren(row);
+  }
+}
+function drawReviewQueue() {
+  const body = $("review-queue-rows");
+  $("review-queue-count").textContent = reviewItems.length
+    ? AppUI.number(reviewItems.length) + " clips"
+    : "";
+  if (!reviewItems.length) {
+    const row = element("tr"),
+      cell = element("td", "No clips queued for review", "empty");
+    cell.colSpan = 6;
+    row.append(cell);
+    body.replaceChildren(row);
+    return;
+  }
+  body.replaceChildren(
+    ...reviewItems.map((item) => {
+      const status = item.status || "pending";
+      const row = element("tr");
+      const excerptCell = element("td");
+      excerptCell.dataset.label = "Excerpt";
+      const text = item.excerpt || "";
+      excerptCell.append(
+        element(
+          "small",
+          "“" + (text.length > 240 ? text.slice(0, 240) + "…" : text) + "”",
+          "job-metadata",
+        ),
+      );
+      const speakerCell = element("td");
+      speakerCell.dataset.label = "Suggested speaker";
+      speakerCell.append(element("strong", item.suggested_speaker || "—"));
+      if (item.corrected_speaker)
+        speakerCell.append(
+          element("small", "→ " + item.corrected_speaker, "job-metadata"),
+        );
+      const methodCell = element("td");
+      methodCell.dataset.label = "Method";
+      if (item.method)
+        methodCell.append(element("span", item.method, "state-badge"));
+      const confidenceCell = element("td");
+      confidenceCell.dataset.label = "Confidence";
+      const confidence = formatConfidence(item.confidence);
+      if (confidence)
+        confidenceCell.append(
+          element(
+            "span",
+            confidence,
+            "state-badge" + (lowConfidence(item) ? " state-failed" : ""),
+          ),
+        );
+      const statusCell = element("td");
+      statusCell.dataset.label = "Status";
+      statusCell.append(
+        AppUI.statusBadge(
+          status,
+          status === "confirmed"
+            ? "completed"
+            : status === "corrected"
+              ? "running"
+              : "queued",
+        ),
+      );
+      const actionsCell = element("td");
+      actionsCell.dataset.label = "Actions";
+      if (status === "pending") {
+        const buttons = element("div", undefined, "row-actions");
+        const confirmButton = element("button", "Confirm", "mini");
+        confirmButton.type = "button";
+        confirmButton.onclick = () =>
+          action(async () => {
+            await api(
+              "/projects/" +
+                projectId +
+                "/review/" +
+                item.chapter_id +
+                "/" +
+                item.source_id +
+                "/confirm",
+              {},
+            );
+            notice("Speaker confirmed.");
+            await loadReviewQueue();
+          });
+        const correctButton = element("button", "Correct", "mini");
+        correctButton.type = "button";
+        correctButton.onclick = () => revealCorrectForm(row, item);
+        buttons.append(confirmButton, correctButton);
+        actionsCell.append(buttons);
+      }
+      row.append(
+        excerptCell,
+        speakerCell,
+        methodCell,
+        confidenceCell,
+        statusCell,
+        actionsCell,
+      );
+      return row;
+    }),
+  );
+}
+function revealCorrectForm(row, item) {
+  const open = row.nextElementSibling;
+  if (open?.classList.contains("review-correct-row")) {
+    open.remove();
+    return;
+  }
+  for (const other of document.querySelectorAll(".review-correct-row"))
+    other.remove();
+  const editRow = element("tr", undefined, "review-correct-row"),
+    cell = element("td");
+  cell.colSpan = 6;
+  const form = element("form"),
+    fields = element("div", undefined, "fields"),
+    field = element("div", undefined, "field"),
+    label = element("label", "Corrected speaker"),
+    input = element("input");
+  input.value = item.corrected_speaker || item.suggested_speaker || "";
+  input.maxLength = 100;
+  input.required = true;
+  input.setAttribute("aria-label", "Corrected speaker");
+  input.setAttribute("list", "review-speaker-options");
+  label.append(input);
+  field.append(label);
+  fields.append(field);
+  const actions = element("div", undefined, "row-actions"),
+    submit = element("button", "Save correction", "primary"),
+    cancel = element("button", "Cancel", "outline");
+  submit.type = "submit";
+  cancel.type = "button";
+  cancel.onclick = () => editRow.remove();
+  actions.append(submit, cancel);
+  form.append(fields, actions);
+  form.onsubmit = (event) => {
+    event.preventDefault();
+    const speaker = input.value.trim();
+    if (!speaker) return;
+    action(async () => {
+      await api(
+        "/projects/" +
+          projectId +
+          "/review/" +
+          item.chapter_id +
+          "/" +
+          item.source_id +
+          "/correct",
+        { speaker },
+      );
+      notice("Speaker corrected to " + speaker + ".");
+      await loadReviewQueue();
+    });
+  };
+  cell.append(form);
+  editRow.append(cell);
+  row.after(editRow);
+  input.focus();
+  reviewCastNames().then((names) =>
+    $("review-speaker-options").replaceChildren(
+      ...names.map((name) => {
+        const option = element("option");
+        option.value = name;
+        return option;
+      }),
+    ),
+  );
+}
+const reviewCastNames = async () => {
+  const names = castRows.map((row) => row.name).filter(Boolean);
+  if (names.length || !projectId) return names;
+  try {
+    const data = await api("/projects/" + projectId + "/cast");
+    return (Array.isArray(data?.rows) ? data.rows : [])
+      .map((row) => row.name)
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
 };
 $("sound-form").oninput = () => {
   soundDirty = true;

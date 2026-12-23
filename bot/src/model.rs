@@ -290,9 +290,20 @@ pub struct Config {
     pub cm5_url: Option<String>,
     pub cm5_token: Option<String>,
     pub direction_provider: String,
+    pub attribution_review_threshold: f64,
     pub mistral_api_key: Option<String>,
     pub mistral_model: Option<String>,
     pub mistral_base_url: String,
+}
+
+/// Review threshold for the studio speaker queue (`studio_review`): spoken
+/// clips whose attribution confidence is below it are queued for review.
+/// Missing, unparsable or out-of-range values fall back to 0.5 (below the
+/// "model" confidence level queues for review).
+fn parse_review_threshold(raw: Option<&str>) -> f64 {
+    raw.and_then(|raw| raw.trim().parse::<f64>().ok())
+        .filter(|threshold| (0.0..=1.0).contains(threshold))
+        .unwrap_or(0.5)
 }
 
 impl Config {
@@ -364,6 +375,9 @@ impl Config {
             cm5_url: cm5_url.map(|url| url.trim_end_matches('/').to_owned()),
             cm5_token,
             direction_provider: value("TTS_DIRECTION_PROVIDER", "worker"),
+            attribution_review_threshold: parse_review_threshold(
+                env::var("TTS_ATTRIBUTION_REVIEW_THRESHOLD").ok().as_deref(),
+            ),
             mistral_api_key: env::var("TTS_MISTRAL_API_KEY")
                 .ok()
                 .filter(|s| !s.trim().is_empty()),
@@ -419,5 +433,23 @@ impl Config {
     pub fn audio_path(&self, id: &str, format: &str) -> PathBuf {
         self.job_dir(id)
             .join(format!("audio.{}", extension(format)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn review_threshold_parsing_falls_back_to_default() {
+        assert_eq!(parse_review_threshold(None), 0.5);
+        assert_eq!(parse_review_threshold(Some("")), 0.5);
+        assert_eq!(parse_review_threshold(Some("junk")), 0.5);
+        // Out-of-range values fall back to the default too.
+        assert_eq!(parse_review_threshold(Some("2.0")), 0.5);
+        assert_eq!(parse_review_threshold(Some("-0.5")), 0.5);
+        assert_eq!(parse_review_threshold(Some(" 0.75 ")), 0.75);
+        assert_eq!(parse_review_threshold(Some("0")), 0.0);
+        assert_eq!(parse_review_threshold(Some("1.0")), 1.0);
     }
 }

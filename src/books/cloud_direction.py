@@ -270,6 +270,7 @@ def run_direction(data, provider, model=None):
         "wall_seconds": round(time.monotonic() - started, 3),
         "dialogue_groups": plan.get("dialogue_groups", 0),
         "model_groups": plan.get("model_groups", 0),
+        "attribution_stats": plan.get("attribution_stats", {}),
         "analyzer": plan.get("analyzer", ""),
         "infer_calls": calls["count"],
         "infer_errors": calls["errors"],

@@ -23,6 +23,18 @@ ATTRIBUTION = re.compile(
     r"промови\w*|вигук\w*|засмі\w*|бурмот\w*|відказ\w*|пита\w*|"
     r"лепоч\w*|лепет\w*|гук\w*|завол\w*|скарж\w*)\b", re.I)
 ROLE_UNKNOWN = "Dialogue — review"
+# Attribution confidence model (openspec/changes/attribution-cast-context):
+# every spoken clip carries one of these methods plus its confidence so the
+# review queue can rank guesses honestly instead of trusting silent fallbacks.
+METHODS = ("anchor", "model-cast", "model", "rules-cue", "unknown")
+CONFIDENCE = {"anchor": 0.95, "model-cast": 0.9, "model": 0.7, "rules-cue": 0.4, "unknown": 0.0}
+# Methods whose speaker is confirmed evidence, usable as resolved prompt history.
+CONFIRMED_METHODS = ("anchor", "model-cast", "model")
+# One model call per chapter; a chapter whose serialized prompt exceeds this
+# many characters splits into several calls at dialogue-group boundaries.
+MODEL_PROMPT_CAP = 12000
+HISTORY_TURNS = 2
+HISTORY_SPEECH_CHARS = 200
 
 
 def compact(text):
@@ -197,6 +209,70 @@ def parsed_rows(answer):
     return []
 
 
+def cast_identity_lookup(cast):
+    """Casefolded name/alias -> canonical cast entry, mirroring map_cast matching."""
+    lookup = {}
+    for entry in cast:
+        for key in [entry["name"], *entry["aliases"]]:
+            folded = unicodedata.normalize("NFC", key).strip().casefold()
+            if folded and folded not in lookup:
+                lookup[folded] = entry
+    return lookup
+
+
+def cast_lines(cast):
+    """Render the cast table as prompt lines: Cast: Name (aliases: ...; gender; prominence)."""
+    lines = []
+    for entry in cast:
+        detail = "; ".join(part for part in (
+            "aliases: " + ", ".join(entry["aliases"]) if entry["aliases"] else "",
+            entry["gender"] or "",
+            str(entry["prominence"]) if entry["prominence"] is not None else "",
+        ) if part)
+        lines.append("Cast: " + entry["name"] + (" (" + detail + ")" if detail else ""))
+    return lines
+
+
+def history_rows(all_groups, index):
+    """The previous speaker turns for a group's prompt entry: resolved speaker
+    names of already-answered groups where available, else the raw attribution
+    tag for the model to judge."""
+    rows = []
+    for group in all_groups[max(0, index - HISTORY_TURNS):index]:
+        row = {"speech": group["text"][:HISTORY_SPEECH_CHARS]}
+        if group["role"] != ROLE_UNKNOWN and group["method"] in CONFIRMED_METHODS:
+            row["speaker"] = group["role"]
+        else:
+            row["tag"] = group["tag"]
+        rows.append(row)
+    return rows
+
+
+def model_prompt(cast, batch, all_groups):
+    """Serialize one model call: instructions, optional cast list, the batch."""
+    context = []
+    for group in batch:
+        entry = {"id": group["id"], "speech": group["text"], "tag": group["tag"],
+                 "history": history_rows(all_groups, group["id"])}
+        if group["anchor"]:
+            entry["explicit_speaker"] = group["anchor"]
+        context.append(entry)
+    prompt = ("Analyze each Ukrainian literary dialogue separately. Identify the speaker of the marked speech. "
+              "Every entry carries the attribution tag and the previous turns as history; a history turn with a "
+              "\"speaker\" is confirmed, one with only a \"tag\" must be judged from that tag text. "
+              "If explicit_speaker is given, that attribution is confirmed: use it and do not change it. "
+              "Distinguish different speakers in a conversation, including collective animal characters. "
+              "Do not assign every line to the protagonist. Use canonical Ukrainian names in the nominative. "
+              "When a cast list is present, use its canonical names when the speaker matches; do not invent names. "
+              "Answer unknown when uncertain. Select one delivery emotion exactly from: " + ", ".join(STYLES) +
+              ". Return ONLY a compact JSON array of {\"id\":number,\"speaker\":name,\"emotion\":style}. "
+              "Do not repeat or alter the story text. ")
+    if cast:
+        prompt += "\n" + "\n".join(cast_lines(cast))
+    prompt += "\nDialogue and context: " + json.dumps(context, ensure_ascii=False)
+    return prompt
+
+
 def plan_book(data, infer=None):
     # Request-scoped casting config (data["casting"]) wins over the env
     # documents (TTS_CAST_OVERRIDES / TTS_VOICE_MAP_W_*), which win over
@@ -207,9 +283,9 @@ def plan_book(data, infer=None):
     if request.get("narrator") is not None:
         overrides = merge_overrides(overrides, {"narrator": request["narrator"]})
     weights = {**mapping_weights(), **(request.get("weights") or {})}
-    scenes, all_groups = [], []
+    scenes, all_groups, chapter_groups = [], [], []
     for chapter in data["chapters"]:
-        pieces, ambient, cooldown, previous = [], "forest", {}, None
+        pieces, ambient, cooldown, groups = [], "forest", {}, []
         inputs = chapter["clips"]
         for i, item in enumerate(inputs):
             spans = split_dialogue(item["text"])
@@ -222,13 +298,19 @@ def plan_book(data, infer=None):
                 prior_line = inputs[i-1]["text"] if i else ""
                 wider = " ".join(x["text"] for x in inputs[max(0,i-5):i])
                 anchor = explicit_role(tag, prior_line) or pronoun_speaker(tag,wider)
+                # Confidence model: an explicit speech-tag attribution wins
+                # outright; recent_role stays a low-confidence cue; the
+                # previous speaker is never inherited just because the
+                # dialogue continues (blind `previous` fallback removed).
+                cue = None if anchor else recent_role(preceding)
+                state = "anchor" if anchor else ("rules-cue" if cue else "unknown")
                 group = {"id": len(all_groups), "text": " ".join(spans[j][0] for j in direct),
-                         "prior": compact(prior_line[-450:]), "tag": tag, "anchor": anchor,
-                         "role": anchor or previous or recent_role(preceding) or ROLE_UNKNOWN,
-                         "emotion": emotion(item["text"], tag), "method": "rules", "pieces": [],
+                         "tag": tag, "anchor": anchor, "role": anchor or cue or ROLE_UNKNOWN,
+                         "method": state, "confidence": CONFIDENCE[state],
+                         "emotion": emotion(item["text"], tag), "pieces": [],
                          "adjacent": i>0 and bool(split_dialogue(prior_line)[0][1])}
-                previous = group["role"]
                 all_groups.append(group)
+                groups.append(group)
             for text, spoken in spans:
                 if not spoken:
                     ambient, effect = scene_cues(text, ambient, cooldown)
@@ -241,56 +323,75 @@ def plan_book(data, infer=None):
                 if spoken:
                     group["pieces"].append(piece)
         scenes.append({"id": chapter["id"], "clips": pieces})
+        chapter_groups.append(groups)
     model_rows = 0
     if infer:
-        for index in range(0, len(all_groups), 3):
-            batch = all_groups[index:index+3]
-            context = [{"id":g["id"],"before":g["prior"],"speech":g["text"],"attribution":g["tag"],
-                        "explicit_speaker":g["anchor"]} for g in batch]
-            prompt = ("Analyze each Ukrainian literary dialogue separately. Identify the speaker of the marked speech. "
-                      "Check the attribution and immediately preceding narrative. If explicit_speaker is given, use it. "
-                      "Distinguish different speakers in a conversation, including collective animal characters. "
-                      "Do not assign every line to the protagonist. Use canonical Ukrainian names in the nominative. Unknown only if "
-                      "uncertain. Select one delivery emotion exactly from: " + ", ".join(STYLES) +
-                      ". Return ONLY a compact JSON array of {\"id\":number,\"speaker\":name,\"emotion\":style}. "
-                      "Do not repeat or alter the story text. " +
-                      "\nDialogue and context: " + json.dumps(context, ensure_ascii=False))
-            try:
-                answers = parsed_rows(infer(prompt))
-                by_id = {row["id"]:row for row in answers if isinstance(row,dict) and isinstance(row.get("id"),int)}
-                for group in batch:
-                    row = by_id.get(group["id"],{})
-                    name = clean_role(row.get("speaker"))
-                    if group["anchor"]:
-                        group["role"] = group["anchor"]
-                        group["method"] = "attribution"
-                    elif name != ROLE_UNKNOWN:
-                        group["role"] = name
-                        group["method"] = "RKLLM"
-                    if name != ROLE_UNKNOWN:
-                        model_rows += 1
-                    if row.get("emotion") in STYLES and (row["emotion"] != "neutral" or group["emotion"] == "neutral"):
-                        group["emotion"] = row["emotion"]
-                    tag_emotion = emotion("", group["tag"])
-                    if tag_emotion != "neutral":
-                        group["emotion"] = tag_emotion
-            except Exception:
-                pass
-    # A speech with no tag between alternating named turns belongs to the other
-    # participant. Explicit labels in the original prose always win.
+        cast = normalize_cast(data.get("cast"))
+        lookup = cast_identity_lookup(cast)
+        for groups in chapter_groups:
+            if not groups:
+                continue
+            start = 0
+            while start < len(groups):
+                batch = []
+                for group in groups[start:]:
+                    if batch and len(model_prompt(cast, batch + [group], all_groups)) > MODEL_PROMPT_CAP:
+                        break
+                    batch.append(group)
+                try:
+                    answers = parsed_rows(infer(model_prompt(cast, batch, all_groups)))
+                    by_id = {row["id"]:row for row in answers if isinstance(row,dict) and isinstance(row.get("id"),int)}
+                    for group in batch:
+                        row = by_id.get(group["id"],{})
+                        name = clean_role(row.get("speaker"))
+                        # An anchor group's speaker is already confirmed: only
+                        # its emotion suggestion is taken from the answer.
+                        if not group["anchor"] and name != ROLE_UNKNOWN:
+                            entry = lookup.get(name.casefold())
+                            if entry is not None:
+                                # The model named a cast character: the
+                                # canonical cast name replaces its answer.
+                                group["role"] = entry["name"]
+                                group["method"] = "model-cast"
+                            else:
+                                group["role"] = name
+                                group["method"] = "model"
+                            group["confidence"] = CONFIDENCE[group["method"]]
+                            model_rows += 1
+                        # An unknown/empty answer keeps the rules-cue state.
+                        if row.get("emotion") in STYLES and (row["emotion"] != "neutral" or group["emotion"] == "neutral"):
+                            group["emotion"] = row["emotion"]
+                except Exception:
+                    pass  # a failed/invalid answer keeps the rules-cue/unknown state
+                start += len(batch)
+    # Turn-taking: an untagged line between alternating turns belongs to the
+    # other participant — but only when both neighboring speakers are
+    # identified and distinct, and only as low-confidence evidence that never
+    # overrides an anchor or a model answer.
     for i, group in enumerate(all_groups):
         if group["anchor"] or group["tag"] or not group["adjacent"] or i < 2:
             continue
+        if group["method"] not in ("unknown", "rules-cue"):
+            continue
         previous, earlier = all_groups[i-1], all_groups[i-2]
-        if previous["role"] != earlier["role"] and (group["role"] in (previous["role"], ROLE_UNKNOWN)
-                or (previous["anchor"] and earlier["anchor"])):
+        if (previous["role"] != ROLE_UNKNOWN and earlier["role"] != ROLE_UNKNOWN
+                and previous["role"] != earlier["role"]
+                and (group["method"] == "unknown" or group["role"] == previous["role"])):
             group["role"] = earlier["role"]
-            group["method"] = "dialogue turn"
+            group["method"] = "rules-cue"
+            group["confidence"] = CONFIDENCE["rules-cue"]
+    # The speech tag is direct delivery evidence for every group, whether or
+    # not it reached the model.
+    for group in all_groups:
+        tag_emotion = emotion("", group["tag"])
+        if tag_emotion != "neutral":
+            group["emotion"] = tag_emotion
     canonical = aliases([g["role"] for g in all_groups])
     for group in all_groups:
         name = canonical[group["role"]]
         for piece in group["pieces"]:
-            piece.update(speaker=name, emotion=group["emotion"], method=group["method"])
+            piece.update(speaker=name, emotion=group["emotion"], method=group["method"],
+                         confidence=group["confidence"])
     counts = collections.Counter(piece["speaker"] for scene in scenes for piece in scene["clips"])
     # Gender-aware casting through the curated voice registry: one voice per
     # character, hard gender/language constraints when inference is confident,
@@ -315,10 +416,15 @@ def plan_book(data, infer=None):
             engine, voice = assignments[piece["speaker"]]
             piece["prefs"] = {"engine":engine,"voice":voice,"style":piece["emotion"] if engine.startswith("liltts") else "neutral",
                               "speed":1.0,"format":"wav"}
+    # Spoken-clip counts per attribution method, for the review queue and the
+    # provider metadata.
+    stats = collections.Counter(piece["method"] for scene in scenes for piece in scene["clips"]
+                                if piece["method"] != "narration")
     return {"chapters":scenes,"cast":[{"name":name,"engine":row["engine"],"voice":row["voice"],"clips":counts[name],
                                         "gender":row["gender"],"gender_method":row["gender_method"],
                                         "gender_confidence":row["gender_confidence"],"gender_conflict":row["gender_conflict"]}
                                         for name,row in casting.items()],
+            "attribution_stats":{method: stats.get(method, 0) for method in METHODS},
             "analyzer":("RKLLM + Ukrainian speech rules" if model_rows else "Ukrainian speech rules") + " + registry casting",
             "dialogue_groups":len(all_groups),"model_groups":model_rows}
 

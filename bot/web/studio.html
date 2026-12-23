@@ -534,6 +534,38 @@
           </div>
         </form>
       </div>
+      <div class="panel-heading">
+        <div>
+          <h2>Review queue</h2>
+          <p>
+            Clips the book direction flagged with low speaker confidence.
+            Confirm the suggested speaker or correct it before rendering.
+          </p>
+        </div>
+        <span class="count-tag" id="review-queue-count"></span>
+      </div>
+      <div class="panel-body">
+        <div class="table-scroll">
+          <table class="responsive-table">
+            <thead>
+              <tr>
+                <th>Excerpt</th>
+                <th>Suggested speaker</th>
+                <th>Method</th>
+                <th>Confidence</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="review-queue-rows">
+              <tr>
+                <td class="empty" colspan="6">No clips queued for review</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <datalist id="review-speaker-options"></datalist>
+      </div>
     </section>
     <section
       class="panel sound-panel"

@@ -1,6 +1,6 @@
 use super::*;
 use crate::model::{engine, STYLES};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 const AMBIENCE: &[&str] = &["none", "forest", "night", "market", "quiet"];
 const EFFECTS: &[&str] = &[
@@ -78,6 +78,24 @@ pub(super) fn init(conn: &Connection) -> Result<()> {
         provider TEXT,
         model TEXT,
         extracted_at INTEGER NOT NULL
+    );",
+    )?;
+    // Speaker review queue for low-confidence attributions. Keyed by
+    // (chapter_id, source_id) — save_plan regenerates segment ids on every
+    // re-run, so the segment id must never be used as a key.
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS studio_review (
+        project_id TEXT NOT NULL REFERENCES studio_projects(id),
+        chapter_id TEXT NOT NULL,
+        source_id TEXT NOT NULL,
+        suggested_speaker TEXT NOT NULL,
+        corrected_speaker TEXT,
+        confidence REAL NOT NULL,
+        method TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending',
+        updated_at INTEGER NOT NULL,
+        excerpt TEXT NOT NULL DEFAULT '',
+        PRIMARY KEY (project_id, chapter_id, source_id)
     );",
     )?;
     let prod_columns = {
@@ -1099,6 +1117,10 @@ struct DirectedClip {
     speaker: String,
     emotion: String,
     method: String,
+    /// Attribution confidence (0..1) carried by spoken clips in the direction
+    /// plan; missing on narration pieces or legacy plans, so it defaults to 0.
+    #[serde(default)]
+    confidence: f64,
     ambient: String,
     effect: String,
     offset_ms: i64,
@@ -1963,6 +1985,260 @@ fn cast_summary_json(plan: &Value) -> Option<Value> {
     Some(json!(summary))
 }
 
+// ---- Speaker review queue (low-confidence attribution review) ----
+
+/// A stored speaker correction from `studio_review`: the plan clips whose
+/// (chapter_id, source_id) match take the corrected speaker. Keyed by
+/// (chapter_id, source_id) — save_plan regenerates segment ids on every
+/// re-run, so the segment id must never be used as a key.
+#[derive(Clone, Debug, PartialEq)]
+struct ReviewCorrection {
+    chapter_id: String,
+    source_id: String,
+    speaker: String,
+}
+
+/// One pending review-queue entry computed from a plan clip below threshold.
+#[derive(Clone, Debug, PartialEq)]
+struct ReviewQueueEntry {
+    chapter_id: String,
+    source_id: String,
+    suggested_speaker: String,
+    confidence: f64,
+    method: String,
+    excerpt: String,
+}
+
+/// Stored corrections for a project: rows with status='corrected' and a
+/// corrected speaker.
+fn load_review_corrections(conn: &Connection, project: &str) -> Result<Vec<ReviewCorrection>> {
+    let mut query = conn.prepare(
+        "SELECT chapter_id,source_id,corrected_speaker FROM studio_review
+         WHERE project_id=?1 AND status='corrected' AND corrected_speaker IS NOT NULL",
+    )?;
+    let rows = query
+        .query_map([project], |row| {
+            Ok(ReviewCorrection {
+                chapter_id: row.get(0)?,
+                source_id: row.get(1)?,
+                speaker: row.get(2)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(rows)
+}
+
+/// Apply stored review corrections to the plan before any segment is written:
+/// every clip whose (chapter_id, source_id) was corrected takes the corrected
+/// speaker with full confidence and a "review-corrected" method, so the
+/// corrected speaker reaches studio_segments. Returns the corrected clip count.
+fn apply_review_corrections(plan: &mut Plan, corrections: &[ReviewCorrection]) -> usize {
+    let mut corrected = 0;
+    for chapter in &mut plan.chapters {
+        for clip in &mut chapter.clips {
+            let Some(correction) = corrections.iter().find(|correction| {
+                correction.chapter_id == chapter.id && correction.source_id == clip.source_id
+            }) else {
+                continue;
+            };
+            clip.speaker = correction.speaker.clone();
+            clip.method = "review-corrected".into();
+            clip.confidence = 1.0;
+            corrected += 1;
+        }
+    }
+    corrected
+}
+
+/// First ~160 characters of a text, for review-queue excerpts.
+fn clip_excerpt(text: &str) -> String {
+    text.chars().take(160).collect()
+}
+
+/// Queue entries for a plan: one per (chapter_id, source_id) whose spoken
+/// clips (method != "narration") fall below the review threshold. The first
+/// low-confidence clip of a source group provides the speaker, confidence and
+/// method; the excerpt joins the group's texts.
+fn review_queue_entries(plan: &Plan, threshold: f64) -> Vec<ReviewQueueEntry> {
+    let mut entries = Vec::<ReviewQueueEntry>::new();
+    for chapter in &plan.chapters {
+        // Same-source pieces are contiguous; join their texts for the excerpt.
+        let mut texts = HashMap::<&str, String>::new();
+        for clip in &chapter.clips {
+            texts
+                .entry(clip.source_id.as_str())
+                .and_modify(|text| {
+                    text.push(' ');
+                    text.push_str(&clip.text);
+                })
+                .or_insert_with(|| clip.text.clone());
+        }
+        let mut queued = HashSet::<&str>::new();
+        for clip in &chapter.clips {
+            if clip.method == "narration" || clip.confidence >= threshold {
+                continue;
+            }
+            if !queued.insert(clip.source_id.as_str()) {
+                continue;
+            }
+            let joined = texts
+                .get(clip.source_id.as_str())
+                .map(String::as_str)
+                .unwrap_or_default();
+            entries.push(ReviewQueueEntry {
+                chapter_id: chapter.id.clone(),
+                source_id: clip.source_id.clone(),
+                suggested_speaker: clip.speaker.clone(),
+                confidence: clip.confidence,
+                method: clip.method.clone(),
+                excerpt: clip_excerpt(joined),
+            });
+        }
+    }
+    entries
+}
+
+/// Rebuild the project's review queue inside save_plan's transaction. Pending
+/// rows are replaced from the plan's low-confidence clips; confirmed and
+/// corrected rows are never deleted or downgraded — when the new plan still
+/// queues their clip, only their confidence, method and excerpt are refreshed.
+fn rebuild_review_queue(
+    conn: &Connection,
+    project: &str,
+    plan: &Plan,
+    threshold: f64,
+) -> Result<()> {
+    conn.execute(
+        "DELETE FROM studio_review WHERE project_id=?1 AND status='pending'",
+        [project],
+    )?;
+    for entry in review_queue_entries(plan, threshold) {
+        let refreshed = conn.execute(
+            "UPDATE studio_review SET confidence=?4,method=?5,excerpt=?6,updated_at=?7
+             WHERE project_id=?1 AND chapter_id=?2 AND source_id=?3
+             AND status IN ('confirmed','corrected')",
+            params![
+                project,
+                entry.chapter_id,
+                entry.source_id,
+                entry.confidence,
+                entry.method,
+                entry.excerpt,
+                now()
+            ],
+        )?;
+        if refreshed == 0 {
+            conn.execute(
+                "INSERT INTO studio_review(project_id,chapter_id,source_id,suggested_speaker,corrected_speaker,confidence,method,status,updated_at,excerpt)
+                 VALUES(?1,?2,?3,?4,NULL,?5,?6,'pending',?7,?8)",
+                params![
+                    project,
+                    entry.chapter_id,
+                    entry.source_id,
+                    entry.suggested_speaker,
+                    entry.confidence,
+                    entry.method,
+                    now(),
+                    entry.excerpt
+                ],
+            )?;
+        }
+    }
+    Ok(())
+}
+
+/// GET /review payload: every review row of the project with an excerpt from
+/// the current segment matching (chapter_id, source_id) when one still exists,
+/// else the excerpt stored at rebuild time.
+fn review_items(conn: &Connection, project: &str, threshold: f64) -> ApiResult<Value> {
+    let exists: bool = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM studio_projects WHERE id=?1)",
+            [project],
+            |row| row.get(0),
+        )
+        .context("Checking project")?;
+    if !exists {
+        return Err(missing());
+    }
+    let mut query = conn
+        .prepare(
+            "SELECT r.chapter_id,r.source_id,r.suggested_speaker,r.corrected_speaker,r.confidence,
+                r.method,r.status,r.excerpt,
+         (SELECT s.text FROM studio_segments s WHERE s.chapter_id=r.chapter_id AND s.id=r.source_id)
+         FROM studio_review r WHERE r.project_id=?1
+         ORDER BY r.updated_at DESC,r.chapter_id,r.source_id",
+        )
+        .context("Reading review queue")?;
+    let items = query
+        .query_map([project], |row| {
+            let current: Option<String> = row.get(8)?;
+            let stored: String = row.get(7)?;
+            Ok(json!({
+                "chapter_id": row.get::<_, String>(0)?,
+                "source_id": row.get::<_, String>(1)?,
+                "suggested_speaker": row.get::<_, String>(2)?,
+                "corrected_speaker": row.get::<_, Option<String>>(3)?,
+                "confidence": row.get::<_, f64>(4)?,
+                "method": row.get::<_, String>(5)?,
+                "status": row.get::<_, String>(6)?,
+                "excerpt": clip_excerpt(current.as_deref().unwrap_or(&stored)),
+            }))
+        })
+        .context("Reading review queue")?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .context("Reading review queue")?;
+    Ok(json!({"items": items, "threshold": threshold}))
+}
+
+/// Confirm a review row: accept the suggested speaker. 404 when no row.
+fn confirm_review_row(
+    conn: &Connection,
+    project: &str,
+    chapter_id: &str,
+    source_id: &str,
+) -> ApiResult<()> {
+    let changed = conn
+        .execute(
+            "UPDATE studio_review SET status='confirmed',updated_at=?4
+             WHERE project_id=?1 AND chapter_id=?2 AND source_id=?3",
+            params![project, chapter_id, source_id, now()],
+        )
+        .context("Confirming review item")?;
+    if changed == 0 {
+        return Err(missing());
+    }
+    Ok(())
+}
+
+/// Correct a review row: store the admin's speaker (validated non-empty, at
+/// most 100 characters). 400 on a bad speaker, 404 when no row.
+fn correct_review_row(
+    conn: &Connection,
+    project: &str,
+    chapter_id: &str,
+    source_id: &str,
+    speaker: &str,
+) -> ApiResult<()> {
+    let speaker = speaker.trim();
+    if speaker.is_empty() || speaker.chars().count() > 100 {
+        return Err(bad_request(
+            "Enter a non-empty speaker of at most 100 characters",
+        ));
+    }
+    let changed = conn
+        .execute(
+            "UPDATE studio_review SET status='corrected',corrected_speaker=?4,updated_at=?5
+             WHERE project_id=?1 AND chapter_id=?2 AND source_id=?3",
+            params![project, chapter_id, source_id, speaker, now()],
+        )
+        .context("Saving review correction")?;
+    if changed == 0 {
+        return Err(missing());
+    }
+    Ok(())
+}
+
 fn save_plan(
     app: &App,
     id: &str,
@@ -2072,6 +2348,13 @@ fn save_plan(
     }
     let mut conn = app.db.lock()?;
     let tx = conn.transaction()?;
+    // Review queue: stored corrections steer the plan before any segment is
+    // written (corrected speakers replace the plan's attribution), then the
+    // queue is rebuilt from the corrected plan. Confirmed and corrected rows
+    // survive re-runs; only pending rows are rebuilt.
+    let corrections = load_review_corrections(&tx, id)?;
+    apply_review_corrections(&mut plan, &corrections);
+    rebuild_review_queue(&tx, id, &plan, app.cfg.attribution_review_threshold)?;
     let mut changed = false;
     for chapter in &plan.chapters {
         // Snapshot old rows for selective invalidation, then replace all of
@@ -2159,6 +2442,49 @@ pub(super) struct CastEdit {
     voice: String,
     speed: f64,
 }
+
+#[derive(Deserialize)]
+pub(super) struct ReviewCorrectRequest {
+    speaker: String,
+}
+
+/// GET /api/studio/projects/{id}/review: the project's speaker review queue.
+pub(super) async fn review(
+    State(app): State<Arc<App>>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Value>> {
+    let conn = app.db.lock()?;
+    Ok(Json(review_items(
+        &conn,
+        &id,
+        app.cfg.attribution_review_threshold,
+    )?))
+}
+
+/// POST /api/studio/projects/{id}/review/{chapter_id}/{source_id}/confirm:
+/// accept the suggested speaker for that clip.
+pub(super) async fn confirm_review(
+    State(app): State<Arc<App>>,
+    Path((id, chapter_id, source_id)): Path<(String, String, String)>,
+) -> ApiResult<Json<Value>> {
+    let conn = app.db.lock()?;
+    confirm_review_row(&conn, &id, &chapter_id, &source_id)?;
+    Ok(Json(json!({"ok": true})))
+}
+
+/// POST /api/studio/projects/{id}/review/{chapter_id}/{source_id}/correct:
+/// store a corrected speaker; it replaces the plan's attribution on the next
+/// direction run.
+pub(super) async fn correct_review(
+    State(app): State<Arc<App>>,
+    Path((id, chapter_id, source_id)): Path<(String, String, String)>,
+    Json(request): Json<ReviewCorrectRequest>,
+) -> ApiResult<Json<Value>> {
+    let conn = app.db.lock()?;
+    correct_review_row(&conn, &id, &chapter_id, &source_id, &request.speaker)?;
+    Ok(Json(json!({"ok": true})))
+}
+
 pub(super) async fn cast(
     State(app): State<Arc<App>>,
     Path(id): Path<String>,
@@ -2804,5 +3130,294 @@ mod tests {
         apply_cast_rows(&mut both, &rows);
         assert!(both.get("casting").is_some());
         assert!(both.get("cast").is_some());
+    }
+
+    // ---- Review queue (attribution-cast-context 3.1 / 3.3) ----
+
+    fn plan_clip(
+        source_id: &str,
+        text: &str,
+        speaker: &str,
+        method: &str,
+        confidence: f64,
+    ) -> DirectedClip {
+        DirectedClip {
+            source_id: source_id.into(),
+            text: text.into(),
+            speaker: speaker.into(),
+            emotion: "neutral".into(),
+            method: method.into(),
+            confidence,
+            ambient: "none".into(),
+            effect: "none".into(),
+            offset_ms: 180,
+            prefs: prefs("liltts-gpu", "Siren", 1.0),
+        }
+    }
+
+    fn test_plan(chapter_id: &str, clips: Vec<DirectedClip>) -> Plan {
+        Plan {
+            chapters: vec![DirectedChapter {
+                id: chapter_id.into(),
+                clips,
+            }],
+            analyzer: "test".into(),
+            dialogue_groups: 0,
+            model_groups: 0,
+        }
+    }
+
+    fn review_row(conn: &Connection, project: &str, source: &str) -> Value {
+        let items = review_items(conn, project, 0.5).unwrap();
+        items["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["source_id"] == json!(source))
+            .unwrap()
+            .clone()
+    }
+
+    #[test]
+    fn review_queue_only_below_threshold() {
+        let conn = test_db();
+        let plan = test_plan(
+            "ch1",
+            vec![
+                plan_clip("s1", "— Вітаю!", "Олена", "anchor", 0.95),
+                plan_clip("s2", "— Хто це?", "Філіп", "model-cast", 0.9),
+                plan_clip("s3", "— Це я.", "Гість", "model", 0.7),
+                plan_clip("s4", "— Мабуть він.", "Гість", "rules-cue", 0.4),
+                plan_clip("s5", "— Хтось.", "Narrator", "unknown", 0.0),
+                // Narration pieces are never queued.
+                plan_clip("s6", "Проза без слів.", "Narrator", "narration", 0.0),
+            ],
+        );
+        let entries = review_queue_entries(&plan, 0.5);
+        assert_eq!(
+            entries
+                .iter()
+                .map(|entry| entry.source_id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["s4", "s5"]
+        );
+        assert_eq!(entries[0].suggested_speaker, "Гість");
+        assert_eq!(entries[0].method, "rules-cue");
+        assert_eq!(entries[0].confidence, 0.4);
+        // Entries land as pending rows with excerpts.
+        rebuild_review_queue(&conn, "p1", &plan, 0.5).unwrap();
+        let items = review_items(&conn, "p1", 0.5).unwrap();
+        assert_eq!(items["threshold"], json!(0.5));
+        let items = items["items"].as_array().unwrap();
+        assert_eq!(items.len(), 2);
+        let queued = |source: &str| {
+            items
+                .iter()
+                .find(|item| item["source_id"] == json!(source))
+                .unwrap()
+                .clone()
+        };
+        let row = queued("s4");
+        assert_eq!(row["status"], json!("pending"));
+        assert_eq!(row["suggested_speaker"], json!("Гість"));
+        assert_eq!(row["confidence"], json!(0.4));
+        assert_eq!(row["method"], json!("rules-cue"));
+        assert_eq!(row["corrected_speaker"], json!(null));
+        assert_eq!(row["excerpt"], json!("— Мабуть він."));
+        // A stricter threshold queues the "model" clip too; a looser one
+        // queues only the "unknown" clip.
+        let entries = review_queue_entries(&plan, 0.8);
+        assert_eq!(
+            entries
+                .iter()
+                .map(|entry| entry.source_id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["s3", "s4", "s5"]
+        );
+        assert!(review_queue_entries(&plan, 0.0).is_empty());
+    }
+
+    #[test]
+    fn review_excerpt_joins_source_group_and_truncates() {
+        let long = "слово ".repeat(60);
+        let plan = test_plan(
+            "ch1",
+            vec![
+                plan_clip("s1", &long, "Гість", "rules-cue", 0.4),
+                // Same source clip split into a second piece: the excerpt
+                // joins the group's texts.
+                plan_clip("s1", "Друга частина.", "Гість", "rules-cue", 0.3),
+                plan_clip("s2", "Проза.", "Narrator", "narration", 0.0),
+            ],
+        );
+        let entries = review_queue_entries(&plan, 0.5);
+        assert_eq!(entries.len(), 1);
+        let joined = format!("{long} Друга частина.");
+        assert_eq!(entries[0].excerpt, clip_excerpt(&joined));
+        assert_eq!(entries[0].excerpt.chars().count(), 160);
+    }
+
+    #[test]
+    fn review_corrections_apply_to_plan_clips() {
+        let mut plan = test_plan(
+            "ch1",
+            vec![
+                plan_clip("s1", "— Привіт!", "Narrator", "rules-cue", 0.4),
+                plan_clip("s2", "Проза.", "Narrator", "narration", 0.0),
+            ],
+        );
+        let corrections = vec![ReviewCorrection {
+            chapter_id: "ch1".into(),
+            source_id: "s1".into(),
+            speaker: "Олена".into(),
+        }];
+        assert_eq!(apply_review_corrections(&mut plan, &corrections), 1);
+        let clip = &plan.chapters[0].clips[0];
+        assert_eq!(clip.speaker, "Олена");
+        assert_eq!(clip.method, "review-corrected");
+        assert_eq!(clip.confidence, 1.0);
+        // Unmatched clips keep the plan's attribution.
+        let clip = &plan.chapters[0].clips[1];
+        assert_eq!(clip.speaker, "Narrator");
+        assert_eq!(clip.method, "narration");
+        assert_eq!(clip.confidence, 0.0);
+        // Corrections for another chapter or source do not apply.
+        let mut plan = test_plan(
+            "ch2",
+            vec![plan_clip("s9", "Текст", "Narrator", "model", 0.7)],
+        );
+        assert_eq!(apply_review_corrections(&mut plan, &corrections), 0);
+        assert_eq!(plan.chapters[0].clips[0].speaker, "Narrator");
+    }
+
+    #[test]
+    fn review_confirmed_and_corrected_rows_survive_rerun() {
+        let conn = test_db();
+        let first = test_plan(
+            "ch1",
+            vec![
+                plan_clip("s1", "— Хто це?", "Гість", "rules-cue", 0.4),
+                plan_clip("s2", "— Це я.", "Невідомий", "unknown", 0.0),
+                plan_clip("s3", "— І я.", "Хтось", "rules-cue", 0.4),
+            ],
+        );
+        rebuild_review_queue(&conn, "p1", &first, 0.5).unwrap();
+        confirm_review_row(&conn, "p1", "ch1", "s2").unwrap();
+        correct_review_row(&conn, "p1", "ch1", "s1", "Олена").unwrap();
+        // Re-run with a new plan: different speakers and confidences.
+        let second = test_plan(
+            "ch1",
+            vec![
+                plan_clip("s1", "— Хто це?", "Інший", "rules-cue", 0.3),
+                plan_clip("s2", "— Це я.", "Хтось", "model-cast", 0.9),
+                plan_clip("s3", "— І я.", "Хтось", "model", 0.7),
+            ],
+        );
+        rebuild_review_queue(&conn, "p1", &second, 0.5).unwrap();
+        // The corrected row survived with its speaker, and its confidence and
+        // method were refreshed from the new plan.
+        let corrected = review_row(&conn, "p1", "s1");
+        assert_eq!(corrected["status"], json!("corrected"));
+        assert_eq!(corrected["corrected_speaker"], json!("Олена"));
+        assert_eq!(corrected["confidence"], json!(0.3));
+        assert_eq!(corrected["method"], json!("rules-cue"));
+        // The confirmed row survived even though the clip rose above the
+        // threshold (never deleted or downgraded).
+        let confirmed = review_row(&conn, "p1", "s2");
+        assert_eq!(confirmed["status"], json!("confirmed"));
+        assert_eq!(confirmed["confidence"], json!(0.0));
+        // The pending row for s3 was dropped: its clip no longer queues.
+        assert!(review_items(&conn, "p1", 0.5).unwrap()["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|item| item["source_id"] != json!("s3")));
+    }
+
+    #[test]
+    fn review_confirm_and_correct_paths() {
+        let conn = test_db();
+        let plan = test_plan(
+            "ch1",
+            vec![plan_clip("s1", "— Хто це?", "Гість", "rules-cue", 0.4)],
+        );
+        rebuild_review_queue(&conn, "p1", &plan, 0.5).unwrap();
+        // Unknown rows answer 404 (missing row, other project, other chapter).
+        assert_eq!(
+            confirm_review_row(&conn, "p1", "ch1", "nope")
+                .unwrap_err()
+                .0,
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            confirm_review_row(&conn, "p2", "ch1", "s1").unwrap_err().0,
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            correct_review_row(&conn, "p1", "ch1", "nope", "Хтось")
+                .unwrap_err()
+                .0,
+            StatusCode::NOT_FOUND
+        );
+        // Invalid speakers answer 400 and leave the row untouched.
+        assert_eq!(
+            correct_review_row(&conn, "p1", "ch1", "s1", "   ")
+                .unwrap_err()
+                .0,
+            StatusCode::BAD_REQUEST
+        );
+        assert_eq!(
+            correct_review_row(&conn, "p1", "ch1", "s1", &"а".repeat(101))
+                .unwrap_err()
+                .0,
+            StatusCode::BAD_REQUEST
+        );
+        assert_eq!(review_row(&conn, "p1", "s1")["status"], json!("pending"));
+        // Confirm accepts the suggestion, then correct stores a trimmed
+        // speaker and keeps the suggestion for the record.
+        confirm_review_row(&conn, "p1", "ch1", "s1").unwrap();
+        assert_eq!(review_row(&conn, "p1", "s1")["status"], json!("confirmed"));
+        correct_review_row(&conn, "p1", "ch1", "s1", "  Олена  ").unwrap();
+        let row = review_row(&conn, "p1", "s1");
+        assert_eq!(row["status"], json!("corrected"));
+        assert_eq!(row["corrected_speaker"], json!("Олена"));
+        assert_eq!(row["suggested_speaker"], json!("Гість"));
+    }
+
+    #[test]
+    fn review_excerpt_prefers_current_segment() {
+        let conn = test_db();
+        conn.execute(
+            "INSERT INTO studio_chapters(id,project_id,ordinal,title) VALUES('ch1','p1',0,'t')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO studio_review(project_id,chapter_id,source_id,suggested_speaker,corrected_speaker,confidence,method,status,updated_at,excerpt)
+             VALUES('p1','ch1','seg9','Гість',NULL,0.4,'rules-cue','pending',1,'збережений уривок')",
+            [],
+        )
+        .unwrap();
+        // No matching current segment: the stored excerpt answers.
+        assert_eq!(
+            review_row(&conn, "p1", "seg9")["excerpt"],
+            json!("збережений уривок")
+        );
+        // A current segment matching (chapter_id, source_id) wins.
+        conn.execute(
+            "INSERT INTO studio_segments(id,chapter_id,ordinal,text,engine,voice,style,speed)
+             VALUES('seg9','ch1',0,'— Поточний текст кліпу.','liltts-gpu','Siren','neutral',1.0)",
+            [],
+        )
+        .unwrap();
+        assert_eq!(
+            review_row(&conn, "p1", "seg9")["excerpt"],
+            json!("— Поточний текст кліпу.")
+        );
+        // Unknown projects answer 404.
+        assert_eq!(
+            review_items(&conn, "missing", 0.5).unwrap_err().0,
+            StatusCode::NOT_FOUND
+        );
     }
 }
