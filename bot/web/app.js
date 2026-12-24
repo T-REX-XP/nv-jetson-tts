@@ -1163,6 +1163,16 @@ async function updateOverview() {
     for (const project of projects) {
       const row = element("a", undefined, "overview-project-row");
       row.href = "/studio?project=" + project.id;
+      const poster = element("span", undefined, "overview-project-poster");
+      if (project.has_cover && project.book_id != null) {
+        const img = element("img");
+        img.src = "/api/books/" + project.book_id + "/cover";
+        img.alt = "";
+        img.loading = "lazy";
+        poster.append(img);
+      } else {
+        poster.append(ui.icon("book"));
+      }
       const title = element("div");
       title.append(
         element("strong", project.title),
@@ -1176,7 +1186,7 @@ async function updateOverview() {
       const progress = element("progress");
       progress.max = project.total || 1;
       progress.value = project.completed;
-      row.append(title, status, progress);
+      row.append(poster, title, status, progress);
       list.append(row);
     }
   } catch (error) {
