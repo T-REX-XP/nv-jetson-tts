@@ -269,23 +269,49 @@ def ffmpeg_capabilities():
     return formats, hardware
 
 
-# ---- Model load/unload (openspec model-load-unload 1.2) ----
+# ---- Model load/unload (openspec model-load-unload 1.2, fish-speech-batch-engine 2.3) ----
 
-# Engines the node-host control helper manages; mova_control.py drives the
-# mova-sidecar systemd unit. Extend the tuple when another engine gains a
-# loadable host-side unit.
-MANAGED_ENGINES = ("mova-tts",)
+# Engines the node-host control helpers manage, mapped to the systemd unit
+# each helper drives: mova_control.py drives mova-sidecar (127.0.0.1:8301),
+# fishspeech_control.py drives fish-speech-sidecar (127.0.0.1:8311). Extend
+# the dict when another engine gains a loadable host-side unit.
+MANAGED_ENGINES = {"mova-tts": "mova-sidecar", "fish-speech-uk": "fish-speech-sidecar"}
 MODEL_ROUTE = re.compile(r"/model/([a-z0-9._-]+)/(load|unload)")
 
 
-def mova_control(environ=None):
-    """(url, token) of the node-host control helper, or None unless both env
-    vars are non-empty (compose passes empty strings for unset passthroughs);
-    without it the node API keeps no /model/... routes and health is unchanged."""
-    environ = os.environ if environ is None else environ
-    url = (environ.get("TTS_MOVA_CONTROL_URL") or "").strip()
-    token = (environ.get("TTS_MOVA_CONTROL_TOKEN") or "").strip()
+def _control_pair(environ, prefix):
+    """(url, token) of one node-host control helper from
+    TTS_<prefix>_CONTROL_URL / TTS_<prefix>_CONTROL_TOKEN, or None unless both
+    are non-empty (compose passes empty strings for unset passthroughs)."""
+    url = (environ.get(f"TTS_{prefix}_CONTROL_URL") or "").strip()
+    token = (environ.get(f"TTS_{prefix}_CONTROL_TOKEN") or "").strip()
     return (url.rstrip("/"), token) if url and token else None
+
+
+def mova_control(environ=None):
+    """(url, token) of the mova node-host control helper, or None unless both
+    env vars are non-empty; without it the node API keeps no mova /model/...
+    route and health is unchanged."""
+    return _control_pair(os.environ if environ is None else environ, "MOVA")
+
+
+def fish_control(environ=None):
+    """(url, token) of the fish-speech node-host control helper
+    (TTS_FISH_CONTROL_URL / TTS_FISH_CONTROL_TOKEN), or None when unset."""
+    return _control_pair(os.environ if environ is None else environ, "FISH")
+
+
+def control_helpers(environ=None):
+    """{engine: (url, token)} for every managed engine whose node-host control
+    helper is configured; an engine without a helper keeps no /model/... route
+    and is left out of the health managed_engines list."""
+    environ = os.environ if environ is None else environ
+    helpers = {}
+    for engine, configure in (("mova-tts", mova_control), ("fish-speech-uk", fish_control)):
+        pair = configure(environ)
+        if pair is not None:
+            helpers[engine] = pair
+    return helpers
 
 
 def http_post(url, token, timeout=10):
@@ -357,8 +383,9 @@ class AgentHandler:
                      tts_state=server.tts_state, tts_error=server.tts_error, book_direction=runtime is not None,
                      uptime_seconds=int(time.monotonic()-server.started),
                      platform=detect_platform(), version=node_version())
-        if server.control:
-            value.update(managed_engines=list(MANAGED_ENGINES))
+        managed = [engine for engine in MANAGED_ENGINES if server.controls.get(engine)]
+        if managed:
+            value.update(managed_engines=managed)
         return value
 
     def send_payload(self, payload, content_type, status=200):
@@ -454,10 +481,12 @@ class AgentHandler:
             self.server.transcode_lock.release()
 
     def model_action(self, path):
-        """POST /model/{engine}/load|unload: proxy the action to the node-host
-        control helper (mova_control.py on 127.0.0.1:8301) under the helper's
-        own bearer token. Without the helper configured, or for engines outside
-        MANAGED_ENGINES, the route does not exist here (404, fail-soft)."""
+        """POST /model/{engine}/load|unload: proxy the action to the engine's
+        node-host control helper (mova_control.py on 127.0.0.1:8301,
+        fishspeech_control.py on 127.0.0.1:8311) under the helper's own bearer
+        token. Without the helper configured for the engine, or for engines
+        outside MANAGED_ENGINES, the route does not exist here (404,
+        fail-soft)."""
         try:
             length = int(self.headers.get("Content-Length", "0") or 0)
         except ValueError:
@@ -468,13 +497,18 @@ class AgentHandler:
         if match is None:
             self.send_json(404, {"error": "Unknown model action"})
             return
-        if not self.server.control:
+        if not self.server.controls:
             self.send_json(404, {"error": "No model control helper on this node"})
             return
-        if match.group(1) not in MANAGED_ENGINES:
+        engine = match.group(1)
+        if engine not in MANAGED_ENGINES:
             self.send_json(404, {"error": "Engine is not managed on this node"})
             return
-        url, token = self.server.control
+        pair = self.server.controls.get(engine)
+        if pair is None:
+            self.send_json(404, {"error": "No model control helper for this engine"})
+            return
+        url, token = pair
         status, payload = forward_control(url, token, match.group(2))
         self.send_json(status, payload)
 
@@ -588,7 +622,7 @@ def main():
     server.tts_state = "preparing" if "tts" in args.roles else "disabled"
     server.tts_error = None
     server.transcode_lock = threading.Lock()
-    server.control = mova_control()  # node-host helper for model load/unload, or None
+    server.controls = control_helpers()  # node-host helpers for model load/unload, or {}
     server.formats, server.hardware_encoders = (formats, hardware) if "transcode" in args.roles else ([], [])
     threading.Thread(target=enroll, args=(server, args, identity, path), daemon=True).start()
     if "tts" in args.roles:

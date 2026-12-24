@@ -66,6 +66,10 @@ pub(crate) fn estimate_synthesis(
         "supertonic-cm5-v3" => (0.060, 2.0),
         "grainspeech-cm5-native" => (0.012, 0.6),
         "mova-tts" => (0.26, 2.0),
+        // Measured median RTF 44.04 at ~14.8 chars per audio second
+        // (results/fishspeech/rtf-cm5.json) -> ~3.0 wall seconds per char;
+        // 30 s startup covers a just-loaded sidecar's first-render warm-up.
+        "fish-speech-uk" => (3.0, 30.0),
         "holos-int8" => (0.08, 7.0),
         "holos-cuda" => (0.09, 6.0),
         "holos-rknn-acoustic" => (0.08, 2.0),

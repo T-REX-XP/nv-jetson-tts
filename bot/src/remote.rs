@@ -1,7 +1,7 @@
 use crate::{
     cluster::{self, Target},
     db::Job,
-    model::stream_rate,
+    model::{stream_rate, stream_timeouts},
     worker, App,
 };
 use anyhow::{bail, Context, Result};
@@ -235,7 +235,8 @@ async fn render(app: &App, job: &Job, mut response: Response, rate: u32) -> Resu
     let mut pending = Vec::new();
     let mut complete = false;
     let mut synthesis_seconds = 0.0;
-    let deadline = Instant::now() + Duration::from_secs(3600);
+    let (idle_secs, total_secs) = stream_timeouts(&job.prefs.engine);
+    let deadline = Instant::now() + Duration::from_secs(total_secs);
     let mut last_data = Instant::now();
     let mut cancel = tokio::time::interval(Duration::from_millis(200));
     while !complete {
@@ -275,7 +276,7 @@ async fn render(app: &App, job: &Job, mut response: Response, rate: u32) -> Resu
             }
             _=cancel.tick()=>{
                 if app.db.cancelled(&job.id)? { bail!("Job cancelled"); }
-                if Instant::now()>deadline || last_data.elapsed()>Duration::from_secs(60) { bail!("CM5 stream timed out"); }
+                if Instant::now()>deadline || last_data.elapsed()>Duration::from_secs(idle_secs) { bail!("CM5 stream timed out"); }
             }
         }
     }

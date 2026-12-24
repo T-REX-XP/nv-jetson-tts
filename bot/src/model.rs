@@ -51,6 +51,7 @@ const HOLOS_VOICES: &[&str] = &[
     "male-bass-adult-ringing",
 ];
 const MOVA_VOICES: &[&str] = &["tetiana", "mykyta", "oleksa"];
+const FISH_VOICES: &[&str] = &["tetiana"];
 
 pub const ENGINES: &[Engine] = &[
     Engine {
@@ -179,13 +180,22 @@ pub const ENGINES: &[Engine] = &[
         backend: "RK3588 CPU (llama.cpp)",
         speeds: &[1.0],
     },
+    Engine {
+        id: "fish-speech-uk",
+        name: "fish-speech-uk",
+        language: "Ukrainian",
+        voices: FISH_VOICES,
+        styles: &["neutral"],
+        backend: "RK3588 CPU (fish-speech)",
+        speeds: &[1.0],
+    },
 ];
 
 pub fn engine(id: &str) -> Option<&'static Engine> {
     ENGINES.iter().find(|e| e.id == id)
 }
 pub fn remote_engine(id: &str) -> bool {
-    id.contains("-rknn-") || id.contains("-cm5-") || id == "mova-tts"
+    id.contains("-rknn-") || id.contains("-cm5-") || id == "mova-tts" || id == "fish-speech-uk"
 }
 pub fn node_pause_key(remote: bool) -> &'static str {
     if remote {
@@ -206,8 +216,22 @@ pub fn stream_rate(id: &str) -> Option<u32> {
         "piper-rknn-medium" | "piper-medium" | "piper-english" | "grainspeech-cm5-native" => {
             Some(22050)
         }
-        "supertonic-rknn-v3" | "supertonic-cm5-v3" => Some(44100),
+        "supertonic-rknn-v3" | "supertonic-cm5-v3" | "fish-speech-uk" => Some(44100),
         _ => None,
+    }
+}
+
+/// Remote render stream timeouts: (idle seconds between bytes, total seconds).
+/// The default (60, 3600) fits the fast engines. The fish-speech batch lane
+/// renders at the measured median RTF 44.04 (results/fishspeech/rtf-cm5.json):
+/// its first audio byte follows the reference prefill plus the first 256-token
+/// VQGAN decode block (~19 min at the measured ~0.49 tokens/s), later bytes
+/// arrive ~9 min apart, and a 5-minute chapter needs ~4 h — so it gets
+/// (3600, 12 * 3600). Never the default engine; batch lane only.
+pub fn stream_timeouts(id: &str) -> (u64, u64) {
+    match id {
+        "fish-speech-uk" => (3600, 12 * 3600),
+        _ => (60, 3600),
     }
 }
 pub fn extension(format: &str) -> &str {

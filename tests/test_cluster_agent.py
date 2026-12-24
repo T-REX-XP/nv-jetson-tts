@@ -12,8 +12,8 @@ from pathlib import Path
 from unittest import mock
 
 from src.cluster import mova_control as control_helper
-from src.cluster.cluster_agent import (AgentHandler, detect_platform, detect_roles,
-                                       env_int, forward_control, mova_control,
+from src.cluster.cluster_agent import (AgentHandler, control_helpers, detect_platform, detect_roles,
+                                       env_int, fish_control, forward_control, mova_control,
                                        node_version, registration, resolve_roles)
 
 
@@ -330,6 +330,39 @@ class MovaControlConfigTest(unittest.TestCase):
         self.assertIsNone(mova_control({"TTS_MOVA_CONTROL_URL": " ", "TTS_MOVA_CONTROL_TOKEN": token}))
 
 
+class FishControlConfigTest(unittest.TestCase):
+    """fish_control() mirrors mova_control() with the FISH env names, and
+    control_helpers() maps each configured engine to its own helper."""
+
+    def test_both_envs_configured(self):
+        environ = {"TTS_FISH_CONTROL_URL": "http://127.0.0.1:8311/",
+                   "TTS_FISH_CONTROL_TOKEN": "f" * 32}
+        self.assertEqual(fish_control(environ), ("http://127.0.0.1:8311", "f" * 32))
+
+    def test_partial_or_blank_config_is_none(self):
+        token = "f" * 32
+        self.assertIsNone(fish_control({}))
+        self.assertIsNone(fish_control({"TTS_FISH_CONTROL_URL": "http://127.0.0.1:8311",
+                                       "TTS_FISH_CONTROL_TOKEN": ""}))
+        self.assertIsNone(fish_control({"TTS_FISH_CONTROL_URL": " ", "TTS_FISH_CONTROL_TOKEN": token}))
+
+    def test_control_helpers_maps_each_engine_to_its_helper(self):
+        environ = {"TTS_MOVA_CONTROL_URL": "http://127.0.0.1:8301",
+                   "TTS_MOVA_CONTROL_TOKEN": "h" * 32,
+                   "TTS_FISH_CONTROL_URL": "http://127.0.0.1:8311",
+                   "TTS_FISH_CONTROL_TOKEN": "f" * 32}
+        self.assertEqual(control_helpers(environ),
+                         {"mova-tts": ("http://127.0.0.1:8301", "h" * 32),
+                          "fish-speech-uk": ("http://127.0.0.1:8311", "f" * 32)})
+
+    def test_control_helpers_skips_unconfigured_engines(self):
+        environ = {"TTS_FISH_CONTROL_URL": "http://127.0.0.1:8311",
+                   "TTS_FISH_CONTROL_TOKEN": "f" * 32}
+        self.assertEqual(control_helpers(environ),
+                         {"fish-speech-uk": ("http://127.0.0.1:8311", "f" * 32)})
+        self.assertEqual(control_helpers({}), {})
+
+
 class ForwardControlTest(unittest.TestCase):
     """forward_control(): the helper's status and JSON pass through; a helper
     that is down or speaks non-JSON degrades to a 502 error payload."""
@@ -357,13 +390,14 @@ class ForwardControlTest(unittest.TestCase):
         self.assertIn("error", payload)
 
 
-def agent_server(control):
+def agent_server(controls):
     """AgentHandler on a loopback server with the attributes main() would set
-    (no tts/storage roles, runtime still preparing), plus the control config."""
+    (no tts/storage roles, runtime still preparing), plus the per-engine
+    control helper config ({engine: (url, token)})."""
     handler = type("TestAgentHandler", (AgentHandler, BaseHTTPRequestHandler), {})
     server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
     server.token, server.allowed = "t" * 32, {"127.0.0.1", "::1"}
-    server.runtime, server.control = None, control
+    server.runtime, server.controls = None, controls
     server.node_id, server.name, server.roles = "node-id", "node", []
     server.storage, server.started = Path("missing-storage"), time.monotonic()
     server.formats, server.hardware_encoders = [], []
@@ -375,7 +409,8 @@ class AgentModelControlTest(LoopbackServerTest):
     """Node API /model/{engine}/load|unload routes and the health flag."""
 
     def setUp(self):
-        self.server = self.serve(agent_server(("http://127.0.0.1:8301", "h" * 32)))
+        self.server = self.serve(agent_server({"mova-tts": ("http://127.0.0.1:8301", "h" * 32),
+                                               "fish-speech-uk": ("http://127.0.0.1:8311", "f" * 32)}))
 
     def test_load_forwards_to_the_helper(self):
         calls = []
@@ -403,9 +438,25 @@ class AgentModelControlTest(LoopbackServerTest):
         self.assertEqual(status, 502)
         self.assertIn("error", payload)
 
+    def test_fish_load_forwards_to_the_fish_helper(self):
+        calls = []
+        def fetch(url, token, timeout):
+            calls.append((url, token, timeout))
+            return 202, b'{"ok": true, "active": true}'
+        with mock.patch("src.cluster.cluster_agent.http_post", fetch):
+            status, payload = http_call("POST", self.url + "/model/fish-speech-uk/load", "t" * 32)
+        self.assertEqual((status, payload), (202, {"ok": True, "active": True}))
+        self.assertEqual(calls, [("http://127.0.0.1:8311/load", "f" * 32, 10)])
+
     def test_unknown_engine_is_404(self):
         status, payload = http_call("POST", self.url + "/model/supertonic/load", "t" * 32)
         self.assertEqual((status, payload), (404, {"error": "Engine is not managed on this node"}))
+
+    def test_managed_engine_without_helper_is_404(self):
+        server = self.serve(agent_server({"mova-tts": ("http://127.0.0.1:8301", "h" * 32)}))
+        base = f"http://127.0.0.1:{server.server_address[1]}"
+        status, payload = http_call("POST", base + "/model/fish-speech-uk/load", "t" * 32)
+        self.assertEqual((status, payload), (404, {"error": "No model control helper for this engine"}))
 
     def test_unknown_action_is_404(self):
         self.assertEqual(http_call("POST", self.url + "/model/mova-tts/reboot", "t" * 32)[0], 404)
@@ -417,8 +468,9 @@ class AgentModelControlTest(LoopbackServerTest):
 
     def test_health_reports_managed_engines_only_when_configured(self):
         status, health = http_call("GET", self.url + "/health", "t" * 32)
-        self.assertEqual((status, health["managed_engines"]), (200, ["mova-tts"]))
-        bare = self.serve(agent_server(None))
+        self.assertEqual((status, health["managed_engines"]),
+                         (200, ["mova-tts", "fish-speech-uk"]))
+        bare = self.serve(agent_server({}))
         base = f"http://127.0.0.1:{bare.server_address[1]}"
         self.assertEqual(http_call("POST", base + "/model/mova-tts/load", "t" * 32)[0], 404)
         status, health = http_call("GET", base + "/health", "t" * 32)

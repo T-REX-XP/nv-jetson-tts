@@ -21,6 +21,7 @@ import psutil
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # repository root
 
 from src.books.book_production import direct_book, mix_book, MAX_ARCHIVE
+from src.cluster.fishspeech_client import FISH_VOICES, FishSpeechSidecar
 from src.cluster.mova_client import MOVA_VOICES, MovaSidecar
 from src.engines.grainspeech_backend import GrainSpeech, VOICES as GRAIN_VOICES
 from src.engines.holos_accelerated import HolosRknn, VOICES as HOLOS_VOICES
@@ -115,6 +116,16 @@ class Runtime:
                                MOVA_VOICES, verify_models, allow_missing)
         else:
             print("Skipping mova-tts: sidecar not reachable", flush=True)
+        fish_url = os.environ.get("TTS_FISH_SIDECAR_URL", "http://127.0.0.1:8310")
+        fish_token = os.environ.get("TTS_FISH_TOKEN", "")
+        if FishSpeechSidecar.available(fish_url, fish_token):
+            # No verify render: at the measured RTF ~44 the prefill-dominated
+            # first render blocks startup for ~10-20 min. The health probe is
+            # the registration gate; the first real job pays the warm-up.
+            self.load_optional("fish-speech-uk", lambda: FishSpeechSidecar(fish_url, fish_token),
+                               FISH_VOICES, False, allow_missing)
+        else:
+            print("Skipping fish-speech-uk: sidecar not reachable", flush=True)
 
     def load_optional(self, name, factory, voices, verify, allow_missing):
         engine = None
@@ -196,7 +207,7 @@ class Handler(BaseHTTPRequestHandler):
             speed = float(req["speed"])
             if speed not in (0.8, 1.0, 1.2, 1.5) or req.get("style") != "neutral":
                 raise ValueError("Unsupported speed or style")
-            if isinstance(engine, (GrainSpeech, MovaSidecar)) and speed != 1.0:
+            if isinstance(engine, (GrainSpeech, MovaSidecar, FishSpeechSidecar)) and speed != 1.0:
                 raise ValueError("Engine supports its native speech speed")
             sections = list(parts(text, getattr(engine, "max_chars", 240)))
             if not sections:

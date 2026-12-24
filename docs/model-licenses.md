@@ -16,6 +16,8 @@ audio.
 | mova-tts (GGUF) + mova-tts package | [Mikhailo/mova-tts](https://huggingface.co/Mikhailo/mova-tts) / [MykhailoMS/mova-tts](https://github.com/MykhailoMS/mova-tts) | **Apache-2.0** (fine-tune of Apache-2.0 NeuTTS-Air; vendored ipa-uk is MIT) |
 | NeuCodec encoder/decoder | [neuphonic/neucodec](https://huggingface.co/neuphonic/neucodec) | **Apache-2.0**, gated repo (accept terms once) |
 | mova-tts preset voices (tetiana, mykyta, oleksa, lada) | [OpenTTS datasets](https://huggingface.co/datasets/speech-uk/opentts-tetiana) | **Apache-2.0** (recordings of real speakers, published as OpenTTS) |
+| fish-speech-1.5-ukrainian (merged checkpoint + VQGAN) | [skypro1111/fish-speech-1.5-ukrainian](https://huggingface.co/skypro1111/fish-speech-1.5-ukrainian) / [fishaudio/fish-speech](https://github.com/fishaudio/fish-speech) | **CC BY-NC-SA 4.0 — non-commercial only**: synthesized audio must not be used commercially; share-alike applies. Batch-lane engine `fish-speech-uk` (gate overridden 2026-12-24, measured RTF 44.04) |
+| fish-speech-uk reference voice (tetiana clone prompt) | [OpenTTS datasets](https://huggingface.co/datasets/speech-uk/opentts-tetiana) via the mova-tts spike render | **Apache-2.0** recording; the clone is served only through the CC BY-NC-SA 4.0 model above |
 | Ukrainian word-stress dictionary | [lang-uk/ukrainian-word-stress](https://github.com/lang-uk/ukrainian-word-stress) | See upstream repository |
 | ipa-uk | [patriotyk/ipa-uk](https://github.com/patriotyk/ipa-uk) | See upstream repository |
 | Audiobooker / AI Storyteller checkouts | linked from their upstream repos | Their own licenses apply to the demo scenes |

@@ -556,6 +556,17 @@
       "tier": 2,
       "backend": "RK3588 CPU (llama.cpp)",
       "source": "upstream:mova-tts"
+    },
+    {
+      "engine": "fish-speech-uk",
+      "voice": "tetiana",
+      "gender": "female",
+      "age": "unknown",
+      "timbre": "",
+      "language": "uk",
+      "tier": 2,
+      "backend": "RK3588 CPU (fish-speech)",
+      "source": "voice cloning from the mova-tts tetiana reference render (results/mova-tts/war-prologue-repeat.wav)"
     }
   ]
 }
