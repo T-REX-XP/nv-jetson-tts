@@ -78,6 +78,34 @@ Roles are auto-detected at enrollment: the agent claims `tts` when model bundles
 
 Pausing a node stops new render and transcode assignments and allows ongoing work to finish. Offline nodes retain their registered capabilities; their compatible queued jobs will be picked up when an eligible worker becomes available. The coordinator continues operating when any worker disconnects. Its local SQLite state resides on the coordinator, and only the coordinator claims job IDs.
 
+## PocketCloud node (RK3568, 192.168.1.148)
+
+A PocketCloud box enrolled as a CPU-only worker (RK3568, no NPU exposed —
+Supertonic CPU ONNX only). SSH is key-only (`id_ed25519`); everything lives in
+`/mnt/docker/jetson-tts`:
+
+- `compose.yaml` — a host-specific two-service stack, not the repo topology:
+  `app` runs `ghcr.io/t-rex-xp/nv-jetson-tts/worker:latest` via
+  `deploy/rk-entrypoint.sh` with host networking (node API on port 8099
+  directly — the older 35099→8099 publish was superseded by host networking),
+  and `status` is a read-only python:3-alpine status page on port 35107
+  sharing the app container's network namespace and Docker socket
+  (http://192.168.1.148:35107, `/report` for JSON).
+- `worker.env` (mode 600) holds only `TTS_JOIN_TOKEN`; all other settings are
+  inline in the compose file (node name `pocketcloud-148`, roles
+  `tts,transcode`, coordinator URL).
+- `node/` is the durable node state: identity + model bundles
+  (`node/models/`, Supertonic CPU ONNX), bind-mounted read-only into the
+  status page.
+
+Updating it: the GHCR package is public, so from the box run
+`docker pull ghcr.io/t-rex-xp/nv-jetson-tts/worker:latest` then
+`docker compose up -d --force-recreate` in `/mnt/docker/jetson-tts`. When the
+box has no internet access, load a CI artifact tarball instead
+(`docker load -i worker-arm64.tar.gz`) — the tag moves and
+`docker compose up -d --force-recreate` picks it up. Keep the
+host-specific compose file: do not copy the repo's `compose.yaml` over it.
+
 ## Shared artifact space
 
 An enrolled storage node reports free and total capacity for `TTS_SHARED_HOST`. To provide the actual shared audiobook and job volume, mount a trusted NFS, SMB or other filesystem on the coordinator. Host-level mounts work with both the existing native Jetson service and the Compose coordinator. The SQLite database remains local to the coordinator.
