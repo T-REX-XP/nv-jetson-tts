@@ -562,7 +562,7 @@ function nodeCard(n) {
   const metrics = card.querySelector(".node-metrics");
   metrics.replaceChildren();
   function metric(label, value, progress) {
-    const box = element("div");
+    const box = element("div", undefined, "node-metric");
     box.append(element("span", label), element("strong", value));
     if (Number.isFinite(progress)) {
       const meter = element("progress");

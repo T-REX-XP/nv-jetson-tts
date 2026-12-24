@@ -23,15 +23,15 @@ let tab = "library",
 let librarySignature = "",
   editorId = null;
 
-async function api(path, data) {
-  const options =
-    data === undefined
-      ? {}
-      : {
-          method: "POST",
-          headers: { "X-TTS-Admin": "1", "Content-Type": "application/json" },
-          body: JSON.stringify(data),
-        };
+async function api(path, data, method) {
+  const verb = method || (data === undefined ? "GET" : "POST");
+  const options = { method: verb };
+  if (data !== undefined || (verb !== "GET" && verb !== "HEAD"))
+    options.headers = { "X-TTS-Admin": "1" };
+  if (data !== undefined) {
+    options.headers["Content-Type"] = "application/json";
+    options.body = JSON.stringify(data);
+  }
   const response = await fetch(path, options);
   const payload = await response
     .json()
@@ -232,6 +232,15 @@ function createBookCard(book) {
       ),
     );
   }
+  tools.append(
+    button(
+      "Remove",
+      (e) => removeBook(book, e.currentTarget),
+      "ghost danger",
+      false,
+      "x",
+    ),
+  );
   const source = link(
     "Source",
     book.source_url,
@@ -299,6 +308,27 @@ async function archiveBook(book, control) {
     editorId = null;
     await refreshLibrary(true);
     notice(book.archived ? "Book restored." : "Book archived.");
+  } catch (error) {
+    notice(error.message, true);
+    control.disabled = false;
+  }
+}
+async function removeBook(book, control) {
+  if (
+    !confirm(
+      'Remove "' +
+        (book.title || "Book " + book.id) +
+        '" and all its downloaded pages? This cannot be undone.',
+    )
+  )
+    return;
+  control.disabled = true;
+  try {
+    await api("/api/books/" + book.id, undefined, "DELETE");
+    editorId = null;
+    catalogLoaded = false;
+    await refreshLibrary(true);
+    notice("Book removed.");
   } catch (error) {
     notice(error.message, true);
     control.disabled = false;
@@ -390,12 +420,32 @@ async function createProject(id, control) {
     control.textContent = previous;
   }
 }
+function catalogPosterPlaceholder(item) {
+  const placeholder = element("div", undefined, "catalog-poster placeholder");
+  placeholder.title = item.title;
+  placeholder.append(AppUI.icon("book"));
+  return placeholder;
+}
+function catalogPoster(item) {
+  if (!item.poster) return catalogPosterPlaceholder(item);
+  const img = element("img", undefined, "catalog-poster");
+  img.src = item.poster;
+  img.alt = "";
+  img.loading = "lazy";
+  img.addEventListener(
+    "error",
+    () => img.replaceWith(catalogPosterPlaceholder(item)),
+    { once: true },
+  );
+  return img;
+}
 function renderCatalog() {
   const list = $("catalog-list");
   list.replaceChildren();
   for (const item of catalogItems.filter(matchesSearch)) {
     const row = element("div", undefined, "catalog-row"),
-      details = element("div");
+      details = element("div", undefined, "catalog-row-main");
+    row.append(catalogPoster(item));
     details.append(
       element("strong", item.title),
       element("small", item.author || "UABooks"),

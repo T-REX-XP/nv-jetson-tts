@@ -1314,22 +1314,22 @@ dialog::backdrop {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
-  gap: 18px;
-  margin-bottom: 18px;
+  gap: 10px;
+  margin-bottom: 12px;
 }
 .node-card {
-  padding: 20px;
+  padding: 12px;
 }
 .node-card-head {
   display: flex;
   align-items: center;
-  gap: 13px;
-  margin-bottom: 22px;
+  gap: 10px;
+  margin-bottom: 12px;
 }
 .node-icon {
-  width: 44px;
-  height: 44px;
-  border-radius: 10px;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
   display: grid;
   place-items: center;
   background: var(--accent-soft);
@@ -1337,14 +1337,15 @@ dialog::backdrop {
   flex: none;
 }
 .node-icon .icon {
-  width: 25px;
-  height: 25px;
+  width: 19px;
+  height: 19px;
 }
 .node-card-head h2 {
-  margin-bottom: 3px;
+  font-size: 16px;
+  margin-bottom: 2px;
 }
 .node-card-head p {
-  font-size: 12px;
+  font-size: 11px;
   color: var(--muted);
 }
 .node-card-head .node-status {
@@ -1353,51 +1354,51 @@ dialog::backdrop {
 .node-card .node-metrics {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 15px;
+  gap: 8px;
 }
-.node-metrics > div {
+.node-card .node-metric {
   background: var(--surface-alt);
-  border-radius: 8px;
-  padding: 13px;
+  border-radius: 6px;
+  padding: 8px;
   min-width: 0;
 }
-.node-metrics span {
+.node-card .node-metric span {
   display: block;
   color: var(--muted);
-  font-size: 12px;
-  margin-bottom: 6px;
+  font-size: 11px;
+  margin-bottom: 3px;
 }
-.node-metrics strong {
-  font-size: 21px;
+.node-card .node-metric strong {
+  font-size: 16px;
   font-variant-numeric: tabular-nums;
   display: block;
   overflow-wrap: anywhere;
 }
-.node-metrics progress {
-  margin-top: 9px;
+.node-card .node-metric progress {
+  margin-top: 5px;
 }
 .node-card-foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: 22px;
+  margin-top: 12px;
   gap: 8px;
   border-top: 1px solid var(--line);
-  padding-top: 16px;
-  font-size: 13px;
+  padding-top: 10px;
+  font-size: 12px;
   color: var(--muted);
   flex-wrap: wrap;
 }
-.node-role-tags {
+.node-card .node-role-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin: -8px 0 16px;
+  gap: 4px;
+  margin: -6px 0 10px;
 }
-.node-capabilities {
-  margin-top: 12px;
-  padding: 10px 0;
-  font-size: 13px;
+.node-card .node-capabilities {
+  margin-top: 8px;
+  padding: 6px 0;
+  font-size: 12px;
   overflow-wrap: anywhere;
 }
 .node-capabilities summary {
@@ -1612,8 +1613,8 @@ body.compact-nav .nav-group {
   .limits-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .node-metrics strong {
-    font-size: 18px;
+  .node-card .node-metric strong {
+    font-size: 15px;
   }
 }
 @media (max-width: 760px) {
@@ -1791,25 +1792,25 @@ body.compact-nav .nav-group {
     gap: 9px;
   }
   .node-card {
-    padding: 16px;
+    padding: 10px;
   }
   .node-card-head {
-    margin-bottom: 17px;
-    gap: 10px;
+    margin-bottom: 10px;
+    gap: 8px;
     flex-wrap: wrap;
   }
   .node-card-head .node-status {
     margin-left: auto;
   }
   .node-icon {
-    width: 39px;
-    height: 39px;
+    width: 30px;
+    height: 30px;
   }
   .node-card .node-metrics {
-    gap: 8px;
+    gap: 6px;
   }
-  .node-metrics > div {
-    padding: 10px;
+  .node-card .node-metric {
+    padding: 7px;
   }
   .limits-grid {
     grid-template-columns: 1fr 1fr;
@@ -1927,4 +1928,10 @@ body.compact-nav .nav-group {
 .node-card .node-status {
   background: transparent;
   padding: 0;
+}
+
+@media (min-width: 1650px) {
+  .node-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }

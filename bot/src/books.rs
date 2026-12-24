@@ -13,12 +13,16 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
-use dom_query::{Document, NodeRef};
+use dom_query::{Document, NodeRef, Selection};
 use reqwest::{Client, Url};
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::{sync::Arc, time::Duration};
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex, OnceLock},
+    time::Duration,
+};
 use tokio::time::sleep;
 
 const SITE: &str = "https://uabooks.net";
@@ -90,7 +94,8 @@ pub fn routes() -> Router<Arc<App>> {
         )
         .route("/api/books", get(library).post(enqueue))
         .route("/api/books/catalog", get(catalog))
-        .route("/api/books/{id}", get(detail))
+        .route("/api/books/catalog/poster/{id}", get(catalog_poster))
+        .route("/api/books/{id}", get(detail).delete(remove))
         .route("/api/books/{id}/pages/{page}", get(reader_page))
         .route("/api/books/{id}/cover", get(cover))
         .route("/api/books/{id}/pause", post(pause))
@@ -300,6 +305,52 @@ async fn archive(
     let _ = find_book(&conn, id)?;
     conn.execute("UPDATE library_books SET archived=?2,state=CASE WHEN ?2 AND state IN ('queued','crawling') THEN 'paused' ELSE state END,updated=?3 WHERE id=?1",params![id,input.archived,now()]).context("Updating book archive")?;
     Ok(Json(json!({"book":find_book(&conn,id)?})))
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum RemoveOutcome {
+    Removed,
+    NotFound,
+    LinkedProject,
+}
+
+/// Delete a book and its downloaded pages in one transaction. A book linked to
+/// a Studio project (`project_id` set) is refused: the project holds rendered
+/// work and must be removed from the Studio first.
+fn remove_book(conn: &mut Connection, id: i64) -> Result<RemoveOutcome> {
+    let tx = conn.transaction().context("Removing book")?;
+    let project = tx
+        .query_row(
+            "SELECT project_id FROM library_books WHERE id=?1",
+            [id],
+            |r| r.get::<_, Option<String>>(0),
+        )
+        .optional()
+        .context("Removing book")?;
+    let Some(project) = project else {
+        return Ok(RemoveOutcome::NotFound);
+    };
+    if project.is_some() {
+        return Ok(RemoveOutcome::LinkedProject);
+    }
+    tx.execute("DELETE FROM library_pages WHERE book_id=?1", [id])
+        .context("Removing book pages")?;
+    tx.execute("DELETE FROM library_books WHERE id=?1", [id])
+        .context("Removing book")?;
+    tx.commit().context("Removing book")?;
+    Ok(RemoveOutcome::Removed)
+}
+
+async fn remove(State(app): State<Arc<App>>, Path(id): Path<i64>) -> ApiResult<Json<Value>> {
+    let mut conn = app.db.lock()?;
+    match remove_book(&mut conn, id)? {
+        RemoveOutcome::Removed => Ok(Json(json!({"ok":true,"id":id}))),
+        RemoveOutcome::NotFound => Err(ApiError(StatusCode::NOT_FOUND, "Book not found".into())),
+        RemoveOutcome::LinkedProject => Err(ApiError(
+            StatusCode::CONFLICT,
+            "Remove the linked Studio project before removing this book".into(),
+        )),
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -516,6 +567,17 @@ async fn html(client: &Client, url: &str) -> Result<String> {
     String::from_utf8(body).context("UABooks returned invalid UTF-8")
 }
 
+/// Accept an image only when its declared content type matches its magic
+/// bytes; used for book covers and catalog posters alike.
+fn sniffed_image(kind: &str, bytes: &[u8]) -> bool {
+    match kind {
+        "image/jpeg" => bytes.starts_with(&[0xff, 0xd8, 0xff]),
+        "image/png" => bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
+        "image/webp" => bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP"),
+        _ => false,
+    }
+}
+
 async fn reader_html(client: &Client, id: i64, page: i64) -> Result<String> {
     let url = if page == 1 {
         format!("{SITE}/reader/{id}/")
@@ -601,12 +663,7 @@ async fn crawl(app: &App, id: i64) -> Result<()> {
         let image = fetch(&client, &format!("{SITE}/posters/{id}.jpg"), MAX_COVER)
             .await
             .ok()
-            .filter(|(kind, bytes)| match kind.as_str() {
-                "image/jpeg" => bytes.starts_with(&[0xff, 0xd8, 0xff]),
-                "image/png" => bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
-                "image/webp" => bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP"),
-                _ => false,
-            });
+            .filter(|(kind, bytes)| sniffed_image(kind, bytes));
         let (total, blocks) = parse_reader(&first, id, 1)?;
         {
             let conn = app.db.lock()?;
@@ -752,6 +809,51 @@ async fn cover(State(app): State<Arc<App>>, Path(id): Path<i64>) -> ApiResult<Re
     }
 }
 
+/// Bounded cache for proxied catalog posters: every console response carries
+/// `Cache-Control: no-store` and the catalog re-renders often, so without a
+/// cache each row render would refetch the remote image. Cleared wholesale
+/// when either bound is reached.
+const POSTER_CACHE_ITEMS: usize = 200;
+const POSTER_CACHE_BYTES: usize = 32 * 1024 * 1024;
+
+type PosterCache = HashMap<i64, (String, Vec<u8>)>;
+
+static POSTER_CACHE: OnceLock<Mutex<PosterCache>> = OnceLock::new();
+
+fn poster_cache() -> &'static Mutex<PosterCache> {
+    POSTER_CACHE.get_or_init(Default::default)
+}
+
+/// Same-origin proxy for catalog posters. The console CSP is `img-src 'self'`,
+/// so the remote poster URLs cannot be hotlinked; this route fetches only the
+/// validated `{SITE}/posters/{id}.jpg` pattern (the same one `crawl` uses for
+/// covers) from the fixed origin and re-serves it to the admin UI.
+async fn catalog_poster(Path(id): Path<i64>) -> ApiResult<Response> {
+    if !(1..=i32::MAX as i64).contains(&id) {
+        return Err(ApiError(StatusCode::NOT_FOUND, "Poster unavailable".into()));
+    }
+    if let Some((kind, bytes)) = poster_cache()
+        .lock()
+        .ok()
+        .and_then(|cache| cache.get(&id).cloned())
+    {
+        return Ok(([(header::CONTENT_TYPE, kind)], bytes).into_response());
+    }
+    let client = site_client().await?;
+    let (kind, bytes) = fetch(&client, &format!("{SITE}/posters/{id}.jpg"), MAX_COVER).await?;
+    if !sniffed_image(&kind, &bytes) {
+        return Err(ApiError(StatusCode::NOT_FOUND, "Poster unavailable".into()));
+    }
+    if let Ok(mut cache) = poster_cache().lock() {
+        let buffered: usize = cache.values().map(|(_, bytes)| bytes.len()).sum();
+        if cache.len() >= POSTER_CACHE_ITEMS || buffered + bytes.len() > POSTER_CACHE_BYTES {
+            cache.clear();
+        }
+        cache.insert(id, (kind.clone(), bytes.clone()));
+    }
+    Ok(([(header::CONTENT_TYPE, kind)], bytes).into_response())
+}
+
 fn chapters(pages: impl IntoIterator<Item = Vec<Block>>) -> Vec<ChapterInput> {
     let mut chapters = Vec::new();
     let mut title = "Початок".to_string();
@@ -844,6 +946,23 @@ struct CatalogQuery {
     page: Option<i64>,
 }
 
+/// Poster URL for a catalog card. Cards embed their poster as
+/// `<img src="/posters/{id}.jpg">` inside `.movie-item__img` (verified against
+/// the live catalog HTML) — the same URL pattern `crawl` fetches for book
+/// covers. Because the console CSP is `img-src 'self'`, remote images may not
+/// be hotlinked, so instead of the remote URL the payload carries the
+/// same-origin proxy route `/api/books/catalog/poster/{id}`, which fetches
+/// only that validated pattern from the fixed SITE origin. Cards whose img is
+/// missing or points at a different poster get no URL and the UI renders a
+/// placeholder.
+fn poster_proxy_url(card: &Selection<'_>, id: i64) -> Option<String> {
+    let expected = format!("/posters/{id}.jpg");
+    card.select_single(".movie-item__img img")
+        .attr("src")
+        .filter(|src| src.as_ref() == expected.as_str())
+        .map(|_| format!("/api/books/catalog/poster/{id}"))
+}
+
 async fn catalog(
     State(app): State<Arc<App>>,
     Query(query): Query<CatalogQuery>,
@@ -890,7 +1009,7 @@ async fn catalog(
                 |r| r.get::<_, bool>(0),
             )
             .context("Reading library")?;
-        items.push(json!({"id":id,"url":validated,"title":title,"author":author,"saved":saved}));
+        items.push(json!({"id":id,"url":validated,"title":title,"author":author,"saved":saved,"poster":poster_proxy_url(&card,id)}));
     }
     let next = doc
         .select(&format!(
@@ -969,5 +1088,128 @@ mod tests {
         assert_eq!(result.len(), 1);
         assert_eq!(result[0].title, "Розділ 1");
         assert_eq!(result[0].text, "Текст.");
+    }
+
+    fn book_db() -> Connection {
+        let conn = Connection::open_in_memory().expect("in-memory database");
+        // Match the production connection (db.rs): foreign keys enforced, and
+        // the Studio schema present because library_books.project_id
+        // references studio_projects(id).
+        conn.execute_batch("PRAGMA foreign_keys=ON")
+            .expect("foreign keys");
+        init(&conn).expect("books schema");
+        crate::studio::init(&conn).expect("studio schema");
+        conn
+    }
+
+    fn insert_library_book(conn: &Connection, id: i64, project_id: Option<&str>) {
+        if let Some(project) = project_id {
+            conn.execute(
+                "INSERT INTO studio_projects(id,title,author,created,updated)
+                 VALUES(?1,'Title','Author',1,1)",
+                [project],
+            )
+            .expect("studio project");
+        }
+        conn.execute(
+            "INSERT INTO library_books(id,source_url,project_id,created,updated)
+             VALUES(?1,'https://uabooks.net/550-sad-kistok.html',?2,1,1)",
+            params![id, project_id],
+        )
+        .expect("library book");
+    }
+
+    fn insert_library_page(conn: &Connection, book_id: i64, page: i64) {
+        conn.execute(
+            "INSERT INTO library_pages(book_id,page,blocks,headings,chars)
+             VALUES(?1,?2,'[]','[]',0)",
+            params![book_id, page],
+        )
+        .expect("library page");
+    }
+
+    fn row_count(conn: &Connection, sql: &str) -> i64 {
+        conn.query_row(sql, [], |r| r.get(0)).expect("row count")
+    }
+
+    #[test]
+    fn remove_book_deletes_the_book_and_its_pages() {
+        let mut conn = book_db();
+        insert_library_book(&conn, 550, None);
+        insert_library_page(&conn, 550, 1);
+        insert_library_page(&conn, 550, 2);
+        assert_eq!(
+            remove_book(&mut conn, 550).expect("remove book"),
+            RemoveOutcome::Removed
+        );
+        assert_eq!(
+            row_count(&conn, "SELECT COUNT(*) FROM library_books WHERE id=550"),
+            0
+        );
+        assert_eq!(
+            row_count(
+                &conn,
+                "SELECT COUNT(*) FROM library_pages WHERE book_id=550"
+            ),
+            0
+        );
+    }
+
+    #[test]
+    fn remove_book_reports_unknown_ids() {
+        let mut conn = book_db();
+        assert_eq!(
+            remove_book(&mut conn, 550).expect("remove book"),
+            RemoveOutcome::NotFound
+        );
+    }
+
+    #[test]
+    fn remove_book_refuses_linked_projects_without_deleting() {
+        let mut conn = book_db();
+        insert_library_book(&conn, 550, Some("project-1"));
+        insert_library_page(&conn, 550, 1);
+        assert_eq!(
+            remove_book(&mut conn, 550).expect("remove book"),
+            RemoveOutcome::LinkedProject
+        );
+        assert_eq!(
+            row_count(&conn, "SELECT COUNT(*) FROM library_books WHERE id=550"),
+            1
+        );
+        assert_eq!(
+            row_count(
+                &conn,
+                "SELECT COUNT(*) FROM library_pages WHERE book_id=550"
+            ),
+            1
+        );
+    }
+
+    /// Building the router registers every route; axum panics on conflicting
+    /// path patterns, so this guards the route table (including the catalog
+    /// poster proxy next to the `{id}` parameter routes).
+    #[test]
+    fn routes_register_without_conflicts() {
+        let _ = routes();
+    }
+
+    #[test]
+    fn catalog_posters_use_the_same_origin_proxy() {
+        let doc = Document::from(
+            r#"<div class="movie-item"><a class="movie-item__link" href="https://uabooks.net/550-sad-kistok.html"><div class="movie-item__img"><img src="/posters/550.jpg" alt=""></div></a></div>"#,
+        );
+        let card = doc.select_single(".movie-item");
+        assert_eq!(
+            poster_proxy_url(&card, 550).as_deref(),
+            Some("/api/books/catalog/poster/550")
+        );
+        // An img pointing at a different poster than the card's book id is
+        // refused, as is a card without any img.
+        assert!(poster_proxy_url(&card, 551).is_none());
+        let bare = Document::from(
+            r#"<div class="movie-item"><a class="movie-item__link" href="https://uabooks.net/550-sad-kistok.html"></a></div>"#,
+        );
+        assert!(poster_proxy_url(&bare.select_single(".movie-item"), 550).is_none());
     }
 }

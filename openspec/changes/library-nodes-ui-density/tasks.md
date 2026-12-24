@@ -2,21 +2,21 @@
 
 ## 1. Remove book
 
-- [ ] 1.1 `DELETE /api/books/{id}` in bot/src/books.rs: 404 unknown; 409 when `project_id` is set (linked studio project must be removed first); otherwise delete `library_pages` rows then the book row, in a transaction. Tests: happy path removes book+pages; unknown id 404; linked book 409 and nothing deleted.
-- [ ] 1.2 books.js: "Remove" button next to "Archive" on each My-books card; confirm dialog before the DELETE; on success the card disappears (re-render list); on error (incl. 409) notify inline with the server message. Admin header via the existing AppUI.request pattern.
+- [x] 1.1 `DELETE /api/books/{id}` in bot/src/books.rs: 404 unknown; 409 when `project_id` is set (linked studio project must be removed first); otherwise delete `library_pages` rows then the book row, in a transaction. Tests: happy path removes book+pages; unknown id 404; linked book 409 and nothing deleted.
+- [x] 1.2 books.js: "Remove" button next to "Archive" on each My-books card; confirm dialog before the DELETE; on success the card disappears (re-render list); on error (incl. 409) notify inline with the server message. Admin header via the existing AppUI.request pattern.
 
 ## 2. Compact book cards
 
-- [ ] 2.1 books.css: reduce poster size, card padding/margins, description clamp and gaps — target ~50% card height reduction; all information and buttons remain visible and clickable; class-based only (CSP style-src 'self'), zero inline styles.
+- [x] 2.1 books.css: reduce poster size, card padding/margins, description clamp and gaps — target ~50% card height reduction; all information and buttons remain visible and clickable; class-based only (CSP style-src 'self'), zero inline styles.
 
 ## 3. Catalog posters
 
-- [ ] 3.1 Investigate the catalog HTML in books.rs `catalog()`: extract poster image URLs into the catalog payload (per item) if present; otherwise derive from the site's poster URL pattern and document the choice in code.
-- [ ] 3.2 books.js: render the poster in catalog rows (img + placeholder fallback on error/absent); lazy loading.
+- [x] 3.1 Investigate the catalog HTML in books.rs `catalog()`: extract poster image URLs into the catalog payload (per item) if present; otherwise derive from the site's poster URL pattern and document the choice in code.
+- [x] 3.2 books.js: render the poster in catalog rows (img + placeholder fallback on error/absent); lazy loading.
 
 ## 4. Compact compute nodes page
 
-- [ ] 4.1 style.css + app.js: reduce node-card padding, stat-tile sizes and gaps so roughly twice as many nodes fit per screen; every existing data point (status, platform chip, engines, memory, jobs, system report, footer actions) stays visible; class-based only.
+- [x] 4.1 style.css + app.js: reduce node-card padding, stat-tile sizes and gaps so roughly twice as many nodes fit per screen; every existing data point (status, platform chip, engines, memory, jobs, system report, footer actions) stays visible; class-based only.
 
 ## 5. Wrap-up
 
