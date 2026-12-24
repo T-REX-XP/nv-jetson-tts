@@ -9,10 +9,24 @@ const cards = [...document.querySelectorAll(".voice-card")].map((element) => ({
   name: element.dataset.card.toUpperCase(),
   busy: false,
   job: null,
+  emotionEnabled: false,
+  emotionTags: new Set(),
+  emotionWeights: new Map(),
   field(name) {
     return this.element.querySelector('[data-field="' + name + '"]');
   },
 }));
+/* Prosody presets (OpenSpec liltts-prosody-controls Phase C). Source:
+   reference sandbox EXAMPLES (sandbox-ref/gaps.md "Prosody controls" §6,
+   ui-script-deployed.js lines 5-22). Shared with the Studio toolbar. */
+const PROSODY_PRESETS = {
+  homograph: "За́мок на горі зачинили на новий замо́к.",
+  laughter:
+    "Ой, не можу, ха-ха-ха! Ти бачив, як наш кіт злякався огірка? Він підстрибнув аж до стелі, ха-ха.",
+  tempo:
+    "[speed=0.6]Спочатку все було спокійно: ми неквапно йшли засніженим лісом, слухали тишу і роздивлялися сліди на снігу́.[/speed] [speed=1.7]А потім хтось глянув на годинник і зрозумів, що потяг відходить за десять хвилин, тож ми схопили наплічники й щодуху помчали на станцію![/speed]",
+};
+
 const samples = {
   alert:
     "Увага! Вхідні двері відчинені. Температура на кухні двадцять один градус.",
@@ -20,6 +34,9 @@ const samples = {
     "Невже ти справді повернувся? Я чекала на тебе весь вечір. Так, нарешті я вдома!",
   narration:
     "За вікном кружляв сніг, а в старому будинку потріскували дрова в каміні. Олена усміхнулася й тихо поставила на стіл дві чашки гарячого чаю. Сідай біля вогню. Розкажи мені все по порядку.",
+  homograph: PROSODY_PRESETS.homograph,
+  laughter: PROSODY_PRESETS.laughter,
+  tempo: PROSODY_PRESETS.tempo,
 };
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const seconds = (value) =>
@@ -154,6 +171,84 @@ function selectEngine(card) {
     engine.backend +
     " · " +
     engine.language;
+  drawEmotionMixer(card, engine);
+}
+
+/* Emotion mixer (liltts-prosody-controls Phase C). Built from the engine's
+   styles list in /api/state (config order, "neutral" excluded). Only
+   liltts-cpu accepts emotion_mix/emotion_strength prefs — liltts-gpu and
+   other engines reject prosody loudly server-side (Prefs::validate). */
+function drawEmotionMixer(card, engine) {
+  const supported = engine.id === "liltts-cpu";
+  card.emotionEnabled = supported;
+  card.emotionTags = new Set();
+  card.emotionWeights = new Map();
+  const mixer = card.field("emotion-mixer");
+  const hint = card.field("emotion-hint");
+  const buttonsBox = card.field("emotion-buttons");
+  const weightsBox = card.field("emotion-weights");
+  const strength = card.field("emotion-strength");
+  buttonsBox.replaceChildren();
+  weightsBox.replaceChildren();
+  strength.value = "1";
+  card.field("emotion-strength-value").textContent = "1.0";
+  mixer.classList.toggle("emotion-mixer-disabled", !supported);
+  if (!supported) {
+    hint.textContent =
+      "Emotion mixer needs liltts-cpu — " +
+      (engine.id || "this engine") +
+      " rejects prosody prefs.";
+    return;
+  }
+  hint.textContent = "Negative weight removes that emotion's traits.";
+  for (const tag of (engine.styles || []).filter((s) => s !== "neutral")) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "outline emotion-btn";
+    button.textContent = tag;
+    button.dataset.emotionTag = tag;
+    button.onclick = () => toggleEmotion(card, tag, button);
+    buttonsBox.append(button);
+  }
+}
+
+function toggleEmotion(card, tag, button) {
+  if (card.emotionTags.has(tag)) {
+    card.emotionTags.delete(tag);
+    card.emotionWeights.delete(tag);
+    button.classList.remove("active");
+    const row = card
+      .field("emotion-weights")
+      .querySelector('[data-emotion-weight="' + tag + '"]');
+    if (row) row.remove();
+    return;
+  }
+  card.emotionTags.add(tag);
+  card.emotionWeights.set(tag, 1);
+  button.classList.add("active");
+  const row = document.createElement("div");
+  row.className = "emotion-weight-row";
+  row.dataset.emotionWeight = tag;
+  const label = document.createElement("span");
+  label.className = "emotion-weight-label";
+  label.textContent = tag;
+  const slider = document.createElement("input");
+  slider.type = "range";
+  slider.min = "-1";
+  slider.max = "1";
+  slider.step = "0.1";
+  slider.value = "1";
+  slider.setAttribute("aria-label", "Weight for " + tag);
+  const out = document.createElement("output");
+  out.className = "emotion-weight-value";
+  out.textContent = "+1.0";
+  slider.oninput = () => {
+    const value = Number(slider.value);
+    card.emotionWeights.set(tag, value);
+    out.textContent = (value >= 0 ? "+" : "") + value.toFixed(1);
+  };
+  row.append(label, slider, out);
+  card.field("emotion-weights").append(row);
 }
 function setStatus(card, label, message, warn = false) {
   card.field("state").textContent = label;
@@ -180,6 +275,11 @@ function controls() {
     card.field("cancel").disabled = !card.busy || !card.job;
     for (const field of ["device", "engine", "voice", "style", "speed"])
       card.field(field).disabled = card.busy;
+    const mixerDisabled = card.busy || !card.emotionEnabled;
+    for (const input of card
+      .field("emotion-mixer")
+      .querySelectorAll("input, button"))
+      input.disabled = mixerDisabled;
   }
 }
 function progress(card, job) {
@@ -321,6 +421,18 @@ async function run(card, playLive = false) {
     speed: Number(card.field("speed").value),
     format: format === "stream" ? "wav" : format,
   };
+  /* Emotion mixer (liltts-cpu only): additive prefs fields emotion_mix
+     {tag: weight} and emotion_strength. Omitted entirely for other engines
+     so existing behavior is unchanged. */
+  if (card.emotionEnabled) {
+    const mix = {};
+    for (const [tag, weight] of card.emotionWeights) {
+      if (Math.abs(weight) > 1e-6) mix[tag] = weight;
+    }
+    if (Object.keys(mix).length) prefs.emotion_mix = mix;
+    const strength = Number(card.field("emotion-strength").value);
+    if (strength > 0) prefs.emotion_strength = strength;
+  }
   card.busy = true;
   card.job = null;
   resetResult(card);
@@ -405,6 +517,11 @@ for (const card of cards) {
   card.field("engine").onchange = () => selectEngine(card);
   card.field("render").onclick = () => run(card, true);
   card.field("audio").onplay = stopPlayback;
+  card.field("emotion-strength").oninput = () => {
+    card.field("emotion-strength-value").textContent = Number(
+      card.field("emotion-strength").value,
+    ).toFixed(1);
+  };
   card.field("cancel").onclick = async () => {
     if (card.job) {
       try {

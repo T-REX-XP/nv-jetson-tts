@@ -405,6 +405,60 @@
               maxlength="1200"
               required
             ></textarea>
+            <div class="prosody-toolbar">
+              <div class="prosody-row">
+                <button
+                  type="button"
+                  class="outline prosody-btn"
+                  id="prosody-stress"
+                  title="Insert combining acute (U+0301) after the vowel before the cursor"
+                >
+                  ´ наголос</button
+                ><label class="prosody-tempo-label" for="prosody-tempo"
+                  >Темп</label
+                ><input
+                  type="range"
+                  id="prosody-tempo"
+                  min="0.5"
+                  max="2"
+                  step="0.05"
+                  value="0.7"
+                /><output
+                  class="prosody-tempo-value"
+                  id="prosody-tempo-value"
+                  for="prosody-tempo"
+                  >0.70</output
+                ><button
+                  type="button"
+                  class="outline prosody-btn"
+                  id="prosody-tempo-insert"
+                >
+                  Insert tag</button
+                >
+              </div>
+              <div class="prosody-row prosody-presets">
+                <button
+                  type="button"
+                  class="outline prosody-btn"
+                  data-prosody-preset="homograph"
+                >
+                  За́мок і замо́к</button
+                ><button
+                  type="button"
+                  class="outline prosody-btn"
+                  data-prosody-preset="laughter"
+                >
+                  Сміх</button
+                ><button
+                  type="button"
+                  class="outline prosody-btn"
+                  data-prosody-preset="tempo"
+                >
+                  Темп</button
+                >
+              </div>
+              <p class="engine-hint" id="prosody-hint" role="status"></p>
+            </div>
             <label for="engine">Engine</label
             ><select id="engine"></select>
             <p class="engine-hint" id="engine-hint"></p>

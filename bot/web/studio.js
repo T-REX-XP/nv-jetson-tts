@@ -827,6 +827,33 @@ function voiceOptions(prefs = {}) {
           ? "RK3588 CPU · streaming"
           : "Jetson CPU · streaming";
 }
+/* Prosody toolbar (OpenSpec liltts-prosody-controls Phase C). Reference
+   semantics: sandbox-ref/gaps.md "Prosody controls". Preset texts are the
+   reference sandbox EXAMPLES (ui-script-deployed.js lines 5-22): homograph
+   pair, laughter, tempo demo with two [speed] tags. Author stress marks use
+   U+0301 (combining acute) immediately after the stressed vowel. */
+const PROSODY_ACUTE = "\u0301";
+const PROSODY_VOWELS = new Set([..."аеєиіїоуюяАЕЄИІЇОУЮЯ"]);
+const PROSODY_PRESETS = {
+  homograph: "За́мок на горі зачинили на новий замо́к.",
+  laughter:
+    "Ой, не можу, ха-ха-ха! Ти бачив, як наш кіт злякався огірка? Він підстрибнув аж до стелі, ха-ха.",
+  tempo:
+    "[speed=0.6]Спочатку все було спокійно: ми неквапно йшли засніженим лісом, слухали тишу і роздивлялися сліди на снігу́.[/speed] [speed=1.7]А потім хтось глянув на годинник і зрозумів, що потяг відходить за десять хвилин, тож ми схопили наплічники й щодуху помчали на станцію![/speed]",
+};
+
+function prosodyHint(message) {
+  $("prosody-hint").textContent = message || "";
+}
+
+/* Mark the clip dirty so the existing save flow (clip-form submit / queue)
+   picks the text up — no parallel save path. */
+function prosodyDirty() {
+  prosodyHint("");
+  dirty = true;
+  drawInspector();
+}
+
 function drawInspector(force = false) {
   const clip = selected();
   if (!clip) return;
@@ -862,8 +889,13 @@ function drawInspector(force = false) {
     "style",
     "speed",
     "save",
+    "prosody-stress",
+    "prosody-tempo",
+    "prosody-tempo-insert",
   ])
     $(id).disabled = locked;
+  for (const button of document.querySelectorAll("[data-prosody-preset]"))
+    button.disabled = locked;
   $("render-clip").disabled = locked || (clip.state === "completed" && !dirty);
   $("save").disabled = locked || !dirty;
   for (const id of ["ambient", "effect", "offset", "save-cue"])
@@ -2003,6 +2035,56 @@ $("clip-form").oninput = () => {
   dirty = true;
   drawInspector();
 };
+/* Prosody toolbar handlers: ´ stress mark, [speed] tag insert, presets.
+   All operate on #clip-text and mark the clip dirty for the existing save. */
+$("prosody-stress").onclick = () => {
+  const text = $("clip-text");
+  const pos = text.selectionStart;
+  const before = text.value.slice(0, pos);
+  let vowelIndex = -1;
+  for (let i = before.length - 1; i >= 0; i--) {
+    if (PROSODY_VOWELS.has(before[i])) {
+      vowelIndex = i;
+      break;
+    }
+  }
+  if (vowelIndex < 0) {
+    prosodyHint(
+      "No vowel before the cursor — place the cursor right after a vowel first.",
+    );
+    return;
+  }
+  const insertAt = vowelIndex + 1;
+  text.setRangeText(PROSODY_ACUTE, insertAt, insertAt, "end");
+  text.focus();
+  text.selectionStart = text.selectionEnd = insertAt + 1;
+  prosodyDirty();
+};
+$("prosody-tempo").oninput = () => {
+  $("prosody-tempo-value").textContent = Number(
+    $("prosody-tempo").value,
+  ).toFixed(2);
+};
+$("prosody-tempo-insert").onclick = () => {
+  const text = $("clip-text");
+  const start = text.selectionStart,
+    end = text.selectionEnd;
+  const chosen = text.value.slice(start, end);
+  const opening = "[speed=" + Number($("prosody-tempo").value) + "]";
+  text.setRangeText(opening + chosen + "[/speed]", start, end, "end");
+  if (!chosen) text.selectionStart = text.selectionEnd = start + opening.length;
+  text.focus();
+  prosodyDirty();
+};
+for (const button of document.querySelectorAll("[data-prosody-preset]")) {
+  button.onclick = () => {
+    const preset = PROSODY_PRESETS[button.dataset.prosodyPreset];
+    if (!preset) return;
+    $("clip-text").value = preset;
+    $("clip-text").focus();
+    prosodyDirty();
+  };
+}
 $("engine").onchange = () => {
   voiceOptions();
   dirty = true;

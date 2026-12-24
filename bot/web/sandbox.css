@@ -162,6 +162,92 @@
 .voice-card audio {
   width: 100%;
 }
+
+/* Emotion mixer (liltts-prosody-controls Phase C): per-card emotion toggle
+   buttons, weight sliders, strength slider. Class-based only (CSP). */
+.emotion-mixer {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-alt);
+}
+.emotion-mixer-disabled {
+  opacity: 0.55;
+}
+.emotion-mixer-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.emotion-mixer-head strong {
+  font-size: 13px;
+}
+.emotion-mixer-hint {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+.emotion-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.emotion-btn {
+  font-size: 11px;
+  min-height: 28px;
+  padding: 4px 8px;
+}
+.emotion-btn.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.emotion-weights {
+  display: grid;
+  gap: 6px;
+}
+.emotion-weights:empty {
+  display: none;
+}
+.emotion-weight-row {
+  display: grid;
+  grid-template-columns: minmax(70px, auto) minmax(0, 1fr) 40px;
+  align-items: center;
+  gap: 8px;
+}
+.emotion-weight-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.emotion-weight-value {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent-ink);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.emotion-strength {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 10px;
+  font-size: 12px;
+  font-weight: 550;
+  margin: 0;
+}
+.emotion-strength output {
+  color: var(--accent-ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.emotion-strength input {
+  grid-column: 1 / -1;
+}
 .demo-panel .demo-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

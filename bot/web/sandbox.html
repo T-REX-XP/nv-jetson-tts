@@ -19,7 +19,10 @@
     <div class="sample-controls">
       <button class="outline" data-sample="alert">Announcement</button
       ><button class="outline" data-sample="dialogue">Dialogue</button
-      ><button class="outline" data-sample="narration">Narration</button>
+      ><button class="outline" data-sample="narration">Narration</button
+      ><button class="outline" data-sample="homograph">За́мок і замо́к</button
+      ><button class="outline" data-sample="laughter">Сміх</button
+      ><button class="outline" data-sample="tempo">Темп</button>
     </div>
   </div>
   <div class="script-content">
@@ -68,6 +71,25 @@
         ><label>Speed<select data-field="speed"></select></label>
       </div>
     </div>
+    <div class="emotion-mixer" data-field="emotion-mixer">
+      <div class="emotion-mixer-head">
+        <strong>Emotion mixer</strong>
+        <span class="emotion-mixer-hint" data-field="emotion-hint"></span>
+      </div>
+      <div class="emotion-buttons" data-field="emotion-buttons"></div>
+      <div class="emotion-weights" data-field="emotion-weights"></div>
+      <label class="emotion-strength">
+        Strength <output data-field="emotion-strength-value">1.0</output>
+        <input
+          type="range"
+          data-field="emotion-strength"
+          min="0"
+          max="2"
+          step="0.1"
+          value="1"
+        />
+      </label>
+    </div>
     <div class="test-progress">
       <progress data-field="progress" max="100" value="0"></progress>
       <p data-field="message">Ready for a test.</p>
@@ -102,6 +124,25 @@
         ><label>Emotion<select data-field="style"></select></label
         ><label>Speed<select data-field="speed"></select></label>
       </div>
+    </div>
+    <div class="emotion-mixer" data-field="emotion-mixer">
+      <div class="emotion-mixer-head">
+        <strong>Emotion mixer</strong>
+        <span class="emotion-mixer-hint" data-field="emotion-hint"></span>
+      </div>
+      <div class="emotion-buttons" data-field="emotion-buttons"></div>
+      <div class="emotion-weights" data-field="emotion-weights"></div>
+      <label class="emotion-strength">
+        Strength <output data-field="emotion-strength-value">1.0</output>
+        <input
+          type="range"
+          data-field="emotion-strength"
+          min="0"
+          max="2"
+          step="0.1"
+          value="1"
+        />
+      </label>
     </div>
     <div class="test-progress">
       <progress data-field="progress" max="100" value="0"></progress>
