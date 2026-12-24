@@ -25,6 +25,7 @@ Environment (all optional):
 import json
 import os
 import re
+import sys
 import time
 import unicodedata
 from collections import OrderedDict
@@ -132,7 +133,10 @@ def build_neural_from_env(threads=1):
     try:
         return NeuralStress(threads=threads)
     except Exception as error:
-        print(f"Neural stress unavailable: {error}", flush=True)
+        # stderr, never stdout: the bridge worker's stdout is the JSON protocol
+        # channel (bot/src/worker.rs pipes it line-by-line); a stray line here
+        # corrupts the handshake ("Invalid worker handshake") or a live stream.
+        print(f"Neural stress unavailable: {error}", file=sys.stderr, flush=True)
         return None
 
 
@@ -165,7 +169,7 @@ def warn_verbalizer_once(message):
     global _verbalizer_warned
     if not _verbalizer_warned:
         _verbalizer_warned = True
-        print(f"Verbalizer pass-through: {message}", flush=True)
+        print(f"Verbalizer pass-through: {message}", file=sys.stderr, flush=True)
 
 
 def build_verbalizer_from_env(threads=1):
@@ -175,7 +179,7 @@ def build_verbalizer_from_env(threads=1):
     try:
         return Verbalizer(threads=threads)
     except Exception as error:
-        print(f"Verbalizer unavailable: {error}", flush=True)
+        print(f"Verbalizer unavailable: {error}", file=sys.stderr, flush=True)
         return None
 
 
