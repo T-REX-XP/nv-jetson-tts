@@ -325,3 +325,27 @@ def symbol_speed(speed, start_factor, later, marks, count):
     if len(set(values)) == 1:
         return values[0]
     return values
+
+
+def emotion_feed(styles, emotion, style_id):
+    """Map an emotion request to (style id, strength, style_weights) for the ONNX feed.
+
+    Pure helper (no Runtime needed). Reference worker.js:348-376 / ui-script:330-356:
+    the mix vector is 1-indexed over the config styles ([0] = no emotion, left at 0), raw
+    weights in [-1, 1] with no normalization (negatives subtract; the model caps the mix
+    norm itself, network.py:79-93). Any non-zero weight overrides the discrete style id
+    (export.py:199-216), so a non-empty mix forces style 0; an all-zero mix falls back to
+    the discrete style id. `styles` is the config styles list (index 0 = "neutral").
+    Returns (style_id, strength, weights) where weights is a [1, len(styles)+1] float32
+    array, or None when the mix is empty/all-zero (caller feeds zeros).
+    """
+    mix = (emotion or {}).get("mix") or {}
+    strength = float((emotion or {}).get("strength") or 1.0)
+    if not any(abs(float(w)) > 1e-6 for w in mix.values()):
+        return style_id, strength, None
+    weights = np.zeros((1, len(styles) + 1), dtype=np.float32)
+    for tag, weight in mix.items():
+        if tag not in styles or tag == styles[0]:
+            raise ValueError(f"unknown emotion style: {tag}")
+        weights[0, styles.index(tag) + 1] = float(weight)
+    return 0, strength, weights

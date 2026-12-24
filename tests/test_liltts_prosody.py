@@ -159,3 +159,35 @@ class PlanFlowTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EmotionFeedTest(unittest.TestCase):
+    STYLES = ["neutral", "excited", "angry", "happy", "sad"]
+
+    def test_no_mix_keeps_discrete_style_and_default_strength(self):
+        style_id, strength, weights = u.emotion_feed(self.STYLES, {"mix": {}, "strength": None}, 3)
+        self.assertEqual((style_id, strength, weights), (3, 1.0, None))
+
+    def test_all_zero_mix_falls_back_to_discrete_style(self):
+        style_id, strength, weights = u.emotion_feed(self.STYLES, {"mix": {"happy": 0.0}}, 2)
+        self.assertEqual((style_id, weights), (2, None))
+
+    def test_mix_forces_style_zero_and_builds_1_indexed_weights(self):
+        style_id, strength, weights = u.emotion_feed(
+            self.STYLES, {"mix": {"happy": 0.9, "excited": -0.5}, "strength": 1.2}, 4)
+        self.assertEqual(style_id, 0)
+        self.assertEqual(strength, 1.2)
+        self.assertEqual(weights.shape, (1, 6))
+        self.assertEqual(float(weights[0, 0]), 0.0)          # [0] = no emotion, untouched
+        self.assertAlmostEqual(float(weights[0, 4]), 0.9)     # happy = index 3 + 1
+        self.assertAlmostEqual(float(weights[0, 2]), -0.5)   # excited = index 1 + 1 (negative subtracts)
+
+    def test_strength_only_request(self):
+        style_id, strength, weights = u.emotion_feed(self.STYLES, {"mix": {}, "strength": 2.0}, 1)
+        self.assertEqual((style_id, strength, weights), (1, 2.0, None))
+
+    def test_unknown_emotion_style_is_a_loud_error(self):
+        with self.assertRaises(ValueError):
+            u.emotion_feed(self.STYLES, {"mix": {"neutral": 1.0}}, 0)
+        with self.assertRaises(ValueError):
+            u.emotion_feed(self.STYLES, {"mix": {"bogus": 1.0}}, 0)

@@ -58,8 +58,14 @@ impl Bridge {
         let _ = self.child.kill().await;
     }
     async fn render(&mut self, app: &App, job: &Job, path: &Path) -> Result<(f64, f64)> {
-        let request = json!({"text":job.text,"engine":job.prefs.engine,"voice":job.prefs.voice,"style":job.prefs.style,
+        let mut request = json!({"text":job.text,"engine":job.prefs.engine,"voice":job.prefs.voice,"style":job.prefs.style,
             "speed":job.prefs.speed,"output":path});
+        if let Some(mix) = &job.prefs.emotion_mix {
+            request["emotion_mix"] = json!(mix);
+        }
+        if let Some(strength) = job.prefs.emotion_strength {
+            request["emotion_strength"] = json!(strength);
+        }
         self.input.write_all(request.to_string().as_bytes()).await?;
         self.input.write_all(b"\n").await?;
         self.input.flush().await?;

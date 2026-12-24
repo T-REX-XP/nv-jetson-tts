@@ -59,7 +59,7 @@ pub struct Job {
     pub encoding_node: Option<String>,
 }
 
-const JOB_COLS: &str = "id,user_id,chat_id,text,chars,engine,voice,style,format,speed,state,phase,completed,total,created,started,finished,error,duration,synthesis_seconds,bytes,delivery,delivery_error,delivery_attempts,delivered_parts,cancel_requested,synthesis_attempts,work_completed,work_total,status_message_id,status_text,status_tracking,next_attempt,source_key,rendered_seconds,node_id,encoding_node";
+const JOB_COLS: &str = "id,user_id,chat_id,text,chars,engine,voice,style,format,speed,state,phase,completed,total,created,started,finished,error,duration,synthesis_seconds,bytes,delivery,delivery_error,delivery_attempts,delivered_parts,cancel_requested,synthesis_attempts,work_completed,work_total,status_message_id,status_text,status_tracking,next_attempt,source_key,rendered_seconds,node_id,encoding_node,emotion_mix,emotion_strength";
 const USER_COLS: &str = "id,name,username,blocked,engine,voice,style,format,speed,created,seen";
 
 fn prefs(row: &Row, index: usize) -> rusqlite::Result<Prefs> {
@@ -69,6 +69,8 @@ fn prefs(row: &Row, index: usize) -> rusqlite::Result<Prefs> {
         style: row.get(index + 2)?,
         format: row.get(index + 3)?,
         speed: row.get(index + 4)?,
+        emotion_mix: None,
+        emotion_strength: None,
     })
 }
 fn user(row: &Row) -> rusqlite::Result<User> {
@@ -104,7 +106,14 @@ fn job(row: &Row) -> rusqlite::Result<Job> {
         text,
         preview,
         chars: row.get(4)?,
-        prefs: prefs(row, 5)?,
+        prefs: {
+            let mut p = prefs(row, 5)?;
+            p.emotion_mix = row
+                .get::<_, Option<String>>("emotion_mix")?
+                .and_then(|raw| serde_json::from_str(&raw).ok());
+            p.emotion_strength = row.get::<_, Option<f64>>("emotion_strength")?;
+            p
+        },
         state: row.get(10)?,
         phase: row.get(11)?,
         completed: row.get(12)?,
@@ -190,6 +199,8 @@ impl Db {
             ("status_tracking", "INTEGER NOT NULL DEFAULT 0"),
             ("node_id", "TEXT"),
             ("encoding_node", "TEXT"),
+            ("emotion_mix", "TEXT"),
+            ("emotion_strength", "REAL"),
         ] {
             let exists: i64 = conn.query_row(
                 "SELECT count(*) FROM pragma_table_info('jobs') WHERE name=?1",
@@ -326,9 +337,11 @@ impl Db {
             }
         }
         let job_id = Uuid::new_v4().simple().to_string();
-        tx.execute("INSERT INTO jobs (id,user_id,chat_id,source_key,text,chars,engine,voice,style,format,speed,created,status_tracking,status_message_id)
-            VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?3 IS NOT NULL,?13)",
-            params![job_id,id,chat,source,text,chars as i64,pref.engine,pref.voice,pref.style,pref.format,pref.speed,now(),status_message_id])?;
+        tx.execute("INSERT INTO jobs (id,user_id,chat_id,source_key,text,chars,engine,voice,style,format,speed,emotion_mix,emotion_strength,created,status_tracking,status_message_id)
+            VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?3 IS NOT NULL,?15)",
+            params![job_id,id,chat,source,text,chars as i64,pref.engine,pref.voice,pref.style,pref.format,pref.speed,
+                pref.emotion_mix.as_ref().map(|m| serde_json::to_string(m).unwrap_or_default()),
+                pref.emotion_strength,now(),status_message_id])?;
         tx.commit()?;
         Ok(job_id)
     }

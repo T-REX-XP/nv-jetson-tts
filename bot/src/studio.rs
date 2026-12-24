@@ -210,6 +210,8 @@ fn segment(row: &Row) -> rusqlite::Result<Segment> {
             style: row.get(7)?,
             speed: row.get(8)?,
             format: "wav".into(),
+            emotion_mix: None,
+            emotion_strength: None,
         },
         state: row.get(9)?,
         duration: row.get(10)?,

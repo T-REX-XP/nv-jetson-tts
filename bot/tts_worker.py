@@ -246,7 +246,7 @@ class Runtime:
             return self.utterance.plan_utterances(text, measure, self.liltts_cap)
         return list(split_text(text, len, 250))
 
-    def synthesize(self, text, voice, style, speed, speed_plan=None):
+    def synthesize(self, text, voice, style, speed, speed_plan=None, emotion=None):
         if self.engine.startswith("liltts-"):
             # `text` arrives stress-annotated: chunks() runs the front-end over the whole
             # text before cutting; direct callers must call self.liltts_frontend first.
@@ -259,10 +259,15 @@ class Runtime:
                     f"{len(phones.ids)} symbols in one utterance, the limit is {self.liltts_symbol_limit}")
             voice_id = self.liltts["voices"].index(voice)
             style_id = self.liltts["styles"].index(style) + 1 if style != "neutral" else 0
+            if emotion:
+                style_id, strength, weights = self._emotion_feed(emotion, style_id)
+            else:
+                strength, weights = 1.0, None
             if self.engine == "liltts-gpu":
-                if speed_plan is not None:
-                    raise ValueError("liltts-gpu does not support [speed=] tags: the native "
-                                     "probe carries a single scalar speed; use liltts-cpu")
+                if speed_plan is not None or emotion is not None:
+                    raise ValueError("liltts-gpu does not support prosody controls: the native "
+                                     "probe carries a scalar speed and hardcodes style "
+                                     "weights/strength; use liltts-cpu")
                 audio = self.model.synthesize(phones, voice_id, style_id, speed)
                 # The native probe protocol carries no durations output; measured on this
                 # model samples = (frames - 1) * frame_shift, so this is the frame_limit guard.
@@ -280,8 +285,9 @@ class Runtime:
                 "pitch_shift": np.asarray([0.0], dtype=np.float32),
                 "pitch_range": np.asarray([1.0], dtype=np.float32),
                 "style": np.asarray([style_id], dtype=np.int64),
-                "style_strength": np.asarray([1.0], dtype=np.float32),
-                "style_weights": np.zeros((1, len(self.liltts["styles"]) + 1), dtype=np.float32),
+                "style_strength": np.asarray([strength], dtype=np.float32),
+                "style_weights": weights if weights is not None else np.zeros(
+                    (1, len(self.liltts["styles"]) + 1), dtype=np.float32),
             }
             try:
                 audio, durations = self.model.run(["audio", "durations"], feed)
@@ -326,36 +332,51 @@ class Runtime:
         return self.utterance.symbol_speed(speed, start, take, phones.marks, len(phones.ids))
 
     def _prosody_request(self, request):
-        """Strip [speed=] tags and prepare the per-symbol speed plan (reference speak.py).
+        """Strip [speed=] tags and prepare prosody plans (reference speak.py / worker.js).
 
-        Untagged requests pass through unchanged. Tagged requests: tags are parsed out
-        BEFORE the stress front-end (its verbalizer would eat the tag digits), the
-        front-end runs on the plain text, and prosody MARKs are re-inserted anchored by
+        Untagged, emotion-free requests pass through unchanged. Tags are parsed out
+        BEFORE the stress front-end (its verbalizer would eat the tag digits); the
+        front-end runs on the plain text and prosody MARKs are re-inserted anchored by
         word index (src/engines/liltts_utterance.word_anchors) so the pinned phonemize
-        aligns them to symbols via Phonemes.marks. The factor queue rides in
-        request["_speed_plan"] and is consumed part by part, in order.
+        aligns them to symbols via Phonemes.marks. Emotion mix and strength ride in
+        request["_emotion"] and drive style_weights/style_strength on the CPU path.
+        The factor queue rides in request["_speed_plan"], consumed part by part.
         """
         plain, changes = self.utterance.read_speed_tags(request["text"])
-        if not changes:
+        mix = request.get("emotion_mix") or None
+        strength = request.get("emotion_strength")
+        if not changes and not mix and strength is None:
             return request
         if not self.engine.startswith("liltts-"):
-            raise ValueError("[speed=] tags are supported by liltts engines only")
+            raise ValueError("prosody controls (speed tags, emotion) are supported by "
+                             "liltts engines only")
         if self.engine == "liltts-gpu":
-            raise ValueError("liltts-gpu does not support [speed=] tags: the native probe "
-                             "carries a single scalar speed (native_probe.cpp); use liltts-cpu")
-        anchors = self.utterance.word_anchors(plain, changes)
+            raise ValueError("liltts-gpu does not support prosody controls: the native probe "
+                             "carries a scalar speed and hardcodes style weights/strength "
+                             "(native_probe.cpp); use liltts-cpu")
         tagged = dict(request)
-        tagged["text"] = self.utterance.insert_word_marks(self.liltts_frontend(plain), anchors)
-        tagged["_speed_plan"] = {
-            "current": self.utterance.initial_factor(changes),
-            "factors": [factor for _index, factor in anchors],
-            "index": 0,
-        }
+        if changes:
+            anchors = self.utterance.word_anchors(plain, changes)
+            tagged["text"] = self.utterance.insert_word_marks(self.liltts_frontend(plain), anchors)
+            tagged["_speed_plan"] = {
+                "current": self.utterance.initial_factor(changes),
+                "factors": [factor for _index, factor in anchors],
+                "index": 0,
+            }
+        if mix or strength is not None:
+            for tag in mix or {}:
+                if tag not in self.liltts["styles"] or tag == "neutral":
+                    raise ValueError(f"unknown emotion style: {tag}")
+            tagged["_emotion"] = {"mix": mix or {}, "strength": strength}
         return tagged
 
-    def stream(self, text, voice, style, speed, speed_plan=None):
+    def _emotion_feed(self, emotion, style_id):
+        """Thin wrapper over the pure utterance-layer helper (see liltts_utterance.emotion_feed)."""
+        return self.utterance.emotion_feed(self.liltts["styles"], emotion, style_id)
+
+    def stream(self, text, voice, style, speed, speed_plan=None, emotion=None):
         if self.engine != "holos-cuda":
-            yield self.synthesize(text, voice, style, speed, speed_plan=speed_plan)
+            yield self.synthesize(text, voice, style, speed, speed_plan=speed_plan, emotion=emotion)
             return
         from src.engines.holos_accelerated import windows
         phonemes = self.holos_ipa(self.dictionary_stress(self.normalize(text).replace("ˈ", "´")))
@@ -370,7 +391,8 @@ class Runtime:
         """
         try:
             return list(self.stream(part, request["voice"], request["style"], float(request["speed"]),
-                                    speed_plan=request.get("_speed_plan")))
+                                    speed_plan=request.get("_speed_plan"),
+                                    emotion=request.get("_emotion")))
         except self.utterance.TooManyFrames:
             waves = []
             for smaller in self.utterance.cut_piece(part):

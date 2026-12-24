@@ -2495,6 +2495,8 @@ fn save_plan(
                     },
                     speed: row.speed,
                     format: "wav".into(),
+                    emotion_mix: None,
+                    emotion_strength: None,
                 };
             }
         }
@@ -2707,6 +2709,8 @@ pub(super) async fn cast(
         speed: request.speed,
         style: "neutral".into(),
         format: "wav".into(),
+        emotion_mix: None,
+        emotion_strength: None,
     };
     prefs.validate()?;
     app.cfg.validate_engine(&prefs.engine)?;
@@ -2794,6 +2798,8 @@ mod tests {
             style: "neutral".into(),
             format: "wav".into(),
             speed,
+            emotion_mix: None,
+            emotion_strength: None,
         }
     }
 

@@ -255,6 +255,13 @@ pub struct Prefs {
     pub style: String,
     pub format: String,
     pub speed: f64,
+    /// Emotion mixer: style tag -> weight in [-1, 1] (reference worker.js mixWeights).
+    /// Additive: None means "no mixer", existing jobs and payloads unchanged.
+    #[serde(default)]
+    pub emotion_mix: Option<std::collections::BTreeMap<String, f64>>,
+    /// Emotion strength multiplier (reference style_strength, UI 0-2, model 0-4).
+    #[serde(default)]
+    pub emotion_strength: Option<f64>,
 }
 
 impl Default for Prefs {
@@ -265,6 +272,8 @@ impl Default for Prefs {
             style: "neutral".into(),
             format: "mp3".into(),
             speed: 1.0,
+            emotion_mix: None,
+            emotion_strength: None,
         }
     }
 }
@@ -283,6 +292,31 @@ impl Prefs {
         }
         if !e.speeds.contains(&self.speed) {
             bail!("Unsupported speech speed");
+        }
+        if self.emotion_mix.is_some() || self.emotion_strength.is_some() {
+            // Emotion mixer / strength drive the lilTTS style_weights and style_strength
+            // inputs (reference worker.js:348-376); other engines have no such inputs.
+            if !self.engine.starts_with("liltts-") {
+                bail!("Emotion controls are available for liltts engines only");
+            }
+            if self.engine == "liltts-gpu" {
+                bail!("Emotion controls need liltts-cpu (the GPU probe carries no style weights)");
+            }
+            if let Some(mix) = &self.emotion_mix {
+                for (tag, weight) in mix {
+                    if tag == "neutral" || !e.styles.contains(&tag.as_str()) {
+                        bail!("Unknown emotion style");
+                    }
+                    if !(-1.0..=1.0).contains(weight) {
+                        bail!("Emotion weight outside [-1, 1]");
+                    }
+                }
+            }
+            if let Some(strength) = self.emotion_strength {
+                if strength <= 0.0 || strength > 4.0 {
+                    bail!("Emotion strength outside (0, 4]");
+                }
+            }
         }
         Ok(())
     }
@@ -502,5 +536,68 @@ mod tests {
         assert_eq!(parse_review_threshold(Some(" 0.75 ")), 0.75);
         assert_eq!(parse_review_threshold(Some("0")), 0.0);
         assert_eq!(parse_review_threshold(Some("1.0")), 1.0);
+    }
+
+    fn emotion_prefs() -> Prefs {
+        Prefs {
+            engine: "liltts-cpu".into(),
+            emotion_mix: Some(std::collections::BTreeMap::from([(
+                "happy".to_string(),
+                0.9,
+            )])),
+            emotion_strength: Some(1.2),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn emotion_mix_validates_for_liltts_cpu() {
+        assert!(emotion_prefs().validate().is_ok());
+    }
+
+    #[test]
+    fn emotion_rejected_for_non_liltts_and_gpu_engines() {
+        let mut p = emotion_prefs();
+        p.engine = "piper-lada".into();
+        p.voice = "lada".into();
+        assert!(p.validate().is_err());
+        let mut gpu = emotion_prefs();
+        gpu.engine = "liltts-gpu".into();
+        assert!(gpu.validate().is_err());
+    }
+
+    #[test]
+    fn emotion_rejects_unknown_tags_and_out_of_range_values() {
+        let mut p = emotion_prefs();
+        p.emotion_mix = Some(std::collections::BTreeMap::from([(
+            "bogus".to_string(),
+            0.5,
+        )]));
+        assert!(p.validate().is_err());
+        p.emotion_mix = Some(std::collections::BTreeMap::from([(
+            "neutral".to_string(),
+            0.5,
+        )]));
+        assert!(p.validate().is_err());
+        p.emotion_mix = Some(std::collections::BTreeMap::from([(
+            "happy".to_string(),
+            1.5,
+        )]));
+        assert!(p.validate().is_err());
+        p.emotion_mix = None;
+        p.emotion_strength = Some(0.0);
+        assert!(p.validate().is_err());
+        p.emotion_strength = Some(5.0);
+        assert!(p.validate().is_err());
+    }
+
+    #[test]
+    fn prefs_without_emotion_fields_still_deserialize() {
+        let p: Prefs = serde_json::from_str(
+            r#"{"engine":"liltts-cpu","voice":"Siren","style":"neutral","format":"wav","speed":1.0}"#,
+        )
+        .unwrap();
+        assert!(p.emotion_mix.is_none() && p.emotion_strength.is_none());
+        assert!(p.validate().is_ok());
     }
 }
