@@ -14,5 +14,5 @@
 
 ## 3. Wrap-up
 
-- [ ] 3.1 Battery: cargo fmt/clippy/test (bot/), node --check, both-way id audit, zero inline styles (CSP), doc links.
-- [ ] 3.2 Commit + push (main session), Jetson rebuild, live verify (walk all 7 steps on the re-imported Хороша сестра project: gates block correctly, cast extraction enables step 3, render buttons only in step 7), archive.
+- [x] 3.1 Battery: cargo fmt/clippy/test (bot/), node --check, both-way id audit, zero inline styles (CSP), doc links. — Green on the implementation tree: 97 cargo tests, fmt/clippy clean, node --check OK, id audit clean, 0 inline styles, 310 doc links OK.
+- [ ] 3.2 Commit + push (main session), Jetson rebuild, live verify (walk all 7 steps on the re-imported Хороша сестра project: gates block correctly, cast extraction enables step 3, render buttons only in step 7), archive. — Committed 87dba29, pushed, Jetson rebuilt (v2026.12.24.95). Live-verified: /api/studio/projects/{id}/pipeline returns 7 steps; /studio serves 7 data-step-panel panels + stepper; render buttons only in step 7; on Хороша сестра (90f83899…): book=done, cast=done (10 characters extracted in UI), voices=current "10 still unmapped", direction/review/sound/render=blocked. Remaining: full 7-step walkthrough in the UI (map voices → Direct → Review → render → Export M4B) + archive.

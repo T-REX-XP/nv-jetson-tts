@@ -17,7 +17,7 @@
 ## 3. Evidence
 
 - [x] 3.1 Before/after A/B: same sentences on Jetson (liltts-gpu) + CM5, ASR + stress accuracy via the existing harnesses; fragmentation counts before/after; results under results/quality-ukrainian/ (script-generated). — Jetson A/B done and committed as `results/liltts-quality/` (f7535fc): queue-rendered before/after WAVs for liltts-gpu + liltts-cpu, durations 12.987 -> 12.779 s (120 ms pauses removed), neural stress verified engaged on device (frontend output position-identical to raw lilstressor-uk). CM5 N/A (no liltts engine there). ASR harness not available on the Jetson — listening A/B recommended instead; noted in the README.
-- [ ] 3.2 Holos mark-convention A/B (U+00B4 vs U+0301) on the CM5 with ASR + listening notes; align call sites only after the evidence.
+- [x] 3.2 Holos mark-convention A/B (U+00B4 vs U+0301) on the CM5 with ASR + listening notes; align call sites only after the evidence. — A/B done, evidence in results/holos-mark-ab/ (ab-report.json + 3 WAVs + README). FINDING: all three renders (U+00B4, U+0301, no marks) are byte-identical — author stress marks are silently ignored on the CM5 holos-rknn-acoustic path (suspect: ukrainian.normalize() stripping marks before stress assignment at src/engines/holos_accelerated.py:153). ASR/listening moot (identical audio). Call-site alignment blocked pending a holos mark-passthrough fix — needs a follow-up change; the Studio ´ button currently only affects liltts engines.
 - [ ] 3.3 Studio clip-cap evaluation (symbol-aware vs 600 chars) with measured fragmentation before/after.
 
 ## 4. Wrap-up

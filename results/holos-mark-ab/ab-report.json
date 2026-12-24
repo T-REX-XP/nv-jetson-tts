@@ -1,0 +1,56 @@
+{
+ "text_a_U+00B4": "За´мок стоїть на горі. Я зачиню замо´к ключем.",
+ "text_b_U+0301": "За́мок стоїть на горі. Я зачиню замо́к ключем.",
+ "engine": "holos-rknn-acoustic",
+ "voice": "male-baritone-mature-warm",
+ "a": {
+  "bytes": 221804,
+  "rate": 24000,
+  "frames": 110880,
+  "duration_s": 4.62,
+  "state": "completed"
+ },
+ "b": {
+  "bytes": 221804,
+  "rate": 24000,
+  "frames": 110880,
+  "duration_s": 4.62,
+  "state": "completed"
+ },
+ "sample_correlation": 0.9999999999999998,
+ "identical_bytes": true,
+ "fish_healthy": true,
+ "fish_first_job": {
+  "id": "24da5118c6f8435d8619a0528b31a28a",
+  "state": "completed",
+  "note": "left running; first byte ~10-20 min prefill at RTF 44"
+ },
+ "final_engines": {
+  "holos-rknn-acoustic": {
+   "available_on": [
+    "orange-pi-cm5"
+   ],
+   "managed_on": []
+  },
+  "mova-tts": {
+   "available_on": [],
+   "managed_on": [
+    "orange-pi-cm5"
+   ]
+  },
+  "fish-speech-uk": {
+   "available_on": [
+    "orange-pi-cm5"
+   ],
+   "managed_on": [
+    "orange-pi-cm5"
+   ]
+  }
+ },
+ "control_no_marks": {
+  "state": "completed",
+  "duration": 4.62,
+  "identical_to_marked": true,
+  "conclusion": "marks have NO effect on this path (all three identical)"
+ }
+}

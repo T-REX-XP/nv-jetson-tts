@@ -1,0 +1,13 @@
+{
+  "job_id": "24da5118c6f8435d8619a0528b31a28a",
+  "engine": "fish-speech-uk",
+  "node": "orange-pi-cm5",
+  "voice": "tetiana",
+  "state": "completed",
+  "audio_duration_seconds": 2.5541950113378684,
+  "synthesis_seconds": 110.14217431600264,
+  "rtf": 43.12,
+  "audio_bytes": 225324,
+  "sample_rate": 44100,
+  "note": "First live fish-speech render on CM5. RTF ~43 matches the spike measurement (44.04); batch lane only. First byte after sidecar load pays 10-20 min prefill+warm-up."
+}
