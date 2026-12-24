@@ -758,7 +758,11 @@ fn chapters(pages: impl IntoIterator<Item = Vec<Block>>) -> Vec<ChapterInput> {
     let mut paragraphs = Vec::new();
     for page in pages {
         for block in page {
-            if block.kind == "heading" {
+            // h1-h3 ("heading") and h4-h6 ("subheading") both start a new
+            // chapter. The heading text is structural: it becomes the chapter
+            // title and is never pushed into the chapter text, so headings are
+            // not synthesized as narrator clips.
+            if block.kind == "heading" || block.kind == "subheading" {
                 if !paragraphs.is_empty() {
                     chapters.push(ChapterInput {
                         title,
@@ -771,6 +775,7 @@ fn chapters(pages: impl IntoIterator<Item = Vec<Block>>) -> Vec<ChapterInput> {
                 } else {
                     bounded(&block.text, 300)
                 };
+                continue;
             }
             paragraphs.push(block.text);
         }
@@ -923,8 +928,46 @@ mod tests {
         assert!(parse_reader(page2, 550, 1).is_err());
         let result = chapters([one, two]);
         assert_eq!(result.len(), 3);
-        assert_eq!(result[1].title, "Розділ 1");
+        assert_eq!(result[0].title, "Початок");
+        assert_eq!(result[0].text, "Передмова автора.");
+        // The h5 subheading starts its own chapter; the empty "Розділ 1"
+        // chapter (no paragraphs between the h1 and the h5) is dropped.
+        assert_eq!(result[1].title, "Вечір");
+        assert!(result[1].text.contains("Перший абзац."));
         assert!(result[1].text.contains("Продовження."));
+        assert!(!result[1].text.contains("Вечір"));
         assert_eq!(result[2].title, "Розділ 2");
+        // Heading text (including the digit "2") is never synthesized.
+        assert_eq!(result[2].text, "Фінал.");
+    }
+
+    #[test]
+    fn subheadings_start_chapters_and_headings_are_never_synthesized() {
+        let page = r#"<div class="book-ajax-content" data-id="550"><div class="book-content"
+            data-totalPages="1" data-page="1"><p>Присвята.</p><h4>ЩОДЕННИК РОУЗ</h4><p>Перший запис.</p><h6>ФЕРН</h6><p>Другий запис.</p></div></div>"#;
+        let (_, blocks) = parse_reader(page, 550, 1).unwrap();
+        let result = chapters([blocks]);
+        assert_eq!(result.len(), 3);
+        assert_eq!(result[0].title, "Початок");
+        assert_eq!(result[0].text, "Присвята.");
+        assert_eq!(result[1].title, "ЩОДЕННИК РОУЗ");
+        assert_eq!(result[1].text, "Перший запис.");
+        assert_eq!(result[2].title, "ФЕРН");
+        assert_eq!(result[2].text, "Другий запис.");
+        for chapter in &result {
+            assert!(!chapter.text.contains("ЩОДЕННИК"));
+            assert!(!chapter.text.contains("ФЕРН"));
+        }
+    }
+
+    #[test]
+    fn consecutive_headings_drop_the_empty_chapter() {
+        let page = r#"<div class="book-ajax-content" data-id="550"><div class="book-content"
+            data-totalPages="1" data-page="1"><h2>Частина I</h2><h3>Розділ 1</h3><p>Текст.</p></div></div>"#;
+        let (_, blocks) = parse_reader(page, 550, 1).unwrap();
+        let result = chapters([blocks]);
+        assert_eq!(result.len(), 1);
+        assert_eq!(result[0].title, "Розділ 1");
+        assert_eq!(result[0].text, "Текст.");
     }
 }
