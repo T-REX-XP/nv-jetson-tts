@@ -1,7 +1,7 @@
 # Tasks
 
-- [ ] 0.1 Reference semantics extracted (child task in flight): tag syntax, style_weights construction/normalization, style_strength mapping, speed range, stress-mark character, voice ids, example fixtures.
-- [ ] 1.1 Bridge: inline tag parsing + stripping before phonemize; per-span speed/style tensor driving; prefs fields (additive).
+- [x] 0.1 Reference semantics extracted (sandbox-ref/gaps.md "Prosody controls", 2026-12-24): tag syntax, style_weights construction/normalization, style_strength mapping, speed range, stress-mark character, voice ids, example fixtures.
+- [x] 1.1 Bridge: inline tag parsing + stripping before phonemize; per-span speed tensor driving (DONE 2026-12-24, Phase A commit cb1c781: parser port + word-anchored MARK insertion after the front-end + per-symbol speed feed on liltts-cpu; liltts-gpu raises a loud error). Prefs fields deferred to the emotion-mixer phase.
 - [ ] 1.2 Emotion mixer + strength + tempo through prefs → tensors (style_weights/style_strength/speed).
 - [ ] 1.3 Studio clip inspector prosody toolbar (´ stress at cursor, speed tag for selection, emotion mixer UI); Voice lab mixer sliders.
 - [ ] 1.4 Example presets as test fixtures (homographs, laughter, numbers).
