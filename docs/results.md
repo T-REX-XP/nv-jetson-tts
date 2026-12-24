@@ -19,6 +19,8 @@ samples produced by the scripts in `src/`; regenerate, never hand-edit.
 | `results/book-library/` | UABooks crawler/reader/Studio-import evidence |
 | `results/cluster/` | Cluster enrollment and routing reports |
 | `results/direction-benchmark/` | Book-direction provider benchmarks (rules vs Mistral, side-by-side) |
+| `results/mova-tts/` | mova-tts (llama.cpp) RK3588 CPU RTF spike — gate PASSED, median RTF 3.37 ([README](../results/mova-tts/README.md)) |
+| `results/fishspeech/` | fish-speech 1.5 Ukrainian CM5 feasibility spike — gate STOPPED, median RTF 44.0 > 20; integration not built ([README](../results/fishspeech/README.md)) |
 | `results/stress-benchmark/` | Ukrainian stress front-end: heteronym accuracy, coverage, latency on desktop + CM5 ([README](../results/stress-benchmark/README.md)) |
 | `results/ui-redesign/` | Browser verification of the admin console (desktop/mobile) |
 | `bot/smoke-results/` | Bot integration reports: queue, codecs, progress, forwarding, typing, article, guide |
