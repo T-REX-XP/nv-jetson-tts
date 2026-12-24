@@ -108,30 +108,40 @@ Pausing a node stops new render and transcode assignments and allows ongoing wor
 ## PocketCloud node (RK3568, 192.168.1.148)
 
 A PocketCloud box enrolled as a CPU-only worker (RK3568, no NPU exposed —
-Supertonic CPU ONNX only). SSH is key-only (`id_ed25519`); everything lives in
-`/mnt/docker/jetson-tts`:
+Supertonic CPU ONNX only). SSH is key-only (`id_ed25519`). **Its data lives on
+the NVMe share, not under /mnt/docker**: the vendor's boot used to loop-mount
+a 40 GiB image there and wiped it during a 2026-12-24 update (the AGENTS.md of
+pocketcloud-unlock warns the vendor deletes data-root loop images). Everything
+now lives in `/mnt/disk/udisk/volume1/jetson-tts`:
 
 - `compose.yaml` — a host-specific two-service stack, not the repo topology:
   `app` runs `ghcr.io/t-rex-xp/nv-jetson-tts/worker:latest` via
   `deploy/rk-entrypoint.sh` with host networking (node API on port 8099
-  directly — the older 35099→8099 publish was superseded by host networking),
-  and `status` is a read-only python:3-alpine status page on port 35107
-  sharing the app container's network namespace and Docker socket
+  directly), and `status` is a read-only python:3-alpine status page on port
+  35107 sharing the app container's network namespace and Docker socket
   (http://192.168.1.148:35107, `/report` for JSON).
-- `worker.env` (mode 600) holds only `TTS_JOIN_TOKEN`; all other settings are
+- `worker.env` (0600) holds only `TTS_JOIN_TOKEN`; all other settings are
   inline in the compose file (node name `pocketcloud-148`, roles
   `tts,transcode`, coordinator URL).
-- `node/` is the durable node state: identity + model bundles
-  (`node/models/`, Supertonic CPU ONNX), bind-mounted read-only into the
-  status page.
+- `node/` is the durable node state: identity + `models/` (supertonic3, piper
+  lada/medium, grainspeech, lilnormalizer-uk copied from the CM5), bind-mounted
+  read-only into the status page.
+
+The box has two IPs; its agent registers from whichever it egresses from
+(currently .149) and the coordinator polls that address — both serve port
+8099. **Re-enrolling after data loss**: clear `node/identity/identity.json`,
+mint a fresh ticket (`POST /api/cluster/tickets` with `{"roles":["*"]}`), put
+it in `worker.env`, `docker compose up -d --force-recreate` — and if
+enrollment keeps failing with a conflict, revoke the orphaned active node
+record on the coordinator (a re-registered identity with a deleted identity
+file leaves its old record active, which blocks the address).
 
 Updating it: the GHCR package is public, so from the box run
 `docker pull ghcr.io/t-rex-xp/nv-jetson-tts/worker:latest` then
-`docker compose up -d --force-recreate` in `/mnt/docker/jetson-tts`. When the
-box has no internet access, load a CI artifact tarball instead
-(`docker load -i worker-arm64.tar.gz`) — the tag moves and
-`docker compose up -d --force-recreate` picks it up. Keep the
-host-specific compose file: do not copy the repo's `compose.yaml` over it.
+`docker compose up -d --force-recreate` in `/mnt/disk/volume1/jetson-tts`.
+When the box has no internet access, load a CI artifact tarball instead
+(`docker load -i worker-arm64.tar.gz`). Keep the host-specific compose file:
+do not copy the repo's `compose.yaml` over it.
 
 ## Shared artifact space
 
