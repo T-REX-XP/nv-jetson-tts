@@ -12,7 +12,7 @@
 #     binary; ffprobe is bot-side only and not shipped)
 FROM python:3.12-slim-trixie AS agent
 ARG FFMPEG_URL=https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-linuxarm64-lgpl-8.1.tar.xz
-ARG FFMPEG_SHA256=1fba4239dbba663169f453d6abb5de3af648b8bc962e56391c60cae885e0e9da
+ARG FFMPEG_SHA256=0db7a8f7f3f15910c2a995acc7f5e829f9f09c1f1fb16003b172e30f5bd843c1
 # Build version baked into the agent's health payload (docker-publish.yml
 # computes it; the agent falls back to the VERSION file when empty).
 ARG TTS_BUILD_VERSION
