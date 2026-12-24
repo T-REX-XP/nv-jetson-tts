@@ -24,4 +24,4 @@
 - [x] 4.1 Full battery: cargo fmt/clippy/test, python unittest + ruff + compileall, node --check on all web JS, doc links; update docs/architecture.md cluster section (catalog + version scheme) if needed.
 - [x] 4.2 Deployed and verified: all 3 nodes report 2026.12.24.59; manual stamps removed; compose TTS_BUILD_VERSION line removed (empty compose value overrode the image ENV). Jetson bot rebuild with `TTS_BUILD_VERSION` exported; new worker image to CM5 + 148 (compose re-sync, node.env version stamps removed); verify one identical version string across all 3 nodes in `/api/state`.
 - [x] 4.3 Verified: catalog lists 14 engines with available_on (mova-tts "not deployed"); node cards deduplicated; lab renders — real job on 148 completed (5.8s audio, Supertonic CPU). Engines & limits lists all registered engines with availability; node cards show no duplicated Memory/Disk; voice lab renders the same text on two devices with two different models and plays both.
-- [ ] 4.4 Archive this change.
+- [x] 4.4 Archive this change.
