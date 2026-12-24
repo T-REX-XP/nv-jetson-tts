@@ -192,8 +192,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.studio-tabs {
+.stepper {
   margin-bottom: 15px;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+  scrollbar-width: thin;
 }
 .studio-layout {
   display: grid;
@@ -719,16 +722,9 @@
   .clip-state {
     font-size: 10px;
   }
-  .studio-tabs {
-    gap: 15px;
-    margin-bottom: 12px;
-  }
-  .studio-tabs button {
+  .stepper-step {
     font-size: 12px;
-  }
-  .studio-tabs .icon {
-    width: 15px;
-    height: 15px;
+    padding: 10px 6px;
   }
   .project-heading h1 {
     font-size: 24px;
@@ -765,27 +761,87 @@
   }
 }
 
-.studio-tabs .tab-short {
-  display: none;
+/* Directing pipeline stepper (openspec studio-directing-pipeline): seven
+   gated steps replace the tab bar; status classes come from the server. */
+.stepper-steps {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.stepper-item {
+  display: flex;
+}
+.stepper-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 0;
+  background: transparent;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  font-weight: 550;
+  padding: 10px 8px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.stepper-step:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.stepper-marker {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--line-strong);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+.stepper-step.done {
+  color: var(--success);
+}
+.stepper-step.done .stepper-marker {
+  background: var(--success-bg);
+  border-color: var(--success);
+  color: var(--success);
+}
+.stepper-step.current .stepper-marker {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.stepper-step.active {
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+.stepper-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  padding: 10px 0;
+  margin-top: 15px;
+}
+.stepper-footer .engine-hint {
+  flex: 1;
+  margin: 0;
+}
+.render-actions {
+  margin-bottom: 10px;
 }
 @media (max-width: 760px) {
-  .studio-tabs {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 4px;
-    overflow: visible;
-  }
-  .studio-tabs button {
-    justify-content: center;
-    gap: 4px;
-    min-height: 40px;
-    padding-inline: 0;
-  }
-  .studio-tabs .tab-long {
+  .stepper-title {
     display: none;
-  }
-  .studio-tabs .tab-short {
-    display: inline;
   }
 }
 

@@ -108,6 +108,7 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/api/studio/projects", get(library).post(create))
         .route("/api/studio/import", post(import))
         .route("/api/studio/projects/{id}", get(project))
+        .route("/api/studio/projects/{id}/pipeline", get(pipeline))
         .route("/api/studio/projects/{id}/metadata", post(edit_metadata))
         .route("/api/studio/projects/{id}/archive", post(archive))
         .route("/api/studio/segments/{id}", post(edit))
@@ -882,6 +883,7 @@ async fn project(State(app): State<Arc<App>>, Path(id): Path<String>) -> ApiResu
         let mut value = p;
         value["chapters"] = json!(list);
         value["production"] = production::details(&conn, &id)?;
+        value["cast_mapping"] = json!(cast_mapping(&conn, &id)?);
         (value, segments)
     };
     let snapshot = crate::cluster::progress_snapshot(&app)?;
@@ -940,6 +942,193 @@ async fn project(State(app): State<Arc<App>>, Path(id): Path<String>) -> ApiResu
     value["eta_seconds"] = json!((queued > 0 && !snapshot.paused && !waiting).then_some(remaining));
     value["segments"] = json!(clips);
     Ok(Json(value))
+}
+
+/// Per-character voice mapping for the pipeline's Map voices step: every
+/// extracted cast row joined with its saved override (null fields and
+/// `mapped: false` when the character has no engine+voice yet). Read-only
+/// over the production tables (openspec studio-directing-pipeline).
+fn cast_mapping(conn: &Connection, id: &str) -> Result<Vec<Value>> {
+    let mut query = conn
+        .prepare(
+            "SELECT c.name,o.engine,o.voice,o.speed FROM studio_cast c
+             LEFT JOIN studio_cast_overrides o ON o.project_id=c.project_id AND o.speaker=c.name
+             WHERE c.project_id=?1 ORDER BY c.name",
+        )
+        .context("Reading cast mapping")?;
+    let rows = query
+        .query_map([id], |row| {
+            let engine: Option<String> = row.get(1)?;
+            Ok(json!({
+                "name": row.get::<_, String>(0)?,
+                "engine": engine,
+                "voice": row.get::<_, Option<String>>(2)?,
+                "speed": row.get::<_, Option<f64>>(3)?,
+                "mapped": engine.is_some(),
+            }))
+        })
+        .context("Reading cast mapping")?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .context("Reading cast mapping")?;
+    Ok(rows)
+}
+
+/// Pipeline step ids in order; the client maps them to step panels.
+const PIPELINE_STEPS: [(&str, &str); 7] = [
+    ("book", "Book & chapters"),
+    ("cast", "Extract cast"),
+    ("voices", "Map voices"),
+    ("direction", "Direct"),
+    ("review", "Review"),
+    ("sound", "Sound design"),
+    ("render", "Render & export"),
+];
+
+/// Server-computed directing-pipeline status (openspec
+/// studio-directing-pipeline). Every gate reads existing tables only — no
+/// schema changes. Status is positional: steps before the first incomplete
+/// gate are `done`, that step is `current`, and later steps are `blocked`
+/// carrying the hint of the first incomplete step, so the client never
+/// re-derives gates from scattered payloads.
+fn pipeline_steps(conn: &Connection, id: &str) -> ApiResult<Value> {
+    let exists: bool = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM studio_projects WHERE id=?1)",
+            [id],
+            |row| row.get(0),
+        )
+        .context("Checking project")?;
+    if !exists {
+        return Err(missing());
+    }
+    let chapters: bool = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM studio_chapters WHERE project_id=?1)",
+            [id],
+            |row| row.get(0),
+        )
+        .context("Reading chapters")?;
+    let cast: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM studio_cast WHERE project_id=?1",
+            [id],
+            |row| row.get(0),
+        )
+        .context("Reading cast")?;
+    let unmapped: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM studio_cast c WHERE c.project_id=?1 AND NOT EXISTS(
+                SELECT 1 FROM studio_cast_overrides o
+                WHERE o.project_id=c.project_id AND o.speaker=c.name)",
+            [id],
+            |row| row.get(0),
+        )
+        .context("Reading voice mapping")?;
+    let (analysis_state, analysis_error): (Option<String>, Option<String>) = conn
+        .query_row(
+            "SELECT analysis_state,analysis_error FROM studio_production WHERE project_id=?1",
+            [id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
+        .context("Reading direction state")?
+        .unwrap_or((None, None));
+    let pending: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM studio_review WHERE project_id=?1 AND status='pending'",
+            [id],
+            |row| row.get(0),
+        )
+        .context("Reading review queue")?;
+    let incomplete: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM studio_segments s JOIN studio_chapters c ON c.id=s.chapter_id
+             WHERE c.project_id=?1 AND s.state<>'completed'",
+            [id],
+            |row| row.get(0),
+        )
+        .context("Reading render state")?;
+    let export_ready: bool = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM studio_projects WHERE id=?1 AND export_state='ready')",
+            [id],
+            |row| row.get(0),
+        )
+        .context("Reading export state")?;
+    let directed = analysis_state.as_deref() == Some("ready");
+    // Gate inputs, one per step, in pipeline order. Sound design is optional
+    // and always passable; render is done when every clip is rendered and the
+    // audiobook export is ready.
+    let gates = [
+        chapters,
+        cast > 0,
+        cast > 0 && unmapped == 0,
+        directed,
+        pending == 0,
+        true,
+        incomplete == 0 && export_ready,
+    ];
+    let hint_for = |index: usize| -> String {
+        match index {
+            0 => "Import a book or add chapters with clips to start directing.".into(),
+            1 => {
+                "Extract the cast (rules offline or Mistral cloud) to unlock voice mapping.".into()
+            }
+            2 if unmapped > 0 => format!(
+                "Assign an engine and voice to every character — {unmapped} still unmapped."
+            ),
+            2 => "Assign an engine and voice to every extracted character.".into(),
+            3 if analysis_state.as_deref() == Some("analyzing") => {
+                "Book direction is running — refresh in a moment.".into()
+            }
+            3 if analysis_state.as_deref() == Some("failed") => format!(
+                "Direction failed: {}",
+                analysis_error
+                    .as_deref()
+                    .unwrap_or("unknown error")
+                    .chars()
+                    .take(200)
+                    .collect::<String>()
+            ),
+            3 => "Run book direction to attribute lines and unlock review.".into(),
+            4 if pending > 0 => format!(
+                "Confirm or correct the flagged clips in the review queue ({pending} waiting)."
+            ),
+            4 => "Review the directed clips.".into(),
+            5 => "Optional step — add ambience and effects, or skip ahead to render.".into(),
+            _ if incomplete > 0 => format!(
+                "Render the remaining clips ({incomplete} left), then export the audiobook."
+            ),
+            _ => "Export the finished audiobook.".into(),
+        }
+    };
+    let first_incomplete = gates.iter().position(|gate| !*gate);
+    let steps = PIPELINE_STEPS
+        .iter()
+        .enumerate()
+        .map(|(index, (step_id, title))| {
+            let status = match first_incomplete {
+                Some(first) if index < first => "done",
+                Some(first) if index == first => "current",
+                Some(_) => "blocked",
+                None => "done",
+            };
+            let hint = match status {
+                "done" => String::new(),
+                "current" => hint_for(index),
+                _ => first_incomplete.map(&hint_for).unwrap_or_default(),
+            };
+            json!({"id": step_id, "title": title, "status": status, "hint": hint})
+        })
+        .collect::<Vec<_>>();
+    Ok(json!({"steps": steps}))
+}
+
+/// GET /api/studio/projects/{id}/pipeline: per-step status + hint computed
+/// from DB state. 404 for an unknown project.
+async fn pipeline(State(app): State<Arc<App>>, Path(id): Path<String>) -> ApiResult<Json<Value>> {
+    let conn = app.db.lock()?;
+    Ok(Json(pipeline_steps(&conn, &id)?))
 }
 
 #[derive(Deserialize)]
@@ -1712,5 +1901,181 @@ mod tests {
             .expect("project");
         assert_eq!(row["book_id"], json!(7));
         assert_eq!(row["has_cover"], json!(false));
+    }
+
+    fn insert_cast_row(conn: &Connection, project: &str, name: &str) {
+        conn.execute(
+            "INSERT INTO studio_cast(project_id,name,updated_at) VALUES(?1,?2,1)",
+            params![project, name],
+        )
+        .expect("cast row");
+    }
+
+    fn map_voice(conn: &Connection, project: &str, speaker: &str) {
+        conn.execute(
+            "INSERT INTO studio_cast_overrides(project_id,speaker,engine,voice,speed,updated)
+             VALUES(?1,?2,'engine','voice',1.0,1)",
+            params![project, speaker],
+        )
+        .expect("voice mapping");
+    }
+
+    fn mark_directed(conn: &Connection, project: &str, state: &str) {
+        conn.execute(
+            "INSERT INTO studio_production(project_id,analysis_state) VALUES(?1,?2)",
+            params![project, state],
+        )
+        .expect("direction state");
+    }
+
+    fn queue_review(conn: &Connection, project: &str, chapter: &str, source: &str) {
+        conn.execute(
+            "INSERT INTO studio_review(project_id,chapter_id,source_id,suggested_speaker,confidence,method,status,updated_at)
+             VALUES(?1,?2,?3,'Speaker',0.4,'rules','pending',1)",
+            params![project, chapter, source],
+        )
+        .expect("review row");
+    }
+
+    fn statuses(body: &Value) -> Vec<String> {
+        body["steps"]
+            .as_array()
+            .expect("steps array")
+            .iter()
+            .map(|step| step["status"].as_str().expect("status").to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn pipeline_fresh_project_gates_on_cast_extraction() {
+        let conn = studio_db();
+        insert_project(&conn, "p1");
+        let body = pipeline_steps(&conn, "p1").expect("pipeline");
+        let steps = body["steps"].as_array().expect("steps");
+        assert_eq!(steps.len(), 7);
+        assert_eq!(steps[0]["id"], json!("book"));
+        assert_eq!(steps[0]["title"], json!("Book & chapters"));
+        assert_eq!(
+            statuses(&body),
+            vec!["done", "current", "blocked", "blocked", "blocked", "blocked", "blocked"]
+        );
+        assert!(steps[1]["hint"].as_str().expect("hint").contains("cast"));
+        // Blocked steps carry the hint of the first incomplete step.
+        assert_eq!(steps[2]["hint"], steps[1]["hint"]);
+        assert_eq!(steps[0]["hint"], json!(""));
+    }
+
+    #[test]
+    fn pipeline_unmapped_cast_blocks_voice_mapping_with_hint() {
+        let conn = studio_db();
+        insert_project(&conn, "p1");
+        insert_cast_row(&conn, "p1", "Olena");
+        insert_cast_row(&conn, "p1", "Taras");
+        let body = pipeline_steps(&conn, "p1").expect("pipeline");
+        let steps = body["steps"].as_array().expect("steps");
+        assert_eq!(
+            statuses(&body),
+            vec!["done", "done", "current", "blocked", "blocked", "blocked", "blocked"]
+        );
+        let hint = steps[2]["hint"].as_str().expect("hint");
+        assert!(hint.contains("2 still unmapped"), "hint: {hint}");
+        assert_eq!(steps[3]["hint"], steps[2]["hint"]);
+    }
+
+    #[test]
+    fn pipeline_review_queue_blocks_the_render_step() {
+        let conn = studio_db();
+        insert_project(&conn, "p1");
+        insert_cast_row(&conn, "p1", "Olena");
+        map_voice(&conn, "p1", "Olena");
+        mark_directed(&conn, "p1", "ready");
+        queue_review(&conn, "p1", "p1-chapter", "p1-segment");
+        let body = pipeline_steps(&conn, "p1").expect("pipeline");
+        let steps = body["steps"].as_array().expect("steps");
+        assert_eq!(
+            statuses(&body),
+            vec!["done", "done", "done", "done", "current", "blocked", "blocked"]
+        );
+        assert!(steps[4]["hint"]
+            .as_str()
+            .expect("hint")
+            .contains("1 waiting"));
+    }
+
+    #[test]
+    fn pipeline_fully_prepared_project_reaches_render_step() {
+        let conn = studio_db();
+        insert_project(&conn, "p1");
+        insert_cast_row(&conn, "p1", "Olena");
+        map_voice(&conn, "p1", "Olena");
+        mark_directed(&conn, "p1", "ready");
+        let body = pipeline_steps(&conn, "p1").expect("pipeline");
+        let steps = body["steps"].as_array().expect("steps");
+        assert_eq!(
+            statuses(&body),
+            vec!["done", "done", "done", "done", "done", "done", "current"]
+        );
+        assert_eq!(steps[6]["id"], json!("render"));
+        assert!(steps[6]["hint"].as_str().expect("hint").contains("1 left"));
+    }
+
+    #[test]
+    fn pipeline_rendered_and_exported_project_completes_every_step() {
+        let conn = studio_db();
+        insert_project(&conn, "p1");
+        insert_cast_row(&conn, "p1", "Olena");
+        map_voice(&conn, "p1", "Olena");
+        mark_directed(&conn, "p1", "ready");
+        conn.execute("UPDATE studio_segments SET state='completed'", [])
+            .expect("rendered clips");
+        conn.execute(
+            "UPDATE studio_projects SET export_state='ready' WHERE id='p1'",
+            [],
+        )
+        .expect("exported book");
+        let body = pipeline_steps(&conn, "p1").expect("pipeline");
+        assert_eq!(statuses(&body), vec!["done"; 7]);
+        let steps = body["steps"].as_array().expect("steps");
+        assert!(steps.iter().all(|step| step["hint"] == json!("")));
+    }
+
+    #[test]
+    fn pipeline_running_direction_shows_progress_hint() {
+        let conn = studio_db();
+        insert_project(&conn, "p1");
+        insert_cast_row(&conn, "p1", "Olena");
+        map_voice(&conn, "p1", "Olena");
+        mark_directed(&conn, "p1", "analyzing");
+        let body = pipeline_steps(&conn, "p1").expect("pipeline");
+        let steps = body["steps"].as_array().expect("steps");
+        assert_eq!(steps[3]["status"], json!("current"));
+        assert!(steps[3]["hint"].as_str().expect("hint").contains("running"));
+    }
+
+    #[test]
+    fn pipeline_unknown_project_answers_404() {
+        let conn = studio_db();
+        let error = pipeline_steps(&conn, "missing").expect_err("unknown project");
+        assert_eq!(error.0, StatusCode::NOT_FOUND);
+    }
+
+    #[test]
+    fn cast_mapping_payload_reflects_saved_overrides() {
+        let conn = studio_db();
+        insert_project(&conn, "p1");
+        insert_cast_row(&conn, "p1", "Olena");
+        insert_cast_row(&conn, "p1", "Taras");
+        map_voice(&conn, "p1", "Olena");
+        let mapping = cast_mapping(&conn, "p1").expect("cast mapping");
+        assert_eq!(mapping.len(), 2);
+        // Ordered by name: Olena before Taras.
+        assert_eq!(mapping[0]["name"], json!("Olena"));
+        assert_eq!(mapping[0]["mapped"], json!(true));
+        assert_eq!(mapping[0]["engine"], json!("engine"));
+        assert_eq!(mapping[0]["voice"], json!("voice"));
+        assert_eq!(mapping[1]["name"], json!("Taras"));
+        assert_eq!(mapping[1]["mapped"], json!(false));
+        assert_eq!(mapping[1]["engine"], Value::Null);
+        assert_eq!(mapping[1]["voice"], Value::Null);
     }
 }

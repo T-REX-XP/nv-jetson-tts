@@ -291,18 +291,8 @@
     <div class="header-actions">
       <button type="button" id="restore-project" class="outline" hidden>
         <svg class="icon"><use href="/icons.svg#archive" /></svg>Restore project</button
-      ><button
-        type="button"
-        id="suggest"
-        class="outline"
-        title="Analyze characters, emotions and sound cues"
-      >
-        <svg class="icon"><use href="/icons.svg#spark" /></svg>Direct book</button
       ><button type="button" id="cancel" class="outline">
-        <svg class="icon"><use href="/icons.svg#x" /></svg>Cancel queue</button
-      ><button type="button" id="render-all" class="primary">
-        <svg class="icon"><use href="/icons.svg#play" /></svg>Render all
-      </button>
+        <svg class="icon"><use href="/icons.svg#x" /></svg>Cancel queue</button>
     </div>
   </header>
   <p id="notice" class="notice" role="status" hidden></p>
@@ -325,40 +315,53 @@
         <span>Generation time</span><strong id="book-time">—</strong>
       </div>
     </div>
-    <div
-      class="tab-bar studio-tabs"
-      role="tablist"
-      aria-label="Project workspaces"
-    >
-      <button
-        type="button"
-        data-view="script"
-        role="tab"
-        aria-selected="true"
-        class="active"
-      >
-        <svg class="icon"><use href="/icons.svg#book" /></svg
-        ><span class="tab-long">Script &amp; clips</span
-        ><span class="tab-short">Script</span></button
-      ><button type="button" data-view="cast" role="tab" aria-selected="false">
-        <svg class="icon"><use href="/icons.svg#users" /></svg
-        ><span class="tab-long">Character voices</span
-        ><span class="tab-short">Cast</span></button
-      ><button type="button" data-view="sound" role="tab" aria-selected="false">
-        <svg class="icon"><use href="/icons.svg#sliders" /></svg
-        ><span class="tab-long">Sound design</span
-        ><span class="tab-short">Sound</span></button
-      ><button
-        type="button"
-        data-view="export"
-        role="tab"
-        aria-selected="false"
-      >
-        <svg class="icon"><use href="/icons.svg#download" /></svg
-        ><span>Export</span>
-      </button>
-    </div>
-    <div class="studio-layout" id="script-view" data-workspace="script">
+    <nav class="stepper" aria-label="Directing pipeline">
+      <ol class="stepper-steps">
+        <li class="stepper-item">
+          <button type="button" class="stepper-step" data-step="book">
+            <span class="stepper-marker">1</span>
+            <span class="stepper-title">Book &amp; chapters</span>
+          </button>
+        </li>
+        <li class="stepper-item">
+          <button type="button" class="stepper-step" data-step="cast">
+            <span class="stepper-marker">2</span>
+            <span class="stepper-title">Extract cast</span>
+          </button>
+        </li>
+        <li class="stepper-item">
+          <button type="button" class="stepper-step" data-step="voices">
+            <span class="stepper-marker">3</span>
+            <span class="stepper-title">Map voices</span>
+          </button>
+        </li>
+        <li class="stepper-item">
+          <button type="button" class="stepper-step" data-step="direction">
+            <span class="stepper-marker">4</span>
+            <span class="stepper-title">Direct</span>
+          </button>
+        </li>
+        <li class="stepper-item">
+          <button type="button" class="stepper-step" data-step="review">
+            <span class="stepper-marker">5</span>
+            <span class="stepper-title">Review</span>
+          </button>
+        </li>
+        <li class="stepper-item">
+          <button type="button" class="stepper-step" data-step="sound">
+            <span class="stepper-marker">6</span>
+            <span class="stepper-title">Sound design</span>
+          </button>
+        </li>
+        <li class="stepper-item">
+          <button type="button" class="stepper-step" data-step="render">
+            <span class="stepper-marker">7</span>
+            <span class="stepper-title">Render &amp; export</span>
+          </button>
+        </li>
+      </ol>
+    </nav>
+    <div class="studio-layout" id="script-view" data-step-panel="book">
       <section class="panel chapter-panel">
         <div class="studio-panel-header">
           <h2>Chapters</h2>
@@ -379,9 +382,6 @@
           <div class="row-actions">
             <button type="button" id="play-chapter" class="outline">
               <svg class="icon"><use href="/icons.svg#play" /></svg>Play
-            </button>
-            <button id="render-chapter" class="outline">
-              <svg class="icon"><use href="/icons.svg#play" /></svg>Render chapter
             </button>
           </div>
         </div>
@@ -478,10 +478,7 @@
               <button class="outline" type="submit" id="save">
                 <svg class="icon"><use href="/icons.svg#check" /></svg
                 >Save</button
-              ><button type="button" class="primary" id="render-clip">
-                <svg class="icon"><use href="/icons.svg#play" /></svg>Render
-                clip
-              </button>
+              >
             </div>
             <p class="clip-feedback" id="clip-feedback" aria-live="polite"></p>
           </form>
@@ -525,40 +522,7 @@
         </div>
       </section>
     </div>
-    <section
-      class="panel cast-panel"
-      id="cast-view"
-      data-workspace="cast"
-      hidden
-    >
-      <div class="panel-heading">
-        <div>
-          <h2>Character voices</h2>
-          <p id="direction-summary">
-            Direct a draft to detect characters, emotions and scenes.
-          </p>
-        </div>
-      </div>
-      <div class="direction-panel" id="direction-panel">
-        <div class="direction-controls">
-          <label>Provider<select id="direction-provider"></select></label>
-          <label>Model<select id="direction-model"></select></label>
-          <label>Scope<select id="direction-scope"></select></label>
-          <label id="direction-force-label" hidden
-            ><input type="checkbox" id="direction-force" /> Re-run (keep cast edits)</label
-          >
-          <button type="button" id="direction-compare" class="outline">
-            Compare side by side</button>
-          <label>Fixture<select id="direction-fixture"><option value="">None</option></select></label>
-        </div>
-        <p id="direction-purpose" class="muted"></p>
-        <div id="direction-compare-results" hidden></div>
-      </div>
-      <div class="cast-header">
-        <span>Character</span><span>Engine</span><span>Voice</span
-        ><span>Speed</span><span></span>
-      </div>
-      <div id="cast-list" class="cast-list"></div>
+    <section class="panel cast-panel" id="cast-view" data-step-panel="cast" hidden>
       <div class="panel-heading">
         <div>
           <h2>Cast table</h2>
@@ -631,6 +595,54 @@
           </div>
         </form>
       </div>
+    </section>
+    <section class="panel cast-panel" data-step-panel="voices" hidden>
+      <div class="panel-heading">
+        <div>
+          <h2>Character voices</h2>
+          <p id="direction-summary">
+            Direct a draft to detect characters, emotions and scenes.
+          </p>
+        </div>
+      </div>
+      <div class="cast-header">
+        <span>Character</span><span>Engine</span><span>Voice</span
+        ><span>Speed</span><span></span>
+      </div>
+      <div id="cast-list" class="cast-list"></div>
+    </section>
+    <section class="panel" data-step-panel="direction" hidden>
+      <div class="panel-heading">
+        <div>
+          <h2>Direct the book</h2>
+          <p>Attribute lines to characters and set emotions and scene cues.</p>
+        </div>
+        <button
+          type="button"
+          id="suggest"
+          class="primary"
+          title="Analyze characters, emotions and sound cues"
+        >
+          <svg class="icon"><use href="/icons.svg#spark" /></svg>Direct book
+        </button>
+      </div>
+      <div class="direction-panel" id="direction-panel">
+        <div class="direction-controls">
+          <label>Provider<select id="direction-provider"></select></label>
+          <label>Model<select id="direction-model"></select></label>
+          <label>Scope<select id="direction-scope"></select></label>
+          <label id="direction-force-label" hidden
+            ><input type="checkbox" id="direction-force" /> Re-run (keep cast edits)</label
+          >
+          <button type="button" id="direction-compare" class="outline">
+            Compare side by side</button>
+          <label>Fixture<select id="direction-fixture"><option value="">None</option></select></label>
+        </div>
+        <p id="direction-purpose" class="muted"></p>
+        <div id="direction-compare-results" hidden></div>
+      </div>
+    </section>
+    <section class="panel" data-step-panel="review" hidden>
       <div class="panel-heading">
         <div>
           <h2>Review queue</h2>
@@ -667,7 +679,7 @@
     <section
       class="panel sound-panel"
       id="sound-view"
-      data-workspace="sound"
+      data-step-panel="sound"
       hidden
     >
       <div class="panel-heading">
@@ -706,15 +718,15 @@
     <section
       class="panel export-panel"
       id="export-view"
-      data-workspace="export"
+      data-step-panel="render"
       hidden
     >
       <div class="panel-heading">
         <div>
-          <h2>Audiobook export</h2>
+          <h2>Render &amp; export</h2>
           <p>
-            Assemble the finished clips into a chaptered M4B with optional
-            soundtrack.
+            Render the remaining clips, then assemble the chaptered M4B with
+            optional soundtrack.
           </p>
         </div>
         <button id="export" class="primary">
@@ -722,6 +734,18 @@
         </button>
       </div>
       <div class="panel-body">
+        <div class="row-actions render-actions">
+          <button type="button" id="render-all" class="primary">
+            <svg class="icon"><use href="/icons.svg#play" /></svg>Render all
+          </button>
+          <button type="button" id="render-chapter" class="outline">
+            <svg class="icon"><use href="/icons.svg#play" /></svg>Render chapter
+          </button>
+          <button type="button" id="render-clip" class="outline">
+            <svg class="icon"><use href="/icons.svg#play" /></svg>Render clip
+          </button>
+        </div>
+        <p class="engine-hint" id="render-scope-note"></p>
         <div class="export-info" id="export-info">
           <p id="export-description"></p>
         </div>
@@ -739,5 +763,14 @@
         </div>
       </div>
     </section>
+    <div class="stepper-footer">
+      <button type="button" id="step-back" class="outline">
+        <svg class="icon"><use href="/icons.svg#arrow-left" /></svg>Back
+      </button>
+      <p id="step-hint" class="engine-hint" role="status"></p>
+      <button type="button" id="step-next" class="primary">
+        Next<svg class="icon"><use href="/icons.svg#arrow-right" /></svg>
+      </button>
+    </div>
   </section>
 </section>

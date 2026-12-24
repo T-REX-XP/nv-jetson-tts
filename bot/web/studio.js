@@ -10,7 +10,27 @@ let dirty = false,
   busy = false,
   refreshBusy = false;
 let projectId = null;
-let activeView = "script",
+/* Directing pipeline (openspec studio-directing-pipeline): the stepper
+   replaces the tab bar; per-step status comes from the server-computed
+   GET /api/studio/projects/{id}/pipeline endpoint. */
+const PIPELINE_STEPS = [
+  "book",
+  "cast",
+  "voices",
+  "direction",
+  "review",
+  "sound",
+  "render",
+];
+const LEGACY_VIEWS = {
+  script: "book",
+  cast: "cast",
+  sound: "sound",
+  export: "render",
+};
+let currentStep = "book",
+  pipeline = null,
+  pipelineBusy = false,
   editingProject = null,
   libraryKey = "";
 let directionProviders = [];
@@ -281,6 +301,7 @@ async function selectProject(id) {
   dirty = false;
   productionSignature = "";
   soundDirty = false;
+  pipeline = null;
   try {
     await refresh(true);
     drawLibrary();
@@ -288,25 +309,66 @@ async function selectProject(id) {
     notice(error.message);
   }
 }
-function setView(view) {
-  if (!["script", "cast", "sound", "export"].includes(view)) view = "script";
-  activeView = view;
-  for (const target of document.querySelectorAll("[data-workspace]"))
-    target.hidden = target.dataset.workspace !== view;
-  for (const button of document.querySelectorAll("[data-view]")) {
-    button.classList.toggle("active", button.dataset.view === view);
-    button.setAttribute("aria-selected", String(button.dataset.view === view));
+const stepStatus = (id) =>
+  (pipeline || []).find((step) => step.id === id) || null;
+async function loadPipeline() {
+  if (!projectId || pipelineBusy) return;
+  const id = projectId;
+  pipelineBusy = true;
+  try {
+    const data = await api("/projects/" + id + "/pipeline");
+    if (projectId !== id) return;
+    pipeline = Array.isArray(data.steps) ? data.steps : [];
+    drawStepper();
+  } catch {
+    /* keep the last known status; the next refresh retries */
+  } finally {
+    pipelineBusy = false;
   }
+}
+function drawStepper() {
+  for (const button of document.querySelectorAll("[data-step]")) {
+    const id = button.dataset.step,
+      status = stepStatus(id),
+      state = status ? status.status : "";
+    button.classList.toggle("done", state === "done");
+    button.classList.toggle("current", state === "current");
+    button.classList.toggle("blocked", state === "blocked");
+    button.classList.toggle("active", id === currentStep);
+    button.disabled = state === "blocked" && id !== currentStep;
+    const marker = button.querySelector(".stepper-marker");
+    if (marker)
+      marker.textContent =
+        state === "done" ? "✓" : String(PIPELINE_STEPS.indexOf(id) + 1);
+    if (id === currentStep) button.setAttribute("aria-current", "step");
+    else button.removeAttribute("aria-current");
+    button.title = status && status.hint ? status.hint : "";
+  }
+  const index = PIPELINE_STEPS.indexOf(currentStep),
+    next = PIPELINE_STEPS[index + 1],
+    nextStatus = next ? stepStatus(next) : null;
+  $("step-back").disabled = index <= 0;
+  $("step-next").disabled =
+    !next || Boolean(nextStatus && nextStatus.status === "blocked");
+  $("step-hint").textContent =
+    nextStatus && nextStatus.status === "blocked" ? nextStatus.hint : "";
+}
+function showStep(step) {
+  if (!PIPELINE_STEPS.includes(step)) step = "book";
+  currentStep = step;
+  for (const panel of document.querySelectorAll("[data-step-panel]"))
+    panel.hidden = panel.dataset.stepPanel !== step;
   if (projectId)
     history.replaceState(
       null,
       "",
       "/studio?project=" +
         encodeURIComponent(projectId) +
-        (view === "script" ? "" : "&view=" + view),
+        (step === "book" ? "" : "&step=" + step),
     );
-  if (view === "cast" && projectId && castLoadedFor !== projectId)
+  if (step === "cast" && projectId && castLoadedFor !== projectId)
     loadCastTable();
+  drawStepper();
 }
 async function refresh(force = false) {
   if (!projectId || refreshBusy) return;
@@ -325,6 +387,7 @@ async function refresh(force = false) {
     drawBook();
     if (force || !dirty) drawInspector(force);
     loadReviewQueue();
+    await loadPipeline();
   } finally {
     refreshBusy = false;
   }
@@ -425,7 +488,7 @@ function drawBook() {
   $("projects-view").hidden = true;
   $("editor-view").hidden = false;
   $("workbench").hidden = false;
-  setView(activeView);
+  showStep(currentStep);
   $("book-title").textContent = book.title;
   $("book-author").textContent = [
     book.author,
@@ -510,6 +573,7 @@ function drawBook() {
     !chapterClips().some((c) =>
       ["draft", "failed", "cancelled"].includes(c.state),
     );
+  if (!clipId) $("render-clip").disabled = true;
   $("play-chapter").disabled = !chapterClips().some(
     (c) => c.state === "completed",
   );
@@ -592,6 +656,13 @@ function drawBook() {
   );
   const chapter = book.chapters.find((c) => c.id === chapterId);
   $("chapter-title").textContent = chapter?.title || "Chapter";
+  const scopeClip = selected();
+  $("render-scope-note").textContent =
+    "Render chapter: " +
+    (chapter?.title || "—") +
+    " · Render clip: " +
+    (scopeClip ? "clip " + (scopeClip.ordinal + 1) : "—") +
+    " (chapter and clip are selected in step 1, Book & chapters).";
   $("chapter-summary").textContent =
     chapterClips().length +
     " clips · " +
@@ -723,18 +794,48 @@ function drawProduction() {
       " · ⚠ pinned voice offline for: " + warnings.join(", ") + " (plan voice used)";
   }
   $("direction-force-label").hidden = p.analysis_state !== "ready";
-  const signature = JSON.stringify([book.id, p.cast, locked]);
+  const signature = JSON.stringify([book.id, p.cast, book.cast_mapping, locked]);
   if (signature !== productionSignature) {
     productionSignature = signature;
+    /* Voice mapping rows: segment speakers plus extracted cast characters
+       (book.cast_mapping) so every cast row can be mapped before direction. */
+    const roles = p.cast.map((role) => ({ ...role, castOnly: false }));
+    const known = new Set(roles.map((role) => role.name));
+    const fallback =
+      p.cast.find((role) => role.name === "Narrator") || p.cast[0] || null;
+    for (const entry of Array.isArray(book.cast_mapping)
+      ? book.cast_mapping
+      : []) {
+      if (!entry.name || known.has(entry.name)) continue;
+      known.add(entry.name);
+      roles.push({
+        name: entry.name,
+        engine: entry.mapped ? entry.engine : fallback?.engine,
+        voice: entry.mapped ? entry.voice : fallback?.voice,
+        speed: entry.mapped ? entry.speed : fallback?.speed,
+        clips: 0,
+        mixed: false,
+        pinned: Boolean(entry.mapped),
+        castOnly: true,
+        mapped: Boolean(entry.mapped),
+      });
+    }
     $("cast-list").replaceChildren(
-      ...p.cast.map((role) => {
+      ...roles.map((role) => {
         const row = element("div", undefined, "cast-row");
         const label = element("div");
         label.append(
           element("strong", role.name),
           element(
             "small",
-            role.clips + " clips" + (role.mixed ? " · mixed voices" : "") + (role.pinned ? " · 📌 pinned" : ""),
+            role.castOnly
+              ? role.mapped
+                ? "cast character · voice mapped"
+                : "cast character · no voice mapped yet"
+              : role.clips +
+                  " clips" +
+                  (role.mixed ? " · mixed voices" : "") +
+                  (role.pinned ? " · 📌 pinned" : ""),
           ),
         );
         const eng = element("select"),
@@ -1713,6 +1814,7 @@ $("cast-table-form").onsubmit = async (event) => {
     castDirty = false;
     notice("Cast table saved.");
     await loadCastTable();
+    await loadPipeline();
   } catch (error) {
     showCastTableError(error.message);
   } finally {
@@ -1748,6 +1850,7 @@ $("cast-extract").onclick = () => {
       castDirty = false;
       notice("Cast extracted.");
       await loadCastTable();
+      await loadPipeline();
     } catch (error) {
       showCastTableError(error.message);
     } finally {
@@ -2022,7 +2125,10 @@ $("play-chapter").onclick = () => {
     clips.slice(1).map((clip) => clip.id),
   );
 };
-$("render-clip").onclick = () => queue({ segment_id: clipId });
+$("render-clip").onclick = () => {
+  if (!clipId) return notice("Select a clip in step 1 (Book & chapters) first.");
+  queue({ segment_id: clipId });
+};
 $("cancel").onclick = () =>
   action(() => api("/projects/" + projectId + "/cancel", {}));
 $("export").onclick = () =>
@@ -2122,12 +2228,14 @@ $("new-form").onsubmit = (event) => {
     });
     showNew(false);
     $("new-form").reset();
-    activeView = "script";
+    currentStep = "book";
+    pipeline = null;
     projectId = result.id;
     chapterId = null;
     clipId = null;
     dirty = false;
-    activeView = "script";
+    currentStep = "book";
+    pipeline = null;
   });
 };
 $("book-file").onchange = () => {
@@ -2143,7 +2251,8 @@ $("book-file").onchange = () => {
     chapterId = null;
     clipId = null;
     dirty = false;
-    activeView = "script";
+    currentStep = "book";
+    pipeline = null;
   });
   $("book-file").value = "";
 };
@@ -2167,8 +2276,19 @@ $("chapter-select").onchange = () => {
   drawBook();
   drawInspector(true);
 };
-for (const button of document.querySelectorAll("[data-view]"))
-  button.onclick = () => setView(button.dataset.view);
+for (const button of document.querySelectorAll("[data-step]"))
+  button.onclick = () => showStep(button.dataset.step);
+$("step-back").onclick = () => {
+  const index = PIPELINE_STEPS.indexOf(currentStep);
+  if (index > 0) showStep(PIPELINE_STEPS[index - 1]);
+};
+$("step-next").onclick = () => {
+  const next = PIPELINE_STEPS[PIPELINE_STEPS.indexOf(currentStep) + 1];
+  if (!next) return;
+  const status = stepStatus(next);
+  if (status && status.status === "blocked") return;
+  showStep(next);
+};
 function setStudioTab(tab) {
   const casting = tab === "casting";
   $("projects-section").hidden = casting;
@@ -2200,7 +2320,11 @@ window.addEventListener("beforeunload", (event) => {
     await Promise.all([loadDirectionProviders(), loadFixtures(), loadCasting()]);
     const params = new URLSearchParams(location.search),
       requested = params.get("project");
-    activeView = params.get("view") || "script";
+    const requestedStep =
+      params.get("step") || LEGACY_VIEWS[params.get("view")] || "book";
+    currentStep = PIPELINE_STEPS.includes(requestedStep)
+      ? requestedStep
+      : "book";
     if (requested) await selectProject(requested);
     else if (params.has("new")) showNew(true);
   } catch (error) {
