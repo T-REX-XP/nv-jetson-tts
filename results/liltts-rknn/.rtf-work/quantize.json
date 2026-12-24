@@ -1,0 +1,38 @@
+{
+  "source": "/opt/jetson-tts-worker/quality-lab/liltts/model.onnx",
+  "attempts": [
+    {
+      "tag": "default-ops",
+      "target": "/opt/jetson-tts-worker/quality-lab/liltts/model-int8.onnx",
+      "ok": true,
+      "seconds": 4.92,
+      "bytes": 42271704,
+      "sha256": "57380abaac6832a84200861860ddc083a9f692a8f644bb1fb142a2eb93b72d72"
+    },
+    {
+      "tag": "matmul-gemm-only",
+      "target": "/opt/jetson-tts-worker/quality-lab/liltts/model-int8-matmul.onnx",
+      "ok": true,
+      "seconds": 3.19,
+      "bytes": 43514235,
+      "sha256": "2cbba79c05093eda6394237a67f8bf8b3303d69bc64f92e837916fdc07f27093"
+    }
+  ],
+  "quantize_ok": true,
+  "environment": {
+    "machine": "aarch64",
+    "cpu_count": 8,
+    "python": "3.12.16",
+    "packages": {
+      "onnxruntime": "1.26.0",
+      "onnx": "1.18.0",
+      "onnxsim": "0.9.0",
+      "numpy": "1.26.4",
+      "rknn-toolkit2": "2.5.0",
+      "rknn_toolkit_lite2": null
+    },
+    "governor": "performance",
+    "mem_available_mb": 1396,
+    "peak_rss_mb": 682
+  }
+}

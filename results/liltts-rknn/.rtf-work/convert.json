@@ -1,0 +1,107 @@
+{
+  "attempts": [
+    {
+      "tag": "as-published-dynamic",
+      "model": "/opt/jetson-tts-worker/quality-lab/liltts/model.onnx",
+      "input_size_list": null,
+      "error": "ValueError: Traceback (most recent call last):\n  File \"rknn/api/rknn_log.py\", line 344, in rknn.api.rknn_log.error_catch_decorator.error_catch_wrapper\n  File \"rknn/api/rknn_base.py\", line 1655, in rknn.api.rknn_base.RKNNBase.load_onnx\n  File \"rknn/api/rknn_base.py\", line 771, in rknn.api.rknn_base.RKNNBase._create_ir_and_inputs_meta\n  File \"rknn/api/rknn_log.py\", line 95, in rknn.api.rknn_log.RKNNLog.e\nValueError: The input shape [1, 'tokens'] of 'tokens' is not support!\n                              Please set the 'inputs' / 'input_size_list' parameters of 'rknn.load_onnx', or set the 'dyanmic_input' parameter of 'rknn.config' to fix the input shape!\n",
+      "log_tail": "\rI Loading :   0%|                                                           | 0/388 [00:00<?, ?it/s]\rI Loading : 100%|##############################################| 388/388 [00:00<00:00, 27140.35it/s]\n"
+    },
+    {
+      "tag": "fixed-shape-512",
+      "model": "/opt/jetson-tts-worker/quality-lab/liltts/model.onnx",
+      "input_size_list": {
+        "tokens": [
+          1,
+          512
+        ],
+        "stress": [
+          1,
+          512
+        ],
+        "voice": [
+          1
+        ],
+        "speed": [
+          1
+        ],
+        "pitch_shift": [
+          1
+        ],
+        "pitch_range": [
+          1
+        ],
+        "style": [
+          1
+        ],
+        "style_strength": [
+          1
+        ],
+        "style_weights": [
+          1,
+          13
+        ]
+      },
+      "load_status": 0,
+      "error": "ValueError: Traceback (most recent call last):\n  File \"rknn/api/rknn_log.py\", line 344, in rknn.api.rknn_log.error_catch_decorator.error_catch_wrapper\n  File \"rknn/api/rknn_base.py\", line 2066, in rknn.api.rknn_base.RKNNBase.build\n  File \"rknn/api/graph_optimizer.py\", line 900, in rknn.api.graph_optimizer.GraphOptimizer.fold_constant\n  File \"rknn/api/graph_optimizer.py\", line 368, in rknn.api.graph_optimizer._dynamic_check\n  File \"rknn/api/rknn_log.py\", line 95, in rknn.api.rknn_log.RKNNLog.e\nValueError: The input 1 of Range('/Range_1') need to be constant! It will cause the graph to be a dynamic graph!\n                  Remove Range('/Range_1') manually and try again!\n",
+      "log_tail": "\rI Loading :   0%|                                                           | 0/388 [00:00<?, ?it/s]\rI Loading : 100%|##############################################| 388/388 [00:00<00:00, 25557.75it/s]\n\rI    FoldConstant :   0%|                                                  | 0/4421 [00:00<?, ?it/s]\rI    FoldConstant :   2%|6                                       | 68/4421 [00:00<00:06, 675.27it/s]\rI    FoldConstant :   3%|#2                                     | 145/4421 [00:00<00:05, 730.33it/s]\rI    FoldConstant :   5%|#9                                     | 219/4421 [00:00<00:10, 416.15it/s]\rI    FoldConstant :   6%|##4                                    | 280/4421 [00:00<00:08, 465.25it/s]\rI    FoldConstant :   8%|##9                                    | 336/4421 [00:00<00:08, 471.90it/s]\rI    FoldConstant :   9%|###4                                   | 396/4421 [00:00<00:07, 506.33it/s]\rI    FoldConstant :  10%|####                                   | 459/4421 [00:00<00:07, 540.17it/s]\rI    FoldConstant :  12%|####5                                  | 517/4421 [00:01<00:07, 517.68it/s]\rI    FoldConstant :  13%|#####1                                 | 589/4421 [00:01<00:06, 565.83it/s]\rI    FoldConstant :  15%|#####7                                 | 648/4421 [00:01<00:07, 484.87it/s]\rI    FoldConstant :  16%|######2                                | 703/4421 [00:01<00:07, 487.70it/s]\rI    FoldConstant :  17%|######6                                | 755/4421 [00:01<00:10, 348.90it/s]\rI    FoldConstant :  18%|#######1                               | 806/4421 [00:01<00:09, 377.63it/s]\rI    FoldConstant :  19%|#######4                               | 850/4421 [00:02<00:12, 294.07it/s]\rI    FoldConstant :  20%|#######9                               | 905/4421 [00:02<00:10, 343.82it/s]\rI    FoldConstant :  21%|########3                              | 947/4421 [00:02<00:12, 267.35it/s]\rI    FoldConstant :  23%|########6                             | 1008/4421 [00:02<00:10, 331.23it/s]\rI    FoldConstant :  24%|#########                             | 1050/4421 [00:02<00:12, 262.37it/s]\rI    FoldConstant :  25%|#########5                            | 1110/4421 [00:02<00:10, 324.55it/s]\rI    FoldConstant :  26%|#########9                            | 1152/4421 [00:03<00:13, 250.80it/s]\rI    FoldConstant :  27%|##########4                           | 1215/4421 [00:03<00:10, 315.93it/s]\rI    FoldConstant :  28%|##########8                           | 1257/4421 [00:03<00:12, 254.96it/s]\rI    FoldConstant :  30%|###########3                          | 1317/4421 [00:03<00:09, 315.39it/s]\rI    FoldConstant :  31%|###########6                          | 1359/4421 [00:03<00:12, 252.57it/s]\rI    FoldConstant :  32%|############1                         | 1419/4421 [00:03<00:09, 313.14it/s]\rI    FoldConstant :  33%|############5                         | 1461/4421 [00:04<00:10, 272.56it/s]\rI    FoldConstant :  35%|#############2                        | 1537/4421 [00:04<00:08, 337.35it/s]\rI    FoldConstant :  36%|#############6                        | 1592/4421 [00:04<00:07, 365.01it/s]\n"
+    },
+    {
+      "tag": "onnxsim-fixed-shape",
+      "model": "/opt/jetson-tts-worker/quality-lab/liltts/model-sim.onnx",
+      "input_size_list": {
+        "tokens": [
+          1,
+          512
+        ],
+        "stress": [
+          1,
+          512
+        ],
+        "voice": [
+          1
+        ],
+        "speed": [
+          1
+        ],
+        "pitch_shift": [
+          1
+        ],
+        "pitch_range": [
+          1
+        ],
+        "style": [
+          1
+        ],
+        "style_strength": [
+          1
+        ],
+        "style_weights": [
+          1,
+          13
+        ]
+      },
+      "load_status": 0,
+      "error": "ValueError: Traceback (most recent call last):\n  File \"rknn/api/rknn_log.py\", line 344, in rknn.api.rknn_log.error_catch_decorator.error_catch_wrapper\n  File \"rknn/api/rknn_base.py\", line 2066, in rknn.api.rknn_base.RKNNBase.build\n  File \"rknn/api/graph_optimizer.py\", line 900, in rknn.api.graph_optimizer.GraphOptimizer.fold_constant\n  File \"rknn/api/graph_optimizer.py\", line 368, in rknn.api.graph_optimizer._dynamic_check\n  File \"rknn/api/rknn_log.py\", line 95, in rknn.api.rknn_log.RKNNLog.e\nValueError: The input 1 of Range('/Range_1') need to be constant! It will cause the graph to be a dynamic graph!\n                  Remove Range('/Range_1') manually and try again!\n",
+      "log_tail": "\rI Loading :   0%|                                                           | 0/441 [00:00<?, ?it/s]\rI Loading : 100%|##############################################| 441/441 [00:00<00:00, 19314.26it/s]\n\rI    FoldConstant :   0%|                                                  | 0/4316 [00:00<?, ?it/s]\rI    FoldConstant :   2%|6                                       | 67/4316 [00:00<00:06, 661.51it/s]\rI    FoldConstant :   3%|#2                                     | 134/4316 [00:00<00:07, 587.60it/s]\rI    FoldConstant :   4%|#7                                     | 194/4316 [00:00<00:06, 591.06it/s]\rI    FoldConstant :   6%|##2                                    | 254/4316 [00:00<00:07, 562.08it/s]\rI    FoldConstant :   7%|##8                                    | 311/4316 [00:00<00:07, 542.19it/s]\rI    FoldConstant :   8%|###3                                   | 366/4316 [00:00<00:07, 499.97it/s]\rI    FoldConstant :  10%|###7                                   | 417/4316 [00:00<00:07, 498.63it/s]\rI    FoldConstant :  11%|####2                                  | 470/4316 [00:00<00:07, 506.88it/s]\rI    FoldConstant :  12%|####7                                  | 523/4316 [00:00<00:07, 512.69it/s]\rI    FoldConstant :  13%|#####2                                 | 576/4316 [00:01<00:07, 515.58it/s]\rI    FoldConstant :  15%|#####7                                 | 636/4316 [00:01<00:06, 539.57it/s]\rI    FoldConstant :  16%|######2                                | 691/4316 [00:01<00:06, 524.07it/s]\rI    FoldConstant :  17%|######7                                | 746/4316 [00:01<00:06, 528.23it/s]\rI    FoldConstant :  19%|#######2                               | 800/4316 [00:01<00:06, 525.76it/s]\rI    FoldConstant :  20%|#######7                               | 853/4316 [00:01<00:09, 362.09it/s]\rI    FoldConstant :  21%|########2                              | 913/4316 [00:01<00:08, 409.94it/s]\rI    FoldConstant :  22%|########7                              | 964/4316 [00:01<00:07, 433.02it/s]\rI    FoldConstant :  24%|########9                             | 1019/4316 [00:02<00:07, 462.00it/s]\rI    FoldConstant :  25%|#########4                            | 1071/4316 [00:02<00:06, 476.88it/s]\rI    FoldConstant :  26%|#########9                            | 1134/4316 [00:02<00:06, 518.16it/s]\rI    FoldConstant :  28%|##########5                           | 1201/4316 [00:02<00:06, 511.44it/s]\rI    FoldConstant :  29%|###########                           | 1253/4316 [00:02<00:06, 506.40it/s]\n"
+    }
+  ],
+  "conversion_ok": false,
+  "rknn_path": null,
+  "environment": {
+    "machine": "aarch64",
+    "cpu_count": 8,
+    "python": "3.12.16",
+    "packages": {
+      "onnxruntime": "1.26.0",
+      "onnx": "1.18.0",
+      "onnxsim": "0.9.0",
+      "numpy": "1.26.4",
+      "rknn-toolkit2": "2.5.0",
+      "rknn_toolkit_lite2": null
+    },
+    "governor": "performance",
+    "mem_available_mb": 4172,
+    "peak_rss_mb": 1030
+  }
+}

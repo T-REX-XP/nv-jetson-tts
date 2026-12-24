@@ -289,11 +289,15 @@ def cmd_quantize(args):
     from onnxruntime.quantization import QuantType, quantize_dynamic
 
     source = args.model_dir / "model.onnx"
-    target = args.model_dir / "model-int8.onnx"
-    report = {"source": str(source), "target": str(target), "attempts": []}
-    for tag, kwargs in (("default-ops", {}),
-                        ("matmul-gemm-only", {"op_types_to_quantize": ["MatMul", "Gemm"]})):
-        entry = {"tag": tag}
+    report = {"source": str(source), "attempts": []}
+    # default-ops quantizes Conv too -> ConvInteger, which the production ORT
+    # CPU build may not implement; matmul-gemm-only keeps every conv in fp32.
+    for tag, filename, kwargs in (
+            ("default-ops", "model-int8.onnx", {}),
+            ("matmul-gemm-only", "model-int8-matmul.onnx",
+             {"op_types_to_quantize": ["MatMul", "Gemm"]})):
+        target = args.model_dir / filename
+        entry = {"tag": tag, "target": str(target)}
         started = time.monotonic()
         try:
             quantize_dynamic(str(source), str(target), weight_type=QuantType.QInt8, **kwargs)
@@ -301,12 +305,10 @@ def cmd_quantize(args):
             entry["seconds"] = round(time.monotonic() - started, 2)
             entry["bytes"] = target.stat().st_size
             entry["sha256"] = sha256(target)
-            report["attempts"].append(entry)
-            break
         except Exception as error:
             entry["ok"] = False
             entry["error"] = f"{type(error).__name__}: {error}"
-            report["attempts"].append(entry)
+        report["attempts"].append(entry)
     report["quantize_ok"] = any(e.get("ok") for e in report["attempts"])
     report["environment"] = environment()
     save_json(work_dir(args.out) / "quantize.json", report)
@@ -410,6 +412,22 @@ def rknn_runner(model_path, convert, output_names):
 
 
 def cmd_bench(args):
+    try:
+        run_bench(args)
+    except Exception as error:
+        import traceback
+        work = work_dir(args.out)
+        save_json(work / f"bench-{args.tag}.json",
+                  {"variant": args.variant, "tag": args.tag,
+                   "error": f"{type(error).__name__}: {error}",
+                   "traceback_tail": traceback.format_exc()[-LOG_TAIL:],
+                   "environment": environment()})
+        print(json.dumps({"variant": args.variant, "tag": args.tag,
+                          "error": f"{type(error).__name__}: {error}"}, ensure_ascii=False))
+        raise SystemExit(1)
+
+
+def run_bench(args):
     import numpy as np
 
     sys.path.insert(0, str(args.liltts_src))
@@ -428,15 +446,16 @@ def cmd_bench(args):
     if args.variant == "ort-cpu":
         run, engine = ort_runner(args.model_dir / "model.onnx", args.threads)
     elif args.variant == "int8-ort":
-        run, engine = ort_runner(args.model_dir / "model-int8.onnx", args.threads)
+        run, engine = ort_runner(Path(args.int8_model), args.threads)
     else:
         rknn_path = args.rknn_model or (convert or {}).get("rknn_path")
         if not rknn_path:
             raise SystemExit("no converted .rknn (run convert first)")
         run, engine = rknn_runner(Path(rknn_path), convert, output_names)
     engine["variant"] = args.variant
+    engine["tag"] = args.tag
 
-    report = {"variant": args.variant, "engine": engine, "voice": args.voice,
+    report = {"variant": args.variant, "tag": args.tag, "engine": engine, "voice": args.voice,
               "style": args.style, "speed": args.speed, "sample_rate": rate,
               "threads": args.threads, "repeats": args.repeats,
               "environment": environment(), "paragraphs": []}
@@ -485,25 +504,93 @@ def cmd_bench(args):
                          "inference_rtf": round(wall_run / seconds, 3)})
             all_rtfs.append(runs[-1]["rtf"])
             all_inference_rtfs.append(runs[-1]["inference_rtf"])
-        write_wav(args.out.parent / f"{name}-{args.variant}-repeat.wav", audio, rate)
+        write_wav(args.out.parent / f"{name}-{args.tag}-repeat.wav", audio, rate)
         report["paragraphs"].append({"name": name, "chars": len(text), "tokens": tokens,
                                      "audio_seconds": round(audio.size / rate, 3),
                                      "repeats": runs,
                                      "median_rtf": round(statistics.median(r["rtf"] for r in runs), 3),
                                      "median_inference_rtf": round(
                                          statistics.median(r["inference_rtf"] for r in runs), 3),
-                                     "sample_wav": f"{name}-{args.variant}-repeat.wav"})
-        save_json(work / f"bench-{args.variant}.json", report)  # checkpoint per paragraph
+                                     "sample_wav": f"{name}-{args.tag}-repeat.wav"})
+        save_json(work / f"bench-{args.tag}.json", report)  # checkpoint per paragraph
     report["median_rtf"] = round(statistics.median(all_rtfs), 3)
     report["median_inference_rtf"] = round(statistics.median(all_inference_rtfs), 3)
     report["max_rtf"] = max(all_rtfs)
     report["environment"] = environment()
-    save_json(work / f"bench-{args.variant}.json", report)
-    print(json.dumps({"variant": args.variant, "median_rtf": report["median_rtf"],
+    save_json(work / f"bench-{args.tag}.json", report)
+    print(json.dumps({"variant": args.variant, "tag": args.tag, "median_rtf": report["median_rtf"],
                       "median_inference_rtf": report["median_inference_rtf"]}, ensure_ascii=False))
 
 
 # --- report ------------------------------------------------------------------------------
+
+
+def read_wav_samples(path):
+    """Mono 16-bit PCM WAV -> list of floats in [-1, 1]."""
+    import array
+    with wave.open(str(path), "rb") as handle:
+        frames = handle.getnframes()
+        data = array.array("h")
+        data.frombytes(handle.readframes(frames))
+    return [sample / 32768.0 for sample in data]
+
+
+def envelope(samples, frame=240):
+    """10 ms RMS envelope at 24 kHz (robust to small misalignment)."""
+    import math
+    return [math.sqrt(sum(v * v for v in samples[i:i + frame]) / frame)
+            for i in range(0, len(samples) - frame, frame)]
+
+
+def correlation(x, y):
+    n = min(len(x), len(y))
+    if n == 0:
+        return None
+    x, y = x[:n], y[:n]
+    mx, my = sum(x) / n, sum(y) / n
+    cov = sum((a - mx) * (b - my) for a, b in zip(x, y))
+    vx = sum((a - mx) ** 2 for a in x)
+    vy = sum((b - my) ** 2 for b in y)
+    return round(cov / (vx * vy) ** 0.5, 4) if vx * vy > 0 else None
+
+
+def quality_report(out_dir, benches):
+    """Waveform agreement of each variant's sample WAV against the ort-cpu
+    reference for the same paragraph (script-generated from the saved WAVs)."""
+    import math
+    reference = benches.get("ort-cpu")
+    if not reference:
+        return None
+    quality = {}
+    for paragraph in reference.get("paragraphs", []):
+        name = paragraph["name"]
+        ref_path = out_dir / paragraph.get("sample_wav", "")
+        if not ref_path.exists():
+            continue
+        ref = read_wav_samples(ref_path)
+        ref_env = envelope(ref)
+        ref_peak = max(abs(v) for v in ref) if ref else 0.0
+        ref_rms = math.sqrt(sum(v * v for v in ref) / len(ref)) if ref else 0.0
+        entry = {"reference": "ort-cpu", "reference_peak": round(ref_peak, 4),
+                 "reference_rms": round(ref_rms, 5), "variants": {}}
+        for tag, data in benches.items():
+            if tag == "ort-cpu":
+                continue
+            match = next((p for p in data.get("paragraphs", []) if p["name"] == name), None)
+            if not match or not (out_dir / match.get("sample_wav", "")).exists():
+                continue
+            other = read_wav_samples(out_dir / match["sample_wav"])
+            peak = max(abs(v) for v in other) if other else 0.0
+            rms = math.sqrt(sum(v * v for v in other) / len(other)) if other else 0.0
+            entry["variants"][tag] = {
+                "sample_correlation": correlation(ref, other),
+                "envelope_correlation": correlation(ref_env, envelope(other)),
+                "peak": round(peak, 4), "rms": round(rms, 5),
+                "peak_ratio_vs_reference": round(peak / ref_peak, 4) if ref_peak else None,
+                "audio_seconds": match.get("audio_seconds"),
+            }
+        quality[name] = entry
+    return quality
 
 
 def cmd_report(args):
@@ -512,18 +599,20 @@ def cmd_report(args):
     convert = load_json(work / "convert.json")
     quantize = load_json(work / "quantize.json")
     benches = {}
-    for variant in ("ort-cpu", "rknn", "int8-ort"):
-        data = load_json(work / f"bench-{variant}.json")
-        if data and "median_rtf" in data:
-            benches[variant] = data
+    for path in sorted(work.glob("bench-*.json")):
+        data = load_json(path)
+        if data:
+            benches[data.get("tag", path.stem.removeprefix("bench-"))] = data
 
     ort = benches.get("ort-cpu")
     rknn = benches.get("rknn")
-    int8 = benches.get("int8-ort")
+    int8_ok = [data for tag, data in benches.items()
+               if tag.startswith("int8") and "median_rtf" in data]
+    int8 = int8_ok[0] if int8_ok else None
     conversion_ok = bool(convert and convert.get("conversion_ok"))
-    rknn_ran = rknn is not None
+    rknn_ran = rknn is not None and "median_rtf" in rknn
     gate_ratio = None
-    if ort and rknn:
+    if ort and "median_rtf" in ort and rknn_ran:
         gate_ratio = round(rknn["median_rtf"] / ort["median_rtf"], 4)
     passed = conversion_ok and rknn_ran and gate_ratio is not None and gate_ratio <= GATE_RATIO
     decision = "PROCEED" if passed else "STOP"
@@ -543,8 +632,8 @@ def cmd_report(args):
                  "decision": decision, "reason": reason,
                  "conversion_ok": conversion_ok, "rknn_benchmarked": rknn_ran,
                  "rknn_to_ort_ratio": gate_ratio,
-                 "ort_cpu_median_rtf": ort["median_rtf"] if ort else None,
-                 "rknn_median_rtf": rknn["median_rtf"] if rknn else None,
+                 "ort_cpu_median_rtf": ort.get("median_rtf") if ort else None,
+                 "rknn_median_rtf": rknn.get("median_rtf") if rknn_ran else None,
                  "int8_ort_median_rtf": int8["median_rtf"] if int8 else None},
         "production_preprocessing": {
             "frontend": "liltts GitHub rev d8733ce1f804728e520334f62e468b21a3ba8883 src/ on sys.path; "
@@ -565,10 +654,11 @@ def cmd_report(args):
         "inspection": inspect,
         "conversion": convert,
         "quantization": quantize,
-        "variants": {name: {k: data[k] for k in ("variant", "engine", "voice", "style", "speed",
+        "quality": quality_report(args.out.parent, benches),
+        "variants": {name: {k: data[k] for k in ("variant", "tag", "engine", "voice", "style", "speed",
                                                  "sample_rate", "threads", "median_rtf",
                                                  "median_inference_rtf", "max_rtf", "paragraphs",
-                                                 "environment") if k in data}
+                                                 "error", "traceback_tail", "environment") if k in data}
                      for name, data in benches.items()},
     }
     args.out.parent.mkdir(parents=True, exist_ok=True)
@@ -585,14 +675,30 @@ def write_readme(path, report):
              "| variant | median RTF | median inference RTF | max RTF |",
              "|---|---|---|---|"]
     for name, data in report["variants"].items():
-        lines.append(f"| {name} | {data['median_rtf']} | {data['median_inference_rtf']} | {data['max_rtf']} |")
+        if "median_rtf" in data:
+            lines.append(f"| {name} | {data['median_rtf']} | {data['median_inference_rtf']} | {data['max_rtf']} |")
+        else:
+            lines.append(f"| {name} | FAILED | - | - |")
     lines += ["", "| variant | paragraph | tokens | audio s | repeats (RTF) | median RTF |",
               "|---|---|---|---|---|---|"]
     for name, data in report["variants"].items():
-        for p in data["paragraphs"]:
+        for p in data.get("paragraphs", []):
             repeats = ", ".join(str(r["rtf"]) for r in p["repeats"])
             lines.append(f"| {name} | {p['name']} | {p['tokens']} | {p['audio_seconds']} | "
                          f"{repeats} | {p['median_rtf']} |")
+    for name, data in report["variants"].items():
+        if "error" in data:
+            lines += ["", f"## {name} failed", "", f"`{data['error']}`", ""]
+    quality = report.get("quality") or {}
+    if quality:
+        lines += ["", "## Waveform agreement vs the ort-cpu reference (from the sample WAVs)", "",
+                  "| paragraph | variant | sample corr | envelope corr | peak | peak ratio |",
+                  "|---|---|---|---|---|---|"]
+        for name, entry in quality.items():
+            for tag, q in entry["variants"].items():
+                lines.append(f"| {name} | {tag} | {q['sample_correlation']} | "
+                             f"{q['envelope_correlation']} | {q['peak']} | "
+                             f"{q['peak_ratio_vs_reference']} |")
     conv = report.get("conversion") or {}
     if conv.get("attempts"):
         lines += ["", "## Conversion attempts (verbatim statuses)", ""]
@@ -633,9 +739,13 @@ def main():
 
     bench = sub.add_parser("bench", parents=[common])
     bench.add_argument("--variant", required=True, choices=("ort-cpu", "rknn", "int8-ort"))
+    bench.add_argument("--tag", default=None,
+                       help="evidence tag (default: the variant name); work file bench-<tag>.json")
     bench.add_argument("--liltts-src", type=Path,
                        default=Path("/opt/jetson-tts-worker/quality-lab/liltts/liltts-src/src"))
     bench.add_argument("--rknn-model", default=None, help="explicit .rknn path (default: from convert.json)")
+    bench.add_argument("--int8-model", default=None,
+                       help="explicit int8 ONNX path (default: <model-dir>/model-int8.onnx)")
     bench.add_argument("--threads", type=int, default=4)
     bench.add_argument("--repeats", type=int, default=3)
     bench.add_argument("--voice", default="Siren")
@@ -650,6 +760,11 @@ def main():
     sub.add_parser("report", parents=[common]).set_defaults(stage="report")
 
     args = parser.parse_args()
+    if args.stage == "bench":
+        if args.tag is None:
+            args.tag = args.variant
+        if args.int8_model is None:
+            args.int8_model = str(args.model_dir / "model-int8.onnx")
     if args.stage == "inspect":
         cmd_inspect(args)
     elif args.stage == "convert":

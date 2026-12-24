@@ -1,0 +1,135 @@
+{
+  "variant": "int8-ort",
+  "tag": "int8-ort-matmul",
+  "engine": {
+    "engine": "onnxruntime",
+    "model": "/opt/jetson-tts-worker/quality-lab/liltts/model-int8-matmul.onnx",
+    "providers": [
+      "CPUExecutionProvider"
+    ],
+    "threads": 4,
+    "variant": "int8-ort",
+    "tag": "int8-ort-matmul"
+  },
+  "voice": "Siren",
+  "style": "neutral",
+  "speed": 1.0,
+  "sample_rate": 24000,
+  "threads": 4,
+  "repeats": 3,
+  "environment": {
+    "machine": "aarch64",
+    "cpu_count": 8,
+    "python": "3.12.16",
+    "packages": {
+      "onnxruntime": "1.22.1",
+      "onnx": null,
+      "onnxsim": null,
+      "numpy": "1.26.4",
+      "rknn-toolkit2": null,
+      "rknn_toolkit_lite2": "2.5.0"
+    },
+    "governor": "performance",
+    "mem_available_mb": 753,
+    "peak_rss_mb": 954
+  },
+  "paragraphs": [
+    {
+      "name": "war-prologue",
+      "chars": 471,
+      "tokens": 451,
+      "audio_seconds": 30.965,
+      "repeats": [
+        {
+          "repeat": 0,
+          "wall_seconds": 3.239,
+          "inference_seconds": 3.231,
+          "frontend_seconds": 0.008,
+          "audio_seconds": 30.965,
+          "audio_samples": 743168,
+          "audio_samples_raw": 743168,
+          "padded_output_trimmed": false,
+          "rtf": 0.105,
+          "inference_rtf": 0.104
+        },
+        {
+          "repeat": 1,
+          "wall_seconds": 3.19,
+          "inference_seconds": 3.183,
+          "frontend_seconds": 0.008,
+          "audio_seconds": 30.965,
+          "audio_samples": 743168,
+          "audio_samples_raw": 743168,
+          "padded_output_trimmed": false,
+          "rtf": 0.103,
+          "inference_rtf": 0.103
+        },
+        {
+          "repeat": 2,
+          "wall_seconds": 3.195,
+          "inference_seconds": 3.187,
+          "frontend_seconds": 0.008,
+          "audio_seconds": 30.965,
+          "audio_samples": 743168,
+          "audio_samples_raw": 743168,
+          "padded_output_trimmed": false,
+          "rtf": 0.103,
+          "inference_rtf": 0.103
+        }
+      ],
+      "median_rtf": 0.103,
+      "median_inference_rtf": 0.103,
+      "sample_wav": "war-prologue-int8-ort-matmul-repeat.wav"
+    },
+    {
+      "name": "explicit-tags-joined",
+      "chars": 298,
+      "tokens": 282,
+      "audio_seconds": 23.872,
+      "repeats": [
+        {
+          "repeat": 0,
+          "wall_seconds": 2.268,
+          "inference_seconds": 2.262,
+          "frontend_seconds": 0.005,
+          "audio_seconds": 23.872,
+          "audio_samples": 572928,
+          "audio_samples_raw": 572928,
+          "padded_output_trimmed": false,
+          "rtf": 0.095,
+          "inference_rtf": 0.095
+        },
+        {
+          "repeat": 1,
+          "wall_seconds": 2.272,
+          "inference_seconds": 2.266,
+          "frontend_seconds": 0.005,
+          "audio_seconds": 23.872,
+          "audio_samples": 572928,
+          "audio_samples_raw": 572928,
+          "padded_output_trimmed": false,
+          "rtf": 0.095,
+          "inference_rtf": 0.095
+        },
+        {
+          "repeat": 2,
+          "wall_seconds": 2.276,
+          "inference_seconds": 2.271,
+          "frontend_seconds": 0.005,
+          "audio_seconds": 23.872,
+          "audio_samples": 572928,
+          "audio_samples_raw": 572928,
+          "padded_output_trimmed": false,
+          "rtf": 0.095,
+          "inference_rtf": 0.095
+        }
+      ],
+      "median_rtf": 0.095,
+      "median_inference_rtf": 0.095,
+      "sample_wav": "explicit-tags-joined-int8-ort-matmul-repeat.wav"
+    }
+  ],
+  "median_rtf": 0.099,
+  "median_inference_rtf": 0.099,
+  "max_rtf": 0.105
+}

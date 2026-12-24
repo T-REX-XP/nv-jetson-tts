@@ -1,0 +1,185 @@
+{
+  "model": "/opt/jetson-tts-worker/quality-lab/liltts/model.onnx",
+  "model_sha256": "8f78004735d0f3f1d068b3f2dfcdc881b2191f4e38458f06c66c176fee5ea05d",
+  "model_bytes": 73892291,
+  "ir_version": 8,
+  "opset_imports": [
+    {
+      "domain": "",
+      "version": 17
+    }
+  ],
+  "producer": "pytorch",
+  "producer_version": "2.11.0",
+  "nodes": 6277,
+  "initializers": 388,
+  "op_counts": {
+    "Constant": 1856,
+    "Add": 649,
+    "Mul": 557,
+    "MatMul": 299,
+    "Reshape": 285,
+    "Transpose": 273,
+    "Slice": 248,
+    "Concat": 233,
+    "Unsqueeze": 227,
+    "Shape": 195,
+    "Squeeze": 172,
+    "Identity": 156,
+    "LayerNormalization": 130,
+    "Div": 123,
+    "Cast": 103,
+    "Conv": 88,
+    "Erf": 88,
+    "Split": 73,
+    "Mod": 71,
+    "Gemm": 70,
+    "Sqrt": 69,
+    "Sub": 55,
+    "Gather": 47,
+    "ConstantOfShape": 24,
+    "Softmax": 23,
+    "And": 17,
+    "Greater": 16,
+    "Clip": 16,
+    "Cos": 14,
+    "Sin": 14,
+    "ReduceSum": 12,
+    "Where": 11,
+    "Sigmoid": 10,
+    "Range": 6,
+    "Equal": 6,
+    "Not": 5,
+    "GatherElements": 5,
+    "Abs": 4,
+    "CumSum": 4,
+    "ReduceL2": 3,
+    "Pad": 3,
+    "ReduceMean": 2,
+    "Exp": 2,
+    "Or": 2,
+    "ConvTranspose": 2,
+    "OneHot": 1,
+    "ReduceMax": 1,
+    "ReduceMin": 1,
+    "Less": 1,
+    "Round": 1,
+    "LessOrEqual": 1,
+    "Log": 1,
+    "Expand": 1,
+    "GreaterOrEqual": 1
+  },
+  "inputs": [
+    {
+      "name": "tokens",
+      "dtype": "INT64",
+      "shape": [
+        1,
+        "tokens"
+      ]
+    },
+    {
+      "name": "stress",
+      "dtype": "INT64",
+      "shape": [
+        1,
+        "tokens"
+      ]
+    },
+    {
+      "name": "voice",
+      "dtype": "INT64",
+      "shape": [
+        1
+      ]
+    },
+    {
+      "name": "speed",
+      "dtype": "FLOAT",
+      "shape": [
+        "one_or_tokens"
+      ]
+    },
+    {
+      "name": "pitch_shift",
+      "dtype": "FLOAT",
+      "shape": [
+        1
+      ]
+    },
+    {
+      "name": "pitch_range",
+      "dtype": "FLOAT",
+      "shape": [
+        1
+      ]
+    },
+    {
+      "name": "style",
+      "dtype": "INT64",
+      "shape": [
+        1
+      ]
+    },
+    {
+      "name": "style_strength",
+      "dtype": "FLOAT",
+      "shape": [
+        1
+      ]
+    },
+    {
+      "name": "style_weights",
+      "dtype": "FLOAT",
+      "shape": [
+        1,
+        13
+      ]
+    }
+  ],
+  "outputs": [
+    {
+      "name": "audio",
+      "dtype": "FLOAT",
+      "shape": [
+        1,
+        "samples"
+      ]
+    },
+    {
+      "name": "durations",
+      "dtype": "INT64",
+      "shape": [
+        1,
+        "tokens"
+      ]
+    }
+  ],
+  "dynamic_inputs": [
+    "tokens",
+    "stress",
+    "speed"
+  ],
+  "environment": {
+    "machine": "aarch64",
+    "cpu_count": 8,
+    "python": "3.12.16",
+    "packages": {
+      "onnxruntime": "1.26.0",
+      "onnx": "1.18.0",
+      "onnxsim": "0.9.0",
+      "numpy": "1.26.4",
+      "rknn-toolkit2": "2.5.0",
+      "rknn_toolkit_lite2": null
+    },
+    "governor": "performance",
+    "mem_available_mb": 4423,
+    "peak_rss_mb": 189
+  },
+  "onnxsim": {
+    "ok": true,
+    "seconds": 3.88,
+    "simplified_nodes": 4346,
+    "path": "/opt/jetson-tts-worker/quality-lab/liltts/model-sim.onnx"
+  }
+}

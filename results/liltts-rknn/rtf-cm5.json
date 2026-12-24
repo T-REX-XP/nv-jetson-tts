@@ -1,0 +1,682 @@
+{
+  "change": "openspec/changes/liltts-rknn-cm5 (task group 1 spike)",
+  "gate": {
+    "rule": "conversion succeeds AND RKNN median RTF <= 0.5x ORT-CPU median",
+    "decision": "STOP",
+    "reason": "ONNX -> RKNN conversion failed (see convert attempts: unsupported ops/errors verbatim)",
+    "conversion_ok": false,
+    "rknn_benchmarked": false,
+    "rknn_to_ort_ratio": null,
+    "ort_cpu_median_rtf": 0.115,
+    "rknn_median_rtf": null,
+    "int8_ort_median_rtf": 0.099
+  },
+  "production_preprocessing": {
+    "frontend": "liltts GitHub rev d8733ce1f804728e520334f62e468b21a3ba8883 src/ on sys.path; stress_lite.install(gzip.decompress(stress.bin.gz)); phonemize(text).ids/.stress",
+    "feed": "tokens/stress int64 [1,N]; voice int64 [1] (Siren=0); speed 1.0; pitch_shift 0.0; pitch_range 1.0; style int64 [1] (0=neutral); style_strength 1.0; style_weights float32 zeros [1,13]",
+    "run": "session.run(['audio'], feed)[0].reshape(-1); sample_rate 24000",
+    "ort_session": "intra_op 4 threads, inter_op 1, allow_spinning=0, CPUExecutionProvider",
+    "limits": "max_tokens 512 (fixtures fit one utterance: 451 + 282 tokens); production worker chunks longer text at 150 tokens (bot/tts_worker.py split_text)",
+    "source": "bot/tts_worker.py synthesize/chunks + src/benchmarks/benchmark.py load_model"
+  },
+  "model": {
+    "dir": "/opt/jetson-tts-worker/quality-lab/liltts",
+    "model_onnx_sha256": "8f78004735d0f3f1d068b3f2dfcdc881b2191f4e38458f06c66c176fee5ea05d",
+    "hf_revision": "b90c3b40bf8aa8c42d68a0ba4537e8d06c985d84 (web subfolder)",
+    "liltts_src_revision": "d8733ce1f804728e520334f62e468b21a3ba8883"
+  },
+  "inspection": {
+    "model": "/opt/jetson-tts-worker/quality-lab/liltts/model.onnx",
+    "model_sha256": "8f78004735d0f3f1d068b3f2dfcdc881b2191f4e38458f06c66c176fee5ea05d",
+    "model_bytes": 73892291,
+    "ir_version": 8,
+    "opset_imports": [
+      {
+        "domain": "",
+        "version": 17
+      }
+    ],
+    "producer": "pytorch",
+    "producer_version": "2.11.0",
+    "nodes": 6277,
+    "initializers": 388,
+    "op_counts": {
+      "Constant": 1856,
+      "Add": 649,
+      "Mul": 557,
+      "MatMul": 299,
+      "Reshape": 285,
+      "Transpose": 273,
+      "Slice": 248,
+      "Concat": 233,
+      "Unsqueeze": 227,
+      "Shape": 195,
+      "Squeeze": 172,
+      "Identity": 156,
+      "LayerNormalization": 130,
+      "Div": 123,
+      "Cast": 103,
+      "Conv": 88,
+      "Erf": 88,
+      "Split": 73,
+      "Mod": 71,
+      "Gemm": 70,
+      "Sqrt": 69,
+      "Sub": 55,
+      "Gather": 47,
+      "ConstantOfShape": 24,
+      "Softmax": 23,
+      "And": 17,
+      "Greater": 16,
+      "Clip": 16,
+      "Cos": 14,
+      "Sin": 14,
+      "ReduceSum": 12,
+      "Where": 11,
+      "Sigmoid": 10,
+      "Range": 6,
+      "Equal": 6,
+      "Not": 5,
+      "GatherElements": 5,
+      "Abs": 4,
+      "CumSum": 4,
+      "ReduceL2": 3,
+      "Pad": 3,
+      "ReduceMean": 2,
+      "Exp": 2,
+      "Or": 2,
+      "ConvTranspose": 2,
+      "OneHot": 1,
+      "ReduceMax": 1,
+      "ReduceMin": 1,
+      "Less": 1,
+      "Round": 1,
+      "LessOrEqual": 1,
+      "Log": 1,
+      "Expand": 1,
+      "GreaterOrEqual": 1
+    },
+    "inputs": [
+      {
+        "name": "tokens",
+        "dtype": "INT64",
+        "shape": [
+          1,
+          "tokens"
+        ]
+      },
+      {
+        "name": "stress",
+        "dtype": "INT64",
+        "shape": [
+          1,
+          "tokens"
+        ]
+      },
+      {
+        "name": "voice",
+        "dtype": "INT64",
+        "shape": [
+          1
+        ]
+      },
+      {
+        "name": "speed",
+        "dtype": "FLOAT",
+        "shape": [
+          "one_or_tokens"
+        ]
+      },
+      {
+        "name": "pitch_shift",
+        "dtype": "FLOAT",
+        "shape": [
+          1
+        ]
+      },
+      {
+        "name": "pitch_range",
+        "dtype": "FLOAT",
+        "shape": [
+          1
+        ]
+      },
+      {
+        "name": "style",
+        "dtype": "INT64",
+        "shape": [
+          1
+        ]
+      },
+      {
+        "name": "style_strength",
+        "dtype": "FLOAT",
+        "shape": [
+          1
+        ]
+      },
+      {
+        "name": "style_weights",
+        "dtype": "FLOAT",
+        "shape": [
+          1,
+          13
+        ]
+      }
+    ],
+    "outputs": [
+      {
+        "name": "audio",
+        "dtype": "FLOAT",
+        "shape": [
+          1,
+          "samples"
+        ]
+      },
+      {
+        "name": "durations",
+        "dtype": "INT64",
+        "shape": [
+          1,
+          "tokens"
+        ]
+      }
+    ],
+    "dynamic_inputs": [
+      "tokens",
+      "stress",
+      "speed"
+    ],
+    "environment": {
+      "machine": "aarch64",
+      "cpu_count": 8,
+      "python": "3.12.16",
+      "packages": {
+        "onnxruntime": "1.26.0",
+        "onnx": "1.18.0",
+        "onnxsim": "0.9.0",
+        "numpy": "1.26.4",
+        "rknn-toolkit2": "2.5.0",
+        "rknn_toolkit_lite2": null
+      },
+      "governor": "performance",
+      "mem_available_mb": 4423,
+      "peak_rss_mb": 189
+    },
+    "onnxsim": {
+      "ok": true,
+      "seconds": 3.88,
+      "simplified_nodes": 4346,
+      "path": "/opt/jetson-tts-worker/quality-lab/liltts/model-sim.onnx"
+    }
+  },
+  "conversion": {
+    "attempts": [
+      {
+        "tag": "as-published-dynamic",
+        "model": "/opt/jetson-tts-worker/quality-lab/liltts/model.onnx",
+        "input_size_list": null,
+        "error": "ValueError: Traceback (most recent call last):\n  File \"rknn/api/rknn_log.py\", line 344, in rknn.api.rknn_log.error_catch_decorator.error_catch_wrapper\n  File \"rknn/api/rknn_base.py\", line 1655, in rknn.api.rknn_base.RKNNBase.load_onnx\n  File \"rknn/api/rknn_base.py\", line 771, in rknn.api.rknn_base.RKNNBase._create_ir_and_inputs_meta\n  File \"rknn/api/rknn_log.py\", line 95, in rknn.api.rknn_log.RKNNLog.e\nValueError: The input shape [1, 'tokens'] of 'tokens' is not support!\n                              Please set the 'inputs' / 'input_size_list' parameters of 'rknn.load_onnx', or set the 'dyanmic_input' parameter of 'rknn.config' to fix the input shape!\n",
+        "log_tail": "\rI Loading :   0%|                                                           | 0/388 [00:00<?, ?it/s]\rI Loading : 100%|##############################################| 388/388 [00:00<00:00, 27140.35it/s]\n"
+      },
+      {
+        "tag": "fixed-shape-512",
+        "model": "/opt/jetson-tts-worker/quality-lab/liltts/model.onnx",
+        "input_size_list": {
+          "tokens": [
+            1,
+            512
+          ],
+          "stress": [
+            1,
+            512
+          ],
+          "voice": [
+            1
+          ],
+          "speed": [
+            1
+          ],
+          "pitch_shift": [
+            1
+          ],
+          "pitch_range": [
+            1
+          ],
+          "style": [
+            1
+          ],
+          "style_strength": [
+            1
+          ],
+          "style_weights": [
+            1,
+            13
+          ]
+        },
+        "load_status": 0,
+        "error": "ValueError: Traceback (most recent call last):\n  File \"rknn/api/rknn_log.py\", line 344, in rknn.api.rknn_log.error_catch_decorator.error_catch_wrapper\n  File \"rknn/api/rknn_base.py\", line 2066, in rknn.api.rknn_base.RKNNBase.build\n  File \"rknn/api/graph_optimizer.py\", line 900, in rknn.api.graph_optimizer.GraphOptimizer.fold_constant\n  File \"rknn/api/graph_optimizer.py\", line 368, in rknn.api.graph_optimizer._dynamic_check\n  File \"rknn/api/rknn_log.py\", line 95, in rknn.api.rknn_log.RKNNLog.e\nValueError: The input 1 of Range('/Range_1') need to be constant! It will cause the graph to be a dynamic graph!\n                  Remove Range('/Range_1') manually and try again!\n",
+        "log_tail": "\rI Loading :   0%|                                                           | 0/388 [00:00<?, ?it/s]\rI Loading : 100%|##############################################| 388/388 [00:00<00:00, 25557.75it/s]\n\rI    FoldConstant :   0%|                                                  | 0/4421 [00:00<?, ?it/s]\rI    FoldConstant :   2%|6                                       | 68/4421 [00:00<00:06, 675.27it/s]\rI    FoldConstant :   3%|#2                                     | 145/4421 [00:00<00:05, 730.33it/s]\rI    FoldConstant :   5%|#9                                     | 219/4421 [00:00<00:10, 416.15it/s]\rI    FoldConstant :   6%|##4                                    | 280/4421 [00:00<00:08, 465.25it/s]\rI    FoldConstant :   8%|##9                                    | 336/4421 [00:00<00:08, 471.90it/s]\rI    FoldConstant :   9%|###4                                   | 396/4421 [00:00<00:07, 506.33it/s]\rI    FoldConstant :  10%|####                                   | 459/4421 [00:00<00:07, 540.17it/s]\rI    FoldConstant :  12%|####5                                  | 517/4421 [00:01<00:07, 517.68it/s]\rI    FoldConstant :  13%|#####1                                 | 589/4421 [00:01<00:06, 565.83it/s]\rI    FoldConstant :  15%|#####7                                 | 648/4421 [00:01<00:07, 484.87it/s]\rI    FoldConstant :  16%|######2                                | 703/4421 [00:01<00:07, 487.70it/s]\rI    FoldConstant :  17%|######6                                | 755/4421 [00:01<00:10, 348.90it/s]\rI    FoldConstant :  18%|#######1                               | 806/4421 [00:01<00:09, 377.63it/s]\rI    FoldConstant :  19%|#######4                               | 850/4421 [00:02<00:12, 294.07it/s]\rI    FoldConstant :  20%|#######9                               | 905/4421 [00:02<00:10, 343.82it/s]\rI    FoldConstant :  21%|########3                              | 947/4421 [00:02<00:12, 267.35it/s]\rI    FoldConstant :  23%|########6                             | 1008/4421 [00:02<00:10, 331.23it/s]\rI    FoldConstant :  24%|#########                             | 1050/4421 [00:02<00:12, 262.37it/s]\rI    FoldConstant :  25%|#########5                            | 1110/4421 [00:02<00:10, 324.55it/s]\rI    FoldConstant :  26%|#########9                            | 1152/4421 [00:03<00:13, 250.80it/s]\rI    FoldConstant :  27%|##########4                           | 1215/4421 [00:03<00:10, 315.93it/s]\rI    FoldConstant :  28%|##########8                           | 1257/4421 [00:03<00:12, 254.96it/s]\rI    FoldConstant :  30%|###########3                          | 1317/4421 [00:03<00:09, 315.39it/s]\rI    FoldConstant :  31%|###########6                          | 1359/4421 [00:03<00:12, 252.57it/s]\rI    FoldConstant :  32%|############1                         | 1419/4421 [00:03<00:09, 313.14it/s]\rI    FoldConstant :  33%|############5                         | 1461/4421 [00:04<00:10, 272.56it/s]\rI    FoldConstant :  35%|#############2                        | 1537/4421 [00:04<00:08, 337.35it/s]\rI    FoldConstant :  36%|#############6                        | 1592/4421 [00:04<00:07, 365.01it/s]\n"
+      },
+      {
+        "tag": "onnxsim-fixed-shape",
+        "model": "/opt/jetson-tts-worker/quality-lab/liltts/model-sim.onnx",
+        "input_size_list": {
+          "tokens": [
+            1,
+            512
+          ],
+          "stress": [
+            1,
+            512
+          ],
+          "voice": [
+            1
+          ],
+          "speed": [
+            1
+          ],
+          "pitch_shift": [
+            1
+          ],
+          "pitch_range": [
+            1
+          ],
+          "style": [
+            1
+          ],
+          "style_strength": [
+            1
+          ],
+          "style_weights": [
+            1,
+            13
+          ]
+        },
+        "load_status": 0,
+        "error": "ValueError: Traceback (most recent call last):\n  File \"rknn/api/rknn_log.py\", line 344, in rknn.api.rknn_log.error_catch_decorator.error_catch_wrapper\n  File \"rknn/api/rknn_base.py\", line 2066, in rknn.api.rknn_base.RKNNBase.build\n  File \"rknn/api/graph_optimizer.py\", line 900, in rknn.api.graph_optimizer.GraphOptimizer.fold_constant\n  File \"rknn/api/graph_optimizer.py\", line 368, in rknn.api.graph_optimizer._dynamic_check\n  File \"rknn/api/rknn_log.py\", line 95, in rknn.api.rknn_log.RKNNLog.e\nValueError: The input 1 of Range('/Range_1') need to be constant! It will cause the graph to be a dynamic graph!\n                  Remove Range('/Range_1') manually and try again!\n",
+        "log_tail": "\rI Loading :   0%|                                                           | 0/441 [00:00<?, ?it/s]\rI Loading : 100%|##############################################| 441/441 [00:00<00:00, 19314.26it/s]\n\rI    FoldConstant :   0%|                                                  | 0/4316 [00:00<?, ?it/s]\rI    FoldConstant :   2%|6                                       | 67/4316 [00:00<00:06, 661.51it/s]\rI    FoldConstant :   3%|#2                                     | 134/4316 [00:00<00:07, 587.60it/s]\rI    FoldConstant :   4%|#7                                     | 194/4316 [00:00<00:06, 591.06it/s]\rI    FoldConstant :   6%|##2                                    | 254/4316 [00:00<00:07, 562.08it/s]\rI    FoldConstant :   7%|##8                                    | 311/4316 [00:00<00:07, 542.19it/s]\rI    FoldConstant :   8%|###3                                   | 366/4316 [00:00<00:07, 499.97it/s]\rI    FoldConstant :  10%|###7                                   | 417/4316 [00:00<00:07, 498.63it/s]\rI    FoldConstant :  11%|####2                                  | 470/4316 [00:00<00:07, 506.88it/s]\rI    FoldConstant :  12%|####7                                  | 523/4316 [00:00<00:07, 512.69it/s]\rI    FoldConstant :  13%|#####2                                 | 576/4316 [00:01<00:07, 515.58it/s]\rI    FoldConstant :  15%|#####7                                 | 636/4316 [00:01<00:06, 539.57it/s]\rI    FoldConstant :  16%|######2                                | 691/4316 [00:01<00:06, 524.07it/s]\rI    FoldConstant :  17%|######7                                | 746/4316 [00:01<00:06, 528.23it/s]\rI    FoldConstant :  19%|#######2                               | 800/4316 [00:01<00:06, 525.76it/s]\rI    FoldConstant :  20%|#######7                               | 853/4316 [00:01<00:09, 362.09it/s]\rI    FoldConstant :  21%|########2                              | 913/4316 [00:01<00:08, 409.94it/s]\rI    FoldConstant :  22%|########7                              | 964/4316 [00:01<00:07, 433.02it/s]\rI    FoldConstant :  24%|########9                             | 1019/4316 [00:02<00:07, 462.00it/s]\rI    FoldConstant :  25%|#########4                            | 1071/4316 [00:02<00:06, 476.88it/s]\rI    FoldConstant :  26%|#########9                            | 1134/4316 [00:02<00:06, 518.16it/s]\rI    FoldConstant :  28%|##########5                           | 1201/4316 [00:02<00:06, 511.44it/s]\rI    FoldConstant :  29%|###########                           | 1253/4316 [00:02<00:06, 506.40it/s]\n"
+      }
+    ],
+    "conversion_ok": false,
+    "rknn_path": null,
+    "environment": {
+      "machine": "aarch64",
+      "cpu_count": 8,
+      "python": "3.12.16",
+      "packages": {
+        "onnxruntime": "1.26.0",
+        "onnx": "1.18.0",
+        "onnxsim": "0.9.0",
+        "numpy": "1.26.4",
+        "rknn-toolkit2": "2.5.0",
+        "rknn_toolkit_lite2": null
+      },
+      "governor": "performance",
+      "mem_available_mb": 4172,
+      "peak_rss_mb": 1030
+    }
+  },
+  "quantization": {
+    "source": "/opt/jetson-tts-worker/quality-lab/liltts/model.onnx",
+    "attempts": [
+      {
+        "tag": "default-ops",
+        "target": "/opt/jetson-tts-worker/quality-lab/liltts/model-int8.onnx",
+        "ok": true,
+        "seconds": 4.92,
+        "bytes": 42271704,
+        "sha256": "57380abaac6832a84200861860ddc083a9f692a8f644bb1fb142a2eb93b72d72"
+      },
+      {
+        "tag": "matmul-gemm-only",
+        "target": "/opt/jetson-tts-worker/quality-lab/liltts/model-int8-matmul.onnx",
+        "ok": true,
+        "seconds": 3.19,
+        "bytes": 43514235,
+        "sha256": "2cbba79c05093eda6394237a67f8bf8b3303d69bc64f92e837916fdc07f27093"
+      }
+    ],
+    "quantize_ok": true,
+    "environment": {
+      "machine": "aarch64",
+      "cpu_count": 8,
+      "python": "3.12.16",
+      "packages": {
+        "onnxruntime": "1.26.0",
+        "onnx": "1.18.0",
+        "onnxsim": "0.9.0",
+        "numpy": "1.26.4",
+        "rknn-toolkit2": "2.5.0",
+        "rknn_toolkit_lite2": null
+      },
+      "governor": "performance",
+      "mem_available_mb": 1396,
+      "peak_rss_mb": 682
+    }
+  },
+  "quality": {
+    "war-prologue": {
+      "reference": "ort-cpu",
+      "reference_peak": 0.691,
+      "reference_rms": 0.05516,
+      "variants": {
+        "int8-ort-matmul": {
+          "sample_correlation": 0.0057,
+          "envelope_correlation": 0.3338,
+          "peak": 0.1813,
+          "rms": 0.01797,
+          "peak_ratio_vs_reference": 0.2624,
+          "audio_seconds": 30.965
+        }
+      }
+    },
+    "explicit-tags-joined": {
+      "reference": "ort-cpu",
+      "reference_peak": 0.6687,
+      "reference_rms": 0.05912,
+      "variants": {
+        "int8-ort-matmul": {
+          "sample_correlation": -0.006,
+          "envelope_correlation": 0.3492,
+          "peak": 0.2473,
+          "rms": 0.01847,
+          "peak_ratio_vs_reference": 0.3697,
+          "audio_seconds": 23.872
+        }
+      }
+    }
+  },
+  "variants": {
+    "int8-ort-defaultops": {
+      "variant": "int8-ort",
+      "tag": "int8-ort-defaultops",
+      "error": "NotImplemented: [ONNXRuntimeError] : 9 : NOT_IMPLEMENTED : Could not find an implementation for ConvInteger(10) node with name '/text_stage/transformer/layers.0/time_conv/Conv_quant'",
+      "traceback_tail": "Traceback (most recent call last):\n  File \"/root/liltts-rknn-spike/src/benchmarks/liltts_rknn_cm5.py\", line 416, in cmd_bench\n    run_bench(args)\n  File \"/root/liltts-rknn-spike/src/benchmarks/liltts_rknn_cm5.py\", line 449, in run_bench\n    run, engine = ort_runner(Path(args.int8_model), args.threads)\n                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/root/liltts-rknn-spike/src/benchmarks/liltts_rknn_cm5.py\", line 362, in ort_runner\n    session = ort.InferenceSession(str(model_path), options, providers=[\"CPUExecutionProvider\"])\n              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/opt/jetson-tts-worker/.venv/lib/python3.12/site-packages/onnxruntime/capi/onnxruntime_inference_collection.py\", line 472, in __init__\n    self._create_inference_session(providers, provider_options, disabled_optimizers)\n  File \"/opt/jetson-tts-worker/.venv/lib/python3.12/site-packages/onnxruntime/capi/onnxruntime_inference_collection.py\", line 561, in _create_inference_session\n    sess.initialize_session(providers, provider_options, disabled_optimizers)\nonnxruntime.capi.onnxruntime_pybind11_state.NotImplemented: [ONNXRuntimeError] : 9 : NOT_IMPLEMENTED : Could not find an implementation for ConvInteger(10) node with name '/text_stage/transformer/layers.0/time_conv/Conv_quant'\n",
+      "environment": {
+        "machine": "aarch64",
+        "cpu_count": 8,
+        "python": "3.12.16",
+        "packages": {
+          "onnxruntime": "1.22.1",
+          "onnx": null,
+          "onnxsim": null,
+          "numpy": "1.26.4",
+          "rknn-toolkit2": null,
+          "rknn_toolkit_lite2": "2.5.0"
+        },
+        "governor": "performance",
+        "mem_available_mb": 1558,
+        "peak_rss_mb": 153
+      }
+    },
+    "int8-ort-matmul": {
+      "variant": "int8-ort",
+      "tag": "int8-ort-matmul",
+      "engine": {
+        "engine": "onnxruntime",
+        "model": "/opt/jetson-tts-worker/quality-lab/liltts/model-int8-matmul.onnx",
+        "providers": [
+          "CPUExecutionProvider"
+        ],
+        "threads": 4,
+        "variant": "int8-ort",
+        "tag": "int8-ort-matmul"
+      },
+      "voice": "Siren",
+      "style": "neutral",
+      "speed": 1.0,
+      "sample_rate": 24000,
+      "threads": 4,
+      "median_rtf": 0.099,
+      "median_inference_rtf": 0.099,
+      "max_rtf": 0.105,
+      "paragraphs": [
+        {
+          "name": "war-prologue",
+          "chars": 471,
+          "tokens": 451,
+          "audio_seconds": 30.965,
+          "repeats": [
+            {
+              "repeat": 0,
+              "wall_seconds": 3.239,
+              "inference_seconds": 3.231,
+              "frontend_seconds": 0.008,
+              "audio_seconds": 30.965,
+              "audio_samples": 743168,
+              "audio_samples_raw": 743168,
+              "padded_output_trimmed": false,
+              "rtf": 0.105,
+              "inference_rtf": 0.104
+            },
+            {
+              "repeat": 1,
+              "wall_seconds": 3.19,
+              "inference_seconds": 3.183,
+              "frontend_seconds": 0.008,
+              "audio_seconds": 30.965,
+              "audio_samples": 743168,
+              "audio_samples_raw": 743168,
+              "padded_output_trimmed": false,
+              "rtf": 0.103,
+              "inference_rtf": 0.103
+            },
+            {
+              "repeat": 2,
+              "wall_seconds": 3.195,
+              "inference_seconds": 3.187,
+              "frontend_seconds": 0.008,
+              "audio_seconds": 30.965,
+              "audio_samples": 743168,
+              "audio_samples_raw": 743168,
+              "padded_output_trimmed": false,
+              "rtf": 0.103,
+              "inference_rtf": 0.103
+            }
+          ],
+          "median_rtf": 0.103,
+          "median_inference_rtf": 0.103,
+          "sample_wav": "war-prologue-int8-ort-matmul-repeat.wav"
+        },
+        {
+          "name": "explicit-tags-joined",
+          "chars": 298,
+          "tokens": 282,
+          "audio_seconds": 23.872,
+          "repeats": [
+            {
+              "repeat": 0,
+              "wall_seconds": 2.268,
+              "inference_seconds": 2.262,
+              "frontend_seconds": 0.005,
+              "audio_seconds": 23.872,
+              "audio_samples": 572928,
+              "audio_samples_raw": 572928,
+              "padded_output_trimmed": false,
+              "rtf": 0.095,
+              "inference_rtf": 0.095
+            },
+            {
+              "repeat": 1,
+              "wall_seconds": 2.272,
+              "inference_seconds": 2.266,
+              "frontend_seconds": 0.005,
+              "audio_seconds": 23.872,
+              "audio_samples": 572928,
+              "audio_samples_raw": 572928,
+              "padded_output_trimmed": false,
+              "rtf": 0.095,
+              "inference_rtf": 0.095
+            },
+            {
+              "repeat": 2,
+              "wall_seconds": 2.276,
+              "inference_seconds": 2.271,
+              "frontend_seconds": 0.005,
+              "audio_seconds": 23.872,
+              "audio_samples": 572928,
+              "audio_samples_raw": 572928,
+              "padded_output_trimmed": false,
+              "rtf": 0.095,
+              "inference_rtf": 0.095
+            }
+          ],
+          "median_rtf": 0.095,
+          "median_inference_rtf": 0.095,
+          "sample_wav": "explicit-tags-joined-int8-ort-matmul-repeat.wav"
+        }
+      ],
+      "environment": {
+        "machine": "aarch64",
+        "cpu_count": 8,
+        "python": "3.12.16",
+        "packages": {
+          "onnxruntime": "1.22.1",
+          "onnx": null,
+          "onnxsim": null,
+          "numpy": "1.26.4",
+          "rknn-toolkit2": null,
+          "rknn_toolkit_lite2": "2.5.0"
+        },
+        "governor": "performance",
+        "mem_available_mb": 753,
+        "peak_rss_mb": 954
+      }
+    },
+    "ort-cpu": {
+      "variant": "ort-cpu",
+      "tag": "ort-cpu",
+      "engine": {
+        "engine": "onnxruntime",
+        "model": "/opt/jetson-tts-worker/quality-lab/liltts/model.onnx",
+        "providers": [
+          "CPUExecutionProvider"
+        ],
+        "threads": 4,
+        "variant": "ort-cpu",
+        "tag": "ort-cpu"
+      },
+      "voice": "Siren",
+      "style": "neutral",
+      "speed": 1.0,
+      "sample_rate": 24000,
+      "threads": 4,
+      "median_rtf": 0.115,
+      "median_inference_rtf": 0.115,
+      "max_rtf": 0.12,
+      "paragraphs": [
+        {
+          "name": "war-prologue",
+          "chars": 471,
+          "tokens": 451,
+          "audio_seconds": 30.912,
+          "repeats": [
+            {
+              "repeat": 0,
+              "wall_seconds": 3.71,
+              "inference_seconds": 3.702,
+              "frontend_seconds": 0.008,
+              "audio_seconds": 30.912,
+              "audio_samples": 741888,
+              "audio_samples_raw": 741888,
+              "padded_output_trimmed": false,
+              "rtf": 0.12,
+              "inference_rtf": 0.12
+            },
+            {
+              "repeat": 1,
+              "wall_seconds": 3.626,
+              "inference_seconds": 3.618,
+              "frontend_seconds": 0.008,
+              "audio_seconds": 30.912,
+              "audio_samples": 741888,
+              "audio_samples_raw": 741888,
+              "padded_output_trimmed": false,
+              "rtf": 0.117,
+              "inference_rtf": 0.117
+            },
+            {
+              "repeat": 2,
+              "wall_seconds": 3.628,
+              "inference_seconds": 3.621,
+              "frontend_seconds": 0.008,
+              "audio_seconds": 30.912,
+              "audio_samples": 741888,
+              "audio_samples_raw": 741888,
+              "padded_output_trimmed": false,
+              "rtf": 0.117,
+              "inference_rtf": 0.117
+            }
+          ],
+          "median_rtf": 0.117,
+          "median_inference_rtf": 0.117,
+          "sample_wav": "war-prologue-ort-cpu-repeat.wav"
+        },
+        {
+          "name": "explicit-tags-joined",
+          "chars": 298,
+          "tokens": 282,
+          "audio_seconds": 23.915,
+          "repeats": [
+            {
+              "repeat": 0,
+              "wall_seconds": 2.615,
+              "inference_seconds": 2.61,
+              "frontend_seconds": 0.005,
+              "audio_seconds": 23.915,
+              "audio_samples": 573952,
+              "audio_samples_raw": 573952,
+              "padded_output_trimmed": false,
+              "rtf": 0.109,
+              "inference_rtf": 0.109
+            },
+            {
+              "repeat": 1,
+              "wall_seconds": 2.683,
+              "inference_seconds": 2.677,
+              "frontend_seconds": 0.005,
+              "audio_seconds": 23.915,
+              "audio_samples": 573952,
+              "audio_samples_raw": 573952,
+              "padded_output_trimmed": false,
+              "rtf": 0.112,
+              "inference_rtf": 0.112
+            },
+            {
+              "repeat": 2,
+              "wall_seconds": 2.644,
+              "inference_seconds": 2.639,
+              "frontend_seconds": 0.005,
+              "audio_seconds": 23.915,
+              "audio_samples": 573952,
+              "audio_samples_raw": 573952,
+              "padded_output_trimmed": false,
+              "rtf": 0.111,
+              "inference_rtf": 0.11
+            }
+          ],
+          "median_rtf": 0.111,
+          "median_inference_rtf": 0.11,
+          "sample_wav": "explicit-tags-joined-ort-cpu-repeat.wav"
+        }
+      ],
+      "environment": {
+        "machine": "aarch64",
+        "cpu_count": 8,
+        "python": "3.12.16",
+        "packages": {
+          "onnxruntime": "1.22.1",
+          "onnx": null,
+          "onnxsim": null,
+          "numpy": "1.26.4",
+          "rknn-toolkit2": null,
+          "rknn_toolkit_lite2": "2.5.0"
+        },
+        "governor": "performance",
+        "mem_available_mb": 677,
+        "peak_rss_mb": 1036
+      }
+    }
+  }
+}

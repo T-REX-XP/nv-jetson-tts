@@ -1,0 +1,135 @@
+{
+  "variant": "ort-cpu",
+  "tag": "ort-cpu",
+  "engine": {
+    "engine": "onnxruntime",
+    "model": "/opt/jetson-tts-worker/quality-lab/liltts/model.onnx",
+    "providers": [
+      "CPUExecutionProvider"
+    ],
+    "threads": 4,
+    "variant": "ort-cpu",
+    "tag": "ort-cpu"
+  },
+  "voice": "Siren",
+  "style": "neutral",
+  "speed": 1.0,
+  "sample_rate": 24000,
+  "threads": 4,
+  "repeats": 3,
+  "environment": {
+    "machine": "aarch64",
+    "cpu_count": 8,
+    "python": "3.12.16",
+    "packages": {
+      "onnxruntime": "1.22.1",
+      "onnx": null,
+      "onnxsim": null,
+      "numpy": "1.26.4",
+      "rknn-toolkit2": null,
+      "rknn_toolkit_lite2": "2.5.0"
+    },
+    "governor": "performance",
+    "mem_available_mb": 677,
+    "peak_rss_mb": 1036
+  },
+  "paragraphs": [
+    {
+      "name": "war-prologue",
+      "chars": 471,
+      "tokens": 451,
+      "audio_seconds": 30.912,
+      "repeats": [
+        {
+          "repeat": 0,
+          "wall_seconds": 3.71,
+          "inference_seconds": 3.702,
+          "frontend_seconds": 0.008,
+          "audio_seconds": 30.912,
+          "audio_samples": 741888,
+          "audio_samples_raw": 741888,
+          "padded_output_trimmed": false,
+          "rtf": 0.12,
+          "inference_rtf": 0.12
+        },
+        {
+          "repeat": 1,
+          "wall_seconds": 3.626,
+          "inference_seconds": 3.618,
+          "frontend_seconds": 0.008,
+          "audio_seconds": 30.912,
+          "audio_samples": 741888,
+          "audio_samples_raw": 741888,
+          "padded_output_trimmed": false,
+          "rtf": 0.117,
+          "inference_rtf": 0.117
+        },
+        {
+          "repeat": 2,
+          "wall_seconds": 3.628,
+          "inference_seconds": 3.621,
+          "frontend_seconds": 0.008,
+          "audio_seconds": 30.912,
+          "audio_samples": 741888,
+          "audio_samples_raw": 741888,
+          "padded_output_trimmed": false,
+          "rtf": 0.117,
+          "inference_rtf": 0.117
+        }
+      ],
+      "median_rtf": 0.117,
+      "median_inference_rtf": 0.117,
+      "sample_wav": "war-prologue-ort-cpu-repeat.wav"
+    },
+    {
+      "name": "explicit-tags-joined",
+      "chars": 298,
+      "tokens": 282,
+      "audio_seconds": 23.915,
+      "repeats": [
+        {
+          "repeat": 0,
+          "wall_seconds": 2.615,
+          "inference_seconds": 2.61,
+          "frontend_seconds": 0.005,
+          "audio_seconds": 23.915,
+          "audio_samples": 573952,
+          "audio_samples_raw": 573952,
+          "padded_output_trimmed": false,
+          "rtf": 0.109,
+          "inference_rtf": 0.109
+        },
+        {
+          "repeat": 1,
+          "wall_seconds": 2.683,
+          "inference_seconds": 2.677,
+          "frontend_seconds": 0.005,
+          "audio_seconds": 23.915,
+          "audio_samples": 573952,
+          "audio_samples_raw": 573952,
+          "padded_output_trimmed": false,
+          "rtf": 0.112,
+          "inference_rtf": 0.112
+        },
+        {
+          "repeat": 2,
+          "wall_seconds": 2.644,
+          "inference_seconds": 2.639,
+          "frontend_seconds": 0.005,
+          "audio_seconds": 23.915,
+          "audio_samples": 573952,
+          "audio_samples_raw": 573952,
+          "padded_output_trimmed": false,
+          "rtf": 0.111,
+          "inference_rtf": 0.11
+        }
+      ],
+      "median_rtf": 0.111,
+      "median_inference_rtf": 0.11,
+      "sample_wav": "explicit-tags-joined-ort-cpu-repeat.wav"
+    }
+  ],
+  "median_rtf": 0.115,
+  "median_inference_rtf": 0.115,
+  "max_rtf": 0.12
+}
