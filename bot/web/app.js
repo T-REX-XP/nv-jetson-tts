@@ -338,7 +338,7 @@ function updateJobs() {
   if (!$("engine").dataset.ready) {
     fillOptions(
       $("engine"),
-      state.engines.map((e) => ({
+      (state.selectable_engines || state.engines).map((e) => ({
         id: e.id,
         label: e.name + " · " + e.backend + " · " + e.language,
       })),

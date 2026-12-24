@@ -80,12 +80,17 @@ function defaultEngineId(card, engines) {
   }
   return engines[0]?.id;
 }
+function selectableEngines() {
+  // Ignored engines must not be selectable anywhere; the catalog table on
+  // the engines page deliberately uses the full state.engines instead.
+  return state.selectable_engines || state.engines;
+}
 function enginesForDevice(card) {
   const device = card.field("device").value;
-  if (!device) return state.engines;
+  if (!device) return selectableEngines();
   const node = (state.nodes || []).find((node) => node.id === device);
   const ids = node?.engines || [];
-  return state.engines.filter((engine) => ids.includes(engine.id));
+  return selectableEngines().filter((engine) => ids.includes(engine.id));
 }
 function fillEngines(card, initial = false) {
   const engines = enginesForDevice(card);
@@ -113,7 +118,7 @@ function configure(card, initial = false) {
   if (initial) {
     // Out of the box: pin each side to a device that hosts its default model
     // so A vs B compares two devices with two different models.
-    const wanted = defaultEngineId(card, state.engines);
+    const wanted = defaultEngineId(card, selectableEngines());
     const host = ttsNodes().filter((node) =>
       node.engines.includes(wanted || ""),
     );
@@ -122,7 +127,8 @@ function configure(card, initial = false) {
   fillEngines(card, initial);
 }
 function selectEngine(card) {
-  const engine = state.engines.find((e) => e.id === card.field("engine").value);
+  const engine = selectableEngines().find((e) => e.id === card.field("engine").value)
+    || state.engines.find((e) => e.id === card.field("engine").value);
   if (!engine) return;
   options(card.field("voice"), engine.voices);
   options(card.field("style"), engine.styles);
@@ -207,13 +213,13 @@ async function refresh() {
   checking = true;
   try {
     const initial = !state;
-    const previousEngines = state?.engines.map((engine) => engine.id).join(",");
+    const previousEngines = state ? selectableEngines().map((engine) => engine.id).join(",") : null;
     state = await api("/api/state");
     if (initial) {
       cards.forEach((card) => configure(card, true));
       $("text").maxLength = state.limits.max_chars * 2;
     } else if (
-      previousEngines !== state.engines.map((engine) => engine.id).join(",")
+      previousEngines !== selectableEngines().map((engine) => engine.id).join(",")
     ) {
       cards.filter((card) => !card.busy).forEach((card) => configure(card));
     }

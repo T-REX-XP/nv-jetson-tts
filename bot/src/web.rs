@@ -308,7 +308,7 @@ async fn state(State(app): State<Arc<App>>) -> ApiResult<Json<Value>> {
     let hardware = hardware();
     let nodes = crate::cluster::inventory(&app, hardware.clone())?;
     Ok(Json(
-        json!({"counts":app.db.counts()?,"jobs":app.db.jobs(None,100)?,"users":app.db.users()?,"engines":crate::cluster::engines(&app),"formats":FORMATS,"speeds":SPEEDS,
+        json!({"counts":app.db.counts()?,"jobs":app.db.jobs(None,100)?,"users":app.db.users()?,"engines":crate::cluster::engines(&app),"selectable_engines":crate::studio::engines_for_ui(&app),"formats":FORMATS,"speeds":SPEEDS,
         "paused":paused,"worker_ready":app.worker_ready.load(Ordering::Relaxed),"telegram_configured":app.cfg.telegram_token.is_some(),
         "telegram_online":app.telegram_online.load(Ordering::Relaxed),"started":app.started,"hardware":hardware,"nodes":nodes,
         "synthesis_slots":crate::cluster::slots(&app).len(),

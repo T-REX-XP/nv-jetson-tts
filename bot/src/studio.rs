@@ -25,6 +25,7 @@ use tokio::{
 use tokio_util::io::ReaderStream;
 use uuid::Uuid;
 mod production;
+pub(crate) use production::engines_for_ui;
 
 pub(crate) const MAX_BOOK: usize = 2_000_000;
 const MAX_UPLOAD: usize = 16 * 1024 * 1024;
