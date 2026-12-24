@@ -21,8 +21,15 @@ Environment (all optional):
   TTS_STRESS_OVERRIDES=…  per-book JSON {word: marked-form} overrides
   TTS_STRESS_NAHOLOS=…    naholos mode (hybrid/model/dictionary); needs the
                           optional heavy `naholos` package (torch) — offline use
+
+Runtime tuning (openspec engine-tuning-ui): a request may carry a `tuning`
+object (neural_stress / dictionary_stress / verbalizer / part_pause_ms).
+normalize_tuning() validates it tolerantly, UkrainianFrontEnd.from_tuning()
+applies it over the env-derived stages, and FrontendCache keys front-end
+builds by the normalized config. Unset keys preserve the env behavior above.
 """
 import json
+import math
 import os
 import re
 import sys
@@ -126,18 +133,22 @@ class NeuralStress:
         return self.stressor.analyze(text, mark=mark)
 
 
+def _load_neural(threads=1):
+    """NeuralStress or None; a load failure logs once to stderr and fails open
+    (stderr, never stdout: the bridge worker's stdout is the JSON protocol
+    channel — bot/src/worker.rs pipes it line-by-line)."""
+    try:
+        return NeuralStress(threads=threads)
+    except Exception as error:
+        print(f"Neural stress unavailable: {error}", file=sys.stderr, flush=True)
+        return None
+
+
 def build_neural_from_env(threads=1):
     """NeuralStress when TTS_STRESS_NEURAL is on and the model loads, else None."""
     if not neural_enabled():
         return None
-    try:
-        return NeuralStress(threads=threads)
-    except Exception as error:
-        # stderr, never stdout: the bridge worker's stdout is the JSON protocol
-        # channel (bot/src/worker.rs pipes it line-by-line); a stray line here
-        # corrupts the handshake ("Invalid worker handshake") or a live stream.
-        print(f"Neural stress unavailable: {error}", file=sys.stderr, flush=True)
-        return None
+    return _load_neural(threads=threads)
 
 
 # --- Verbalizer stage: lilnormalizer-uk (numbers/dates/times/currency -> words) ---
@@ -172,15 +183,20 @@ def warn_verbalizer_once(message):
         print(f"Verbalizer pass-through: {message}", file=sys.stderr, flush=True)
 
 
-def build_verbalizer_from_env(threads=1):
-    """Verbalizer when TTS_VERBALIZER is not off and the model loads, else None."""
-    if not verbalizer_enabled():
-        return None
+def _load_verbalizer(threads=1):
+    """Verbalizer or None; a load failure logs to stderr and fails open."""
     try:
         return Verbalizer(threads=threads)
     except Exception as error:
         print(f"Verbalizer unavailable: {error}", file=sys.stderr, flush=True)
         return None
+
+
+def build_verbalizer_from_env(threads=1):
+    """Verbalizer when TTS_VERBALIZER is not off and the model loads, else None."""
+    if not verbalizer_enabled():
+        return None
+    return _load_verbalizer(threads=threads)
 
 
 def sentence_pieces(text):
@@ -493,6 +509,36 @@ class Verbalizer:
         return "".join(pieces)
 
 
+# --- Runtime tuning (openspec engine-tuning-ui 2.1) ---
+
+#: Boolean tuning keys a request may carry. The coordinator validates strictly
+#: against its capabilities map; workers normalize tolerantly.
+BOOL_TUNING_KEYS = ("neural_stress", "dictionary_stress", "verbalizer")
+
+
+def normalize_tuning(tuning):
+    """Normalized tuning config for one request.
+
+    Returns a dict carrying only the recognized keys with type-checked values;
+    unknown keys and invalid values are dropped (workers stay fail-open — the
+    coordinator rejects them at PUT time). Unset keys stay absent so the
+    env-derived behavior is preserved. `part_pause_ms` must be a finite,
+    non-negative number (a JSON boolean is not a number here).
+    """
+    if not isinstance(tuning, dict):
+        return {}
+    normalized = {}
+    for key in BOOL_TUNING_KEYS:
+        value = tuning.get(key)
+        if isinstance(value, bool):
+            normalized[key] = value
+    pause = tuning.get("part_pause_ms")
+    if (isinstance(pause, (int, float)) and not isinstance(pause, bool)
+            and math.isfinite(pause) and pause >= 0):
+        normalized["part_pause_ms"] = float(pause)
+    return normalized
+
+
 class UkrainianFrontEnd:
     """Verbalizer + override > neural > dictionary > naholos chain with per-word attribution."""
 
@@ -519,6 +565,32 @@ class UkrainianFrontEnd:
                    neural=build_neural_from_env(threads=threads),
                    verbalizer=build_verbalizer_from_env(threads=threads),
                    dictionary=dictionary, naholos_mode=naholos_mode)
+
+    @classmethod
+    def from_tuning(cls, mark=ACUTE, dictionary=None, tuning=None, threads=1):
+        """from_env with per-request tuning overrides (openspec engine-tuning-ui 2.1).
+
+        Unset keys keep the env-derived stages exactly like from_env; a set key
+        forces its stage on (fail-open, like the env builders) or off. The
+        override/naholos env settings are untouched. `dictionary_stress=False`
+        drops the dictionary stage; `part_pause_ms` is not a front-end stage —
+        the caller applies it at assembly time.
+        """
+        tuning = normalize_tuning(tuning)
+        overrides_path = os.environ.get("TTS_STRESS_OVERRIDES", "").strip() or None
+        naholos_mode = os.environ.get("TTS_STRESS_NAHOLOS", "").strip().lower() or None
+        if "neural_stress" in tuning:
+            neural = _load_neural(threads=threads) if tuning["neural_stress"] else None
+        else:
+            neural = build_neural_from_env(threads=threads)
+        if "verbalizer" in tuning:
+            verbalizer = _load_verbalizer(threads=threads) if tuning["verbalizer"] else None
+        else:
+            verbalizer = build_verbalizer_from_env(threads=threads)
+        if not tuning.get("dictionary_stress", True):
+            dictionary = None
+        return cls(mark=mark, overrides_path=overrides_path, neural=neural,
+                   verbalizer=verbalizer, dictionary=dictionary, naholos_mode=naholos_mode)
 
     def __call__(self, text):
         """Drop-in alias so the front-end replaces callable stress providers."""
@@ -597,6 +669,37 @@ class UkrainianFrontEnd:
         self.stats = {"words": sum(counts.values()), "counts": counts, "verbalizer_ms": round(verbalizer_ms, 2),
                       "neural_ms": round(neural_ms, 2), "total_ms": round(total_ms, 2), "unmarked_sample": unmarked}
         return result
+
+
+class FrontendCache:
+    """Config-keyed cache of front-end builds (openspec engine-tuning-ui 2.1).
+
+    Keyed by the normalized tuning config; the empty config is the env-derived
+    default. Bounded: past `limit` distinct configs the least-recently-used
+    build is evicted, so a handful of admin configs cannot pin several ONNX
+    sessions in the worker's RAM.
+    """
+
+    def __init__(self, builder, limit=4):
+        self.builder = builder
+        self.limit = max(1, int(limit))
+        self._entries = OrderedDict()  # cache key -> frontend
+
+    @staticmethod
+    def key(tuning):
+        return json.dumps(normalize_tuning(tuning), sort_keys=True)
+
+    def get(self, tuning):
+        """The frontend for `tuning`, built on the first miss of its config."""
+        key = self.key(tuning)
+        frontend = self._entries.get(key)
+        if frontend is None:
+            frontend = self.builder(normalize_tuning(tuning))
+            self._entries[key] = frontend
+            while len(self._entries) > self.limit:
+                self._entries.popitem(last=False)
+        self._entries.move_to_end(key)
+        return frontend
 
 
 def build_liltts_frontend(dictionary, threads=1):

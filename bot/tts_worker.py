@@ -124,10 +124,15 @@ class Runtime:
         # src/engines/liltts_utterance.py because the pinned liltts/speak.py itself imports
         # torch (speak.py:5-9), which the ONNX-Runtime bridge env does not have.
         from src.engines import liltts_utterance as utterance
-        from src.engines.ukrainian_stress import ACUTE, build_liltts_frontend
+        from src.engines.ukrainian_stress import FrontendCache
         self.utterance = utterance
-        self.liltts_frontend = build_liltts_frontend(
-            dictionary=stress_lite.DictionaryStress(lexicon, stress_symbol=ACUTE))
+        # Per-request lilTTS front-end (openspec engine-tuning-ui 2.1): builds are
+        # cached per distinct normalized tuning config; the empty config is the
+        # env-derived default, built here exactly as before this change.
+        self._stress_lite = stress_lite
+        self._stress_lexicon = lexicon
+        self._frontends = FrontendCache(self._build_frontend)
+        self.liltts_frontend = self._frontends.get({})
         self.liltts_symbol_limit = int(self.liltts.get("max_tokens", 512))
         self.liltts_cap = self.liltts_symbol_limit - utterance.BROWSER_MARGIN
         self.liltts_frame_limit = int(self.liltts.get("frame_limit", 3000))
@@ -140,6 +145,17 @@ class Runtime:
         self.cpu_model = None
         self.cpu_engine = None
         self.cpu_rate = None
+
+    def _build_frontend(self, tuning):
+        """UkrainianFrontEnd for one normalized tuning config: the build_liltts_frontend
+        mark convention (U+02C8 after the vowel) with the tuning applied over the
+        env-derived stages (unset keys keep today's env behavior). Method-level
+        import per the file's convention: the repo root joins sys.path in __init__."""
+        from src.engines.ukrainian_stress import ACUTE, MODIFIER_PRIME, UkrainianFrontEnd
+        return UkrainianFrontEnd.from_tuning(
+            mark=MODIFIER_PRIME,
+            dictionary=self._stress_lite.DictionaryStress(self._stress_lexicon, stress_symbol=ACUTE),
+            tuning=tuning)
 
     def close(self):
         if self.gpu is not None:
@@ -400,8 +416,15 @@ class Runtime:
             return waves
 
     def render(self, request):
+        from src.engines.ukrainian_stress import normalize_tuning
         started = time.monotonic()
         self.select(request["engine"])
+        tuning = normalize_tuning(request.get("tuning"))
+        if self.engine.startswith("liltts-"):
+            # Swap in the front-end for this request's tuning config (cached per
+            # distinct config; the empty config is the startup default). The bridge
+            # is single-threaded, so the swap is safe between requests.
+            self.liltts_frontend = self._frontends.get(tuning)
         request = self._prosody_request(request)
         parts = self.chunks(request["text"], annotated=bool(request.get("_speed_plan")))
         if not parts:
@@ -409,7 +432,9 @@ class Runtime:
         path = Path(request["output"])
         temporary = path.with_suffix(".wav.partial")
         liltts = self.engine.startswith("liltts-")
-        pause_ms = self.utterance.part_pause_ms(self.engine, os.environ.get("TTS_PART_PAUSE_MS"))
+        # A tuning part_pause_ms overrides the env-derived default for this request.
+        pause_ms = (float(tuning["part_pause_ms"]) if "part_pause_ms" in tuning
+                    else self.utterance.part_pause_ms(self.engine, os.environ.get("TTS_PART_PAUSE_MS")))
         samples_written = 0
         first_audio = None
         work_total = sum(len(part) for part in parts)

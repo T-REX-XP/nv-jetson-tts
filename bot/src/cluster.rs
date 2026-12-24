@@ -204,6 +204,9 @@ const VOICES_CATALOG: &str = include_str!("../../src/books/voices.catalog.json")
 /// advertising the id — display metadata only; routing stays dispatchable.
 /// `managed_on` (openspec model-load-unload 2.1) lists the nodes whose
 /// control helper can load/unload the id, so the UI can offer the buttons.
+/// `tuning` (openspec engine-tuning-ui 1.2) carries the engine's tunable keys
+/// from the capabilities map, so `/api/state` lets the engines page render
+/// the controls generically.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct EngineView {
     pub id: String,
@@ -215,6 +218,67 @@ pub struct EngineView {
     pub speeds: Vec<f64>,
     pub available_on: Vec<String>,
     pub managed_on: Vec<String>,
+    pub tuning: Vec<TuningSpec>,
+}
+
+/// One tunable key of an engine (openspec engine-tuning-ui 1.2): an entry of
+/// the static capabilities map. `default` is the value the engines page shows
+/// while the key is unset — the reference deployment's effective state; unset
+/// keys still preserve each worker's environment-derived behavior.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct TuningSpec {
+    pub key: &'static str,
+    pub label: &'static str,
+    /// Control kind: "bool" (checkbox) or "number" (milliseconds input).
+    pub kind: &'static str,
+    pub default: Value,
+}
+
+/// The tuning keys an engine supports (openspec engine-tuning-ui 1.2). lilTTS
+/// engines expose the whole stress chain (neural stress, dictionary stress,
+/// verbalizer) plus the inter-part pause; every other registered engine
+/// exposes the pause alone (both workers apply it per request); unregistered
+/// union ids are untunable and get an empty spec. The same map validates PUT
+/// /api/studio/engines/config bodies.
+pub fn tuning_spec(id: &str) -> Vec<TuningSpec> {
+    let mut spec = Vec::new();
+    if matches!(id, "liltts-gpu" | "liltts-cpu") {
+        // Defaults mirror the reference deployment (TTS_STRESS_NEURAL=1,
+        // dictionary fallback always on, no verbalizer model installed).
+        spec.push(TuningSpec {
+            key: "neural_stress",
+            label: "Neural stress",
+            kind: "bool",
+            default: json!(true),
+        });
+        spec.push(TuningSpec {
+            key: "dictionary_stress",
+            label: "Dictionary stress",
+            kind: "bool",
+            default: json!(true),
+        });
+        spec.push(TuningSpec {
+            key: "verbalizer",
+            label: "Verbalizer",
+            kind: "bool",
+            default: json!(false),
+        });
+    }
+    if model::engine(id).is_some() {
+        spec.push(TuningSpec {
+            key: "part_pause_ms",
+            label: "Inter-part pause (ms)",
+            kind: "number",
+            // part_pause_ms() defaults: 0 for liltts (the reference inserts no
+            // silence between utterances), 120 ms for the other engines.
+            default: if id.starts_with("liltts-") {
+                json!(0)
+            } else {
+                json!(120)
+            },
+        });
+    }
+    spec
 }
 
 impl From<&Engine> for EngineView {
@@ -237,6 +301,7 @@ impl From<&Engine> for EngineView {
             speeds: engine.speeds.to_vec(),
             available_on: Vec::new(),
             managed_on: Vec::new(),
+            tuning: tuning_spec(engine.id),
         }
     }
 }
@@ -459,8 +524,58 @@ fn engine_view(id: &str, catalog: &Value) -> EngineView {
             speeds: Vec::new(),
             available_on: Vec::new(),
             managed_on: Vec::new(),
+            tuning: tuning_spec(id),
         },
     }
+}
+
+// ---- Per-engine tuning storage (openspec engine-tuning-ui 1.1) ----
+
+/// Settings key holding the admin's per-engine tuning (JSON object: engine id
+/// -> {tuning key: value}), stored like engine_ignorelist. The read/write
+/// helpers live here rather than next to the ignorelist in studio::production
+/// because the worker bridge and the remote dispatch read them too.
+pub const ENGINE_TUNING_KEY: &str = "engine_tuning";
+
+/// Stored tuning map; a missing or unparsable value reads as empty so one
+/// broken entry never blocks rendering.
+pub fn engine_tuning(conn: &Connection) -> Result<serde_json::Map<String, Value>> {
+    let raw: Option<String> = conn
+        .query_row(
+            "SELECT value FROM settings WHERE key=?1",
+            [ENGINE_TUNING_KEY],
+            |row| row.get(0),
+        )
+        .optional()
+        .context("Reading engine tuning")?;
+    Ok(raw
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default())
+}
+
+/// Replace the whole tuning map (PUT handler); the caller validates first.
+pub fn save_engine_tuning(
+    conn: &Connection,
+    tuning: &serde_json::Map<String, Value>,
+) -> Result<()> {
+    conn.execute(
+        "INSERT INTO settings(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        params![ENGINE_TUNING_KEY, serde_json::to_string(tuning)?],
+    )
+    .context("Saving engine tuning")?;
+    Ok(())
+}
+
+/// The stored tuning object for one engine, for the render paths (worker
+/// bridge and remote dispatch): None when the engine has no stored keys, so
+/// workers keep their environment-derived behavior.
+pub fn tuning_for(app: &App, engine: &str) -> Option<Value> {
+    let conn = app.db.lock().ok()?;
+    engine_tuning(&conn)
+        .ok()?
+        .get(engine)
+        .cloned()
+        .filter(|value| value.as_object().is_some_and(|object| !object.is_empty()))
 }
 
 /// Registry-backed subset of the union (direction input, plan fallback and
@@ -1846,6 +1961,113 @@ mod tests {
         )
         .await;
         assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    // ---- Per-engine tuning (openspec engine-tuning-ui 1.1/1.2) ----
+
+    #[test]
+    fn tuning_spec_covers_the_liltts_stress_chain() {
+        for id in ["liltts-gpu", "liltts-cpu"] {
+            let spec = tuning_spec(id);
+            let keys: Vec<&str> = spec.iter().map(|entry| entry.key).collect();
+            assert_eq!(
+                keys,
+                [
+                    "neural_stress",
+                    "dictionary_stress",
+                    "verbalizer",
+                    "part_pause_ms"
+                ]
+            );
+            let neural = &spec[0];
+            assert_eq!(neural.kind, "bool");
+            assert_eq!(neural.default, json!(true));
+            assert!(!neural.label.is_empty());
+            assert_eq!(spec[1].default, json!(true));
+            assert_eq!(spec[2].default, json!(false));
+            let pause = &spec[3];
+            assert_eq!(pause.kind, "number");
+            assert_eq!(pause.default, json!(0));
+        }
+    }
+
+    #[test]
+    fn tuning_spec_is_pause_only_for_other_engines_and_empty_for_unknown_ids() {
+        // Every other registered engine exposes the inter-part pause alone.
+        let spec = tuning_spec("piper-lada");
+        assert_eq!(spec.len(), 1);
+        assert_eq!(spec[0].key, "part_pause_ms");
+        assert_eq!(spec[0].default, json!(120));
+        let spec = tuning_spec("supertonic-rknn-v3");
+        assert_eq!(spec.len(), 1);
+        assert_eq!(spec[0].key, "part_pause_ms");
+        // Unregistered union ids are untunable.
+        assert!(tuning_spec("future-engine").is_empty());
+    }
+
+    #[test]
+    fn engine_view_carries_the_tuning_spec_into_api_state() {
+        let dir = temp_dir("tuning-view");
+        let app = test_app(&dir, true);
+        let union = engines(&app);
+        let liltts = union
+            .iter()
+            .find(|engine| engine.id == "liltts-gpu")
+            .expect("liltts-gpu is registered");
+        assert_eq!(liltts.tuning.len(), 4);
+        // /api/state serializes the whole EngineView, tuning included.
+        let payload = serde_json::to_value(liltts).unwrap();
+        assert_eq!(payload["tuning"][0]["key"], json!("neural_stress"));
+        assert_eq!(payload["tuning"][0]["default"], json!(true));
+        assert_eq!(payload["tuning"][3]["key"], json!("part_pause_ms"));
+        let piper = union
+            .iter()
+            .find(|engine| engine.id == "piper-lada")
+            .expect("piper-lada is registered");
+        assert_eq!(piper.tuning.len(), 1);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn engine_tuning_round_trips_and_junk_reads_empty() {
+        let dir = temp_dir("tuning-store");
+        let app = test_app(&dir, true);
+        {
+            let conn = app.db.lock().unwrap();
+            assert!(engine_tuning(&conn).unwrap().is_empty());
+            let mut stored = serde_json::Map::new();
+            stored.insert(
+                "liltts-gpu".to_string(),
+                json!({"neural_stress": false, "part_pause_ms": 250}),
+            );
+            save_engine_tuning(&conn, &stored).unwrap();
+        }
+        // The render paths read one engine's object back out of the settings.
+        assert_eq!(
+            tuning_for(&app, "liltts-gpu"),
+            Some(json!({"neural_stress": false, "part_pause_ms": 250}))
+        );
+        assert_eq!(tuning_for(&app, "piper-lada"), None);
+        // An empty engine object reads as unset (env-derived behavior).
+        {
+            let conn = app.db.lock().unwrap();
+            let mut stored = serde_json::Map::new();
+            stored.insert("liltts-gpu".to_string(), json!({}));
+            save_engine_tuning(&conn, &stored).unwrap();
+        }
+        assert_eq!(tuning_for(&app, "liltts-gpu"), None);
+        // A corrupted settings value reads as empty, never blocks rendering.
+        app.db
+            .lock()
+            .unwrap()
+            .execute(
+                "UPDATE settings SET value='not-json' WHERE key='engine_tuning'",
+                [],
+            )
+            .unwrap();
+        assert_eq!(tuning_for(&app, "liltts-gpu"), None);
+        assert!(engine_tuning(&app.db.lock().unwrap()).unwrap().is_empty());
         std::fs::remove_dir_all(&dir).ok();
     }
 }

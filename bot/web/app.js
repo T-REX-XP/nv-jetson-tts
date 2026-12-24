@@ -857,12 +857,18 @@ function renderEngines() {
         .toLowerCase()
         .includes(query),
   );
-  const key = JSON.stringify([engines, query, filter, [...ignored].sort()]);
+  const key = JSON.stringify([
+    engines,
+    query,
+    filter,
+    [...ignored].sort(),
+    engineConfig?.tuning || {},
+  ]);
   if (key === lastEngineKey) return;
   lastEngineKey = key;
   const body = $("engine-list");
   body.replaceChildren();
-  if (!engines.length) empty(body, 6, "No matching speech engines.");
+  if (!engines.length) empty(body, 7, "No matching speech engines.");
   for (const engine of engines) {
     const row = element("tr"),
       name = element("div");
@@ -894,6 +900,7 @@ function renderEngines() {
       available.length
         ? cell(available.join(", "), "Available on")
         : cell(element("span", "not deployed", "job-metadata"), "Available on"),
+      cell(tuningPanel(engine), "Tuning"),
       cell(actions, "Actions"),
     );
     body.append(row);
@@ -1046,6 +1053,145 @@ async function restoreEngine(id) {
   }
   renderEngines();
 }
+// Per-engine tuning panel (openspec engine-tuning-ui 3.1): controls rendered
+// from the EngineView.tuning capabilities map carried in /api/state. Values
+// are the stored tuning (GET /api/studio/engines/config) merged over the spec
+// defaults; unset keys keep the workers' env-derived behavior, and Reset
+// clears the engine's entry back to that. Save PUTs this engine's entry;
+// success re-fetches the config, failure notifies inline in the panel. Busy
+// tracking is per engine, and the re-render happens after the busy reset —
+// the same lock fix as the ignore/restore buttons.
+const tuningBusy = new Set();
+const tuningDrafts = new Map(); // engine id -> pending {key: value} edits
+const tuningStatus = new Map(); // engine id -> { text, error } inline feedback
+
+function tuningSame(a, b) {
+  const norm = (obj) =>
+    JSON.stringify(Object.keys(obj).sort().map((k) => [k, obj[k]]));
+  return norm(a) === norm(b);
+}
+
+function tuningPanel(engine) {
+  const spec = engine.tuning || [];
+  const panel = element("div");
+  if (!spec.length) {
+    panel.append(element("span", "not tunable", "job-metadata"));
+    return panel;
+  }
+  const stored = (engineConfig?.tuning || {})[engine.id] || {};
+  const draft = tuningDrafts.get(engine.id);
+  const values = { ...stored, ...(draft || {}) };
+  const busy = tuningBusy.has(engine.id);
+  for (const key of spec) {
+    const row = element("label", undefined, "inline-check");
+    const input = element("input");
+    input.type = key.kind === "bool" ? "checkbox" : "number";
+    if (key.kind === "bool") {
+      input.checked = Boolean(values[key.key] ?? key.default);
+    } else {
+      input.min = "0";
+      input.step = "10";
+      input.size = 6;
+      input.value = values[key.key] ?? key.default;
+    }
+    input.disabled = busy;
+    input.setAttribute("aria-label", key.label + " for " + engine.id);
+    input.onchange = () => {
+      const next = { ...(tuningDrafts.get(engine.id) || stored) };
+      if (key.kind === "bool") {
+        next[key.key] = input.checked;
+      } else {
+        const parsed = Number(input.value);
+        if (!Number.isFinite(parsed) || parsed < 0) {
+          tuningStatus.set(engine.id, {
+            text: key.label + " must be a non-negative number.",
+            error: true,
+          });
+          lastEngineKey = null;
+          renderEngines();
+          return;
+        }
+        next[key.key] = parsed;
+      }
+      tuningDrafts.set(engine.id, next);
+      tuningStatus.delete(engine.id);
+      lastEngineKey = null;
+      renderEngines();
+    };
+    row.append(input, document.createTextNode(" " + key.label));
+    if (key.key in stored || (draft && key.key in draft)) {
+      row.append(element("span", "set", "job-metadata"));
+    }
+    panel.append(row);
+  }
+  const actions = element("div", undefined, "row-actions");
+  const save = element("button", "Save", "outline mini");
+  save.type = "button";
+  save.disabled = busy || !draft || tuningSame(draft, stored);
+  save.onclick = () => saveTuning(engine, save);
+  const reset = element("button", "Reset", "outline mini");
+  reset.type = "button";
+  reset.disabled =
+    busy ||
+    (!Object.keys(stored).length && !(draft && Object.keys(draft).length));
+  reset.onclick = () => {
+    tuningDrafts.set(engine.id, {});
+    tuningStatus.delete(engine.id);
+    lastEngineKey = null;
+    renderEngines();
+  };
+  actions.append(save, reset);
+  panel.append(actions);
+  const status = tuningStatus.get(engine.id);
+  if (status) {
+    panel.append(
+      element("p", status.text, status.error ? "form-feedback error" : "form-feedback"),
+    );
+  }
+  return panel;
+}
+
+async function saveTuning(engine, button) {
+  if (tuningBusy.has(engine.id)) return;
+  tuningBusy.add(engine.id);
+  lastEngineKey = null;
+  button.disabled = true;
+  const draft = tuningDrafts.get(engine.id) || {};
+  try {
+    const response = await fetch("/api/studio/engines/config", {
+      method: "PUT",
+      headers: { "X-TTS-Admin": "1", "Content-Type": "application/json" },
+      body: JSON.stringify({ tuning: { [engine.id]: draft } }),
+    });
+    if (!response.ok) {
+      let message = "Request failed (" + response.status + ")";
+      try {
+        message = (await response.json()).error || message;
+      } catch {}
+      throw new Error(message);
+    }
+    engineConfig = await response.json();
+    tuningDrafts.delete(engine.id);
+    tuningStatus.delete(engine.id);
+    ui.notify(
+      (state.engines.find((e) => e.id === engine.id)?.name || engine.id) +
+        " tuning saved.",
+    );
+  } catch (error) {
+    tuningStatus.set(engine.id, { text: error.message, error: true });
+  } finally {
+    tuningBusy.delete(engine.id);
+  }
+  // After the busy reset, outside try/catch/finally: re-render so no control
+  // stays locked (the ignore/restore lock fix). Success re-fetches the config.
+  lastEngineKey = null;
+  if (tuningStatus.get(engine.id)?.error) {
+    renderEngines();
+  } else {
+    await updateEngines();
+  }
+}
+
 async function updateEngines() {
   try {
     engineConfig = await ui.json("/api/studio/engines/config");

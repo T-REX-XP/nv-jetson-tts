@@ -423,6 +423,8 @@ class AgentHandler:
         elif self.path.startswith("/model/"):
             self.model_action(self.path)
         elif self.server.runtime is not None and self.path in ("/render", "/mix-demo", "/direct-book", "/mix-book"):
+            # The cm5 worker handler reads the request body itself, so a render
+            # tuning object rides through to it unfiltered (engine-tuning-ui 2.2).
             super().do_POST()
         elif self.path in ("/render", "/mix-demo", "/direct-book", "/mix-book"):
             self.send_error(503, "Speech models are unavailable")

@@ -288,15 +288,40 @@ async fn render(app: &App, job: &Job, mut response: Response, rate: u32) -> Resu
     Ok((received as f64 / (rate as f64 * 2.0), synthesis_seconds))
 }
 
+/// The node render request (openspec engine-tuning-ui 1.3): the job fields
+/// plus the stored tuning for the job's engine when one exists. Without a
+/// stored tuning the request carries no `tuning` key and the node keeps its
+/// environment-derived behavior.
+fn node_request(job: &Job, tuning: Option<Value>) -> Value {
+    let mut request = json!({"text":job.text,"engine":job.prefs.engine,"voice":job.prefs.voice,"style":job.prefs.style,"speed":job.prefs.speed});
+    if let Some(tuning) = tuning {
+        request["tuning"] = tuning;
+    }
+    request
+}
+
+/// POST the render request to the node; the response stream is parsed by
+/// `render`. Split out so tests can assert the request a stub node receives.
+async fn send_render(app: &App, node: &Target, job: &Job) -> Result<Response> {
+    let tuning = cluster::tuning_for(app, &job.prefs.engine);
+    Ok(timeout(
+        Duration::from_secs(30),
+        client()?
+            .post(format!("{}/render", node.url))
+            .bearer_auth(&node.token)
+            .json(&node_request(job, tuning))
+            .send(),
+    )
+    .await??
+    .error_for_status()?)
+}
+
 async fn process(app: &App, node: &Target, job: &Job) -> Result<()> {
     let rate = stream_rate(&job.prefs.engine).context("No remote sample rate")?;
     if app.db.cancelled(&job.id)? {
         bail!("Job cancelled");
     }
-    let response = timeout(Duration::from_secs(30), client()?.post(format!("{}/render", node.url))
-        .bearer_auth(&node.token)
-        .json(&json!({"text":job.text,"engine":job.prefs.engine,"voice":job.prefs.voice,"style":job.prefs.style,"speed":job.prefs.speed}))
-        .send()).await??.error_for_status()?;
+    let response = send_render(app, node, job).await?;
     let (audio, seconds) = render(app, job, response, rate).await?;
     worker::finish(app, job, audio, seconds).await
 }
@@ -351,4 +376,145 @@ pub async fn transcode(
         let _ = fs::remove_file(temporary).await;
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::Prefs;
+    use axum::{extract::State as AxumState, routing::post, Json, Router};
+    use std::sync::{Arc, Mutex};
+
+    fn test_job(engine: &str, voice: &str) -> Job {
+        Job {
+            id: "job-1".into(),
+            user_id: 0,
+            chat_id: None,
+            source_message_id: None,
+            text: "Привіт".into(),
+            preview: "Привіт".into(),
+            chars: 6,
+            prefs: Prefs {
+                engine: engine.into(),
+                voice: voice.into(),
+                ..Default::default()
+            },
+            state: "running".into(),
+            phase: "synthesis".into(),
+            completed: 0,
+            total: 0,
+            created: 0,
+            started: None,
+            finished: None,
+            error: None,
+            duration: None,
+            synthesis_seconds: None,
+            bytes: None,
+            delivery: "pending".into(),
+            delivery_error: None,
+            delivery_attempts: 0,
+            delivered_parts: 0,
+            cancel_requested: false,
+            synthesis_attempts: 0,
+            work_completed: 0,
+            work_total: 0,
+            rendered_seconds: 0.0,
+            status_message_id: None,
+            status_text: String::new(),
+            status_tracking: false,
+            next_attempt: 0,
+            node_id: None,
+            encoding_node: None,
+        }
+    }
+
+    fn test_node(url: &str) -> Target {
+        Target {
+            id: "stub".into(),
+            name: "Stub node".into(),
+            url: url.into(),
+            token: "node-token".into(),
+            roles: vec!["tts".into()],
+            engines: Vec::new(),
+            exporter_port: None,
+            updated: 0,
+        }
+    }
+
+    /// Stub node: captures every /render request body for the test to assert.
+    async fn stub_render(
+        AxumState(seen): AxumState<Arc<Mutex<Vec<Value>>>>,
+        Json(body): Json<Value>,
+    ) -> &'static str {
+        seen.lock().unwrap().push(body);
+        "ok"
+    }
+
+    async fn spawn_stub() -> (String, Arc<Mutex<Vec<Value>>>) {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let router = Router::new()
+            .route("/render", post(stub_render))
+            .with_state(seen.clone());
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            axum::serve(listener, router).await.expect("test server");
+        });
+        (format!("http://{address}"), seen)
+    }
+
+    #[test]
+    fn node_request_omits_tuning_without_settings() {
+        let job = test_job("piper-rknn-lada", "lada");
+        let request = node_request(&job, None);
+        assert!(request.get("tuning").is_none());
+        assert_eq!(request["engine"], json!("piper-rknn-lada"));
+        let request = node_request(&job, Some(json!({"part_pause_ms": 100})));
+        assert_eq!(request["tuning"], json!({"part_pause_ms": 100}));
+    }
+
+    #[tokio::test]
+    async fn stub_node_receives_the_stored_tuning() {
+        let dir = std::env::temp_dir().join(format!(
+            "remote-tune-{}-{}",
+            std::process::id(),
+            uuid::Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(&dir).expect("test directory");
+        let app = crate::cluster::test_app(&dir, false);
+        let (url, seen) = spawn_stub().await;
+        let node = test_node(&url);
+        // Store tuning for a remote engine; the next render carries it.
+        {
+            let conn = app.db.lock().unwrap();
+            let mut stored = serde_json::Map::new();
+            stored.insert(
+                "supertonic-rknn-v3".to_string(),
+                json!({"part_pause_ms": 300}),
+            );
+            cluster::save_engine_tuning(&conn, &stored).unwrap();
+        }
+        let job = test_job("supertonic-rknn-v3", "M1");
+        send_render(&app, &node, &job)
+            .await
+            .expect("stub node answers 200");
+        {
+            let seen = seen.lock().unwrap();
+            assert_eq!(seen.len(), 1);
+            assert_eq!(seen[0]["tuning"], json!({"part_pause_ms": 300}));
+            assert_eq!(seen[0]["engine"], json!("supertonic-rknn-v3"));
+            assert_eq!(seen[0]["voice"], json!("M1"));
+        }
+        // An engine without stored tuning sends no tuning key at all.
+        let job = test_job("piper-rknn-lada", "lada");
+        send_render(&app, &node, &job)
+            .await
+            .expect("stub node answers 200");
+        {
+            let seen = seen.lock().unwrap();
+            assert_eq!(seen.len(), 2);
+            assert!(seen[1].get("tuning").is_none());
+        }
+        std::fs::remove_dir_all(&dir).ok();
+    }
 }

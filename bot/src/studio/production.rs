@@ -1754,15 +1754,19 @@ pub(crate) fn engines_for_ui(app: &App) -> Vec<crate::cluster::EngineView> {
 }
 
 /// GET /api/studio/engines/config: every union engine with its ignored flag
-/// and catalog voice count, plus the stored ignore list.
+/// and catalog voice count, plus the stored ignore list and the stored
+/// per-engine tuning map (openspec engine-tuning-ui 1.1).
 pub(super) async fn engines_config(State(app): State<Arc<App>>) -> ApiResult<Json<Value>> {
     // cluster::engines() takes the db lock internally; release it before
-    // reading the settings row.
+    // reading the settings rows.
     let engines = crate::cluster::engines(&app);
     let catalog = voice_catalog()?;
-    let ignorelist = {
+    let (ignorelist, tuning) = {
         let conn = app.db.lock()?;
-        engine_ignorelist(&conn)?
+        (
+            engine_ignorelist(&conn)?,
+            crate::cluster::engine_tuning(&conn)?,
+        )
     };
     let rows = engines
         .iter()
@@ -1775,21 +1779,114 @@ pub(super) async fn engines_config(State(app): State<Arc<App>>) -> ApiResult<Jso
             })
         })
         .collect::<Vec<_>>();
-    Ok(Json(json!({"engines": rows, "ignorelist": ignorelist})))
+    Ok(Json(
+        json!({"engines": rows, "ignorelist": ignorelist, "tuning": tuning}),
+    ))
 }
 
-/// PUT /api/studio/engines/config: replace the ignore list; unknown engine
-/// ids answer 400 and leave the stored list untouched.
+/// Validate the `tuning` object of a PUT /api/studio/engines/config body:
+/// engine id -> {key: value}. Unknown engines, unknown keys for the engine
+/// (per the cluster::tuning_spec capabilities map) and type-mismatched values
+/// answer 400 before anything is stored. Returns the validated per-engine
+/// updates; an empty engine object clears that engine's stored entry.
+fn validate_tuning_put(tuning: &Value) -> ApiResult<serde_json::Map<String, Value>> {
+    let object = tuning
+        .as_object()
+        .ok_or_else(|| bad_request("Tuning must be an object of engine ids to key values"))?;
+    let mut updates = serde_json::Map::new();
+    for (id, values) in object {
+        if crate::model::engine(id).is_none() {
+            return Err(bad_request(format!("Unknown engine: {id}")));
+        }
+        let values = values.as_object().ok_or_else(|| {
+            bad_request(format!("Tuning for {id} must be an object of key values"))
+        })?;
+        let spec = crate::cluster::tuning_spec(id);
+        let mut validated = serde_json::Map::new();
+        for (key, value) in values {
+            let Some(entry) = spec.iter().find(|entry| entry.key == key) else {
+                return Err(bad_request(format!("Unknown tuning key for {id}: {key}")));
+            };
+            let valid = match entry.kind {
+                "bool" => value.is_boolean(),
+                "number" => {
+                    value.as_f64().is_some_and(f64::is_finite)
+                        && (key != "part_pause_ms" || value.as_f64().is_some_and(|ms| ms >= 0.0))
+                }
+                _ => false,
+            };
+            if !valid {
+                return Err(bad_request(format!(
+                    "Invalid value for tuning key {id}.{key}"
+                )));
+            }
+            validated.insert(key.clone(), value.clone());
+        }
+        updates.insert(id.clone(), Value::Object(validated));
+    }
+    Ok(updates)
+}
+
+/// Merge validated per-engine tuning updates into the stored map; an empty
+/// engine object removes that engine's entry (back to env-derived defaults).
+fn apply_tuning_updates(
+    stored: &mut serde_json::Map<String, Value>,
+    updates: serde_json::Map<String, Value>,
+) {
+    for (id, values) in updates {
+        if values.as_object().is_some_and(|object| !object.is_empty()) {
+            stored.insert(id, values);
+        } else {
+            stored.remove(&id);
+        }
+    }
+}
+
+/// PUT /api/studio/engines/config: replace the ignore list and/or merge
+/// per-engine tuning updates; unknown engine ids, tuning keys or value types
+/// answer 400 and leave the stored config untouched.
 pub(super) async fn save_engines_config(
     State(app): State<Arc<App>>,
     Json(body): Json<Value>,
 ) -> ApiResult<Json<Value>> {
-    let ids = validate_ignorelist_put(&body)?;
-    {
-        let conn = app.db.lock()?;
-        save_engine_ignorelist(&conn, &ids)?;
+    let object = body
+        .as_object()
+        .ok_or_else(|| bad_request("Engine config must be a JSON object"))?;
+    if !object.contains_key("ignorelist") && !object.contains_key("tuning") {
+        return Err(bad_request(
+            "Engine config must carry an ignorelist array or a tuning object",
+        ));
     }
-    Ok(Json(json!({"ok": true, "ignorelist": ids})))
+    // Validate everything before writing anything: a rejected field leaves
+    // the whole stored config untouched.
+    let ids = if object.contains_key("ignorelist") {
+        Some(validate_ignorelist_put(&body)?)
+    } else {
+        None
+    };
+    let updates = match object.get("tuning") {
+        Some(tuning) => Some(validate_tuning_put(tuning)?),
+        None => None,
+    };
+    let conn = app.db.lock()?;
+    let mut response = json!({"ok": true});
+    match ids {
+        Some(ids) => {
+            save_engine_ignorelist(&conn, &ids)?;
+            response["ignorelist"] = json!(ids);
+        }
+        None => response["ignorelist"] = json!(engine_ignorelist(&conn)?),
+    }
+    match updates {
+        Some(updates) => {
+            let mut stored = crate::cluster::engine_tuning(&conn)?;
+            apply_tuning_updates(&mut stored, updates);
+            crate::cluster::save_engine_tuning(&conn, &stored)?;
+            response["tuning"] = json!(stored);
+        }
+        None => response["tuning"] = json!(crate::cluster::engine_tuning(&conn)?),
+    }
+    Ok(Json(response))
 }
 
 /// Primary (spoken) piece per source clip, in book order.
@@ -3767,6 +3864,101 @@ mod tests {
             )
             .unwrap();
         assert!(engine_ignorelist(&reloaded).unwrap().is_empty());
+        std::fs::remove_file(&path).ok();
+    }
+
+    // ---- Engine tuning (openspec engine-tuning-ui 1.1) ----
+
+    #[test]
+    fn tuning_put_validation_rejects_unknown_engines_keys_and_types() {
+        // Known engine + known keys with type-checked values pass.
+        let ok = validate_tuning_put(
+            &json!({"liltts-gpu": {"neural_stress": false, "part_pause_ms": 250}}),
+        )
+        .unwrap();
+        assert_eq!(
+            ok["liltts-gpu"],
+            json!({"neural_stress": false, "part_pause_ms": 250})
+        );
+        // A non-liltts engine accepts its pause key.
+        assert!(validate_tuning_put(&json!({"piper-lada": {"part_pause_ms": 300}})).is_ok());
+        // Unknown engine answers 400.
+        let error =
+            validate_tuning_put(&json!({"future-engine": {"neural_stress": true}})).unwrap_err();
+        assert_eq!(error.0, StatusCode::BAD_REQUEST);
+        // Unknown key for a known engine answers 400 (piper has no stress chain).
+        let error =
+            validate_tuning_put(&json!({"piper-lada": {"neural_stress": true}})).unwrap_err();
+        assert_eq!(error.0, StatusCode::BAD_REQUEST);
+        let error = validate_tuning_put(&json!({"liltts-gpu": {"bogus": true}})).unwrap_err();
+        assert_eq!(error.0, StatusCode::BAD_REQUEST);
+        // Type mismatches and shapeless bodies answer 400 too.
+        for body in [
+            json!({"liltts-gpu": {"neural_stress": 1}}),
+            json!({"liltts-gpu": {"neural_stress": "off"}}),
+            json!({"liltts-gpu": {"part_pause_ms": "250"}}),
+            json!({"liltts-gpu": {"part_pause_ms": true}}),
+            json!({"liltts-gpu": {"part_pause_ms": -5}}),
+            json!({"liltts-gpu": "not-an-object"}),
+            json!("not-an-object"),
+        ] {
+            let error = validate_tuning_put(&body).unwrap_err();
+            assert_eq!(
+                error.0,
+                StatusCode::BAD_REQUEST,
+                "body {body} must be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn tuning_updates_merge_and_clear_per_engine() {
+        let mut stored = serde_json::Map::new();
+        stored.insert("liltts-gpu".to_string(), json!({"neural_stress": false}));
+        stored.insert("piper-lada".to_string(), json!({"part_pause_ms": 300}));
+        // A sent engine replaces its entry; unsent engines are untouched.
+        let updates = validate_tuning_put(&json!({"liltts-gpu": {"verbalizer": true}})).unwrap();
+        apply_tuning_updates(&mut stored, updates);
+        assert_eq!(stored["liltts-gpu"], json!({"verbalizer": true}));
+        assert_eq!(stored["piper-lada"], json!({"part_pause_ms": 300}));
+        // An empty engine object clears the entry (env-derived defaults return).
+        let updates = validate_tuning_put(&json!({"liltts-gpu": {}})).unwrap();
+        apply_tuning_updates(&mut stored, updates);
+        assert!(!stored.contains_key("liltts-gpu"));
+        assert!(stored.contains_key("piper-lada"));
+    }
+
+    #[test]
+    fn tuning_persists_across_reload_and_junk_reads_empty() {
+        let path = temp_dir("tuning").join("tts.sqlite3");
+        // The settings table lives in Db::open's migration batch; create it
+        // directly so the test exercises the raw storage path.
+        let conn = Connection::open(&path).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);",
+        )
+        .unwrap();
+        assert!(crate::cluster::engine_tuning(&conn).unwrap().is_empty());
+        let mut stored = serde_json::Map::new();
+        stored.insert(
+            "liltts-cpu".to_string(),
+            json!({"dictionary_stress": false, "part_pause_ms": 100}),
+        );
+        crate::cluster::save_engine_tuning(&conn, &stored).unwrap();
+        drop(conn);
+        let reloaded = Connection::open(&path).unwrap();
+        assert_eq!(
+            crate::cluster::engine_tuning(&reloaded).unwrap()["liltts-cpu"],
+            json!({"dictionary_stress": false, "part_pause_ms": 100})
+        );
+        // A corrupted settings value reads as empty.
+        reloaded
+            .execute(
+                "UPDATE settings SET value='not-json' WHERE key='engine_tuning'",
+                [],
+            )
+            .unwrap();
+        assert!(crate::cluster::engine_tuning(&reloaded).unwrap().is_empty());
         std::fs::remove_file(&path).ok();
     }
 

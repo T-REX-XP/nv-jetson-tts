@@ -26,6 +26,7 @@ from src.cluster.mova_client import MOVA_VOICES, MovaSidecar
 from src.engines.grainspeech_backend import GrainSpeech, VOICES as GRAIN_VOICES
 from src.engines.holos_accelerated import HolosRknn, VOICES as HOLOS_VOICES
 from src.engines.liltts_utterance import part_pause_ms
+from src.engines.ukrainian_stress import normalize_tuning
 from src.engines.rk_piper import StreamingPiper
 from src.engines.supertonic_backend import Supertonic, VOICES as SUPERTONIC_VOICES
 
@@ -50,6 +51,20 @@ def parts(text, limit=240):
                 current = (current + " " + word).strip()
         if current:
             yield current
+
+
+def request_pause_ms(engine, tuning):
+    """Inter-part pause for one render request (openspec engine-tuning-ui 2.2).
+
+    A tuning `part_pause_ms` overrides the env-derived default for this request;
+    every other tuning key is ignored by the engines this worker hosts (the
+    stress-chain keys belong to the lilTTS bridge, which the CM5 does not run).
+    Unknown keys and invalid values never fail the request.
+    """
+    tuning = normalize_tuning(tuning)
+    if "part_pause_ms" in tuning:
+        return float(tuning["part_pause_ms"])
+    return part_pause_ms(engine, os.environ.get("TTS_PART_PAUSE_MS"))
 
 
 def telemetry():
@@ -214,8 +229,9 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("Empty text")
             # Inter-part pause: default 0 for liltts engines (the reference inserts none,
             # pinned liltts speak.py:284), 120 ms for the engines this worker hosts today
-            # (it has no liltts engine); TTS_PART_PAUSE_MS overrides either default.
-            pause_ms = part_pause_ms(req["engine"], os.environ.get("TTS_PART_PAUSE_MS"))
+            # (it has no liltts engine); TTS_PART_PAUSE_MS overrides either default, and
+            # a request tuning part_pause_ms overrides both (engine-tuning-ui 2.2).
+            pause_ms = request_pause_ms(req["engine"], req.get("tuning"))
         except (ValueError, KeyError, TypeError):
             self.send_error(400)
             return
