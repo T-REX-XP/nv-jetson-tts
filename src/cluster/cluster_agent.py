@@ -242,12 +242,14 @@ def detect_platform(machine=None, exists=None, read_text=None, which=None, glob=
 
 
 def node_version(environ=None, version_file=None):
-    """Build identity reported in health: TTS_NODE_VERSION env wins, else a
-    VERSION file next to this agent (baked at image build), else empty."""
+    """Build identity reported in health: TTS_NODE_VERSION (manual override)
+    wins, then TTS_BUILD_VERSION (baked at image build), else a VERSION file
+    next to this agent, else empty."""
     environ = os.environ if environ is None else environ
-    raw = (environ.get("TTS_NODE_VERSION") or "").strip()
-    if raw:
-        return raw
+    for name in ("TTS_NODE_VERSION", "TTS_BUILD_VERSION"):
+        raw = (environ.get(name) or "").strip()
+        if raw:
+            return raw
     try:
         return (version_file or Path(__file__).with_name("VERSION")).read_text().strip()
     except (OSError, UnicodeDecodeError):

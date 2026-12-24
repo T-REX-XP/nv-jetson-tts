@@ -21,6 +21,33 @@ The agent discovers the coordinator over UDP port 8100 on the local network usin
 
 The invitation is usable once and expires in 15 minutes. A persistent per-node identity is stored under `TTS_NODE_HOME/identity/identity.json`. Restarts and address changes authenticate with that identity. Remove the invitation from the environment file after enrollment. To replace a revoked identity, stop the agent, move its old identity directory to a backup, and enroll it with a new invitation.
 
+## Build versions
+
+Every build reports one version string, `YYYY.MM.DD.<build>`: the built
+commit's UTC date plus its position in the history (`git rev-list --count
+HEAD`), e.g. `2026.12.24.57` for the 57th commit made on 24 December 2026.
+The string is baked at build time through `TTS_BUILD_VERSION`, so the same
+commit reports the identical version on the coordinator and every node — no
+manual stamping, and drift between nodes is visible on the Compute nodes page.
+
+- **Worker images:** `.github/workflows/docker-publish.yml` checks out the
+  repository with full history (`fetch-depth: 0`), computes
+  `TTS_BUILD_VERSION` and passes it as a build-arg; `deploy/worker.Dockerfile`
+  sets it as an environment variable in the agent and rk3588 stages.
+- **Native Jetson coordinator:** export `TTS_BUILD_VERSION` before building
+  the bot — the binary prefers it over the crate version:
+
+  ```bash
+  export TTS_BUILD_VERSION="$(TZ=UTC git log -1 --format=%cd --date=format-local:%Y.%m.%d).$(git rev-list --count HEAD)"
+  cd bot && cargo build --release --locked -j2
+  ```
+
+- **Compose:** the `node` service forwards `TTS_BUILD_VERSION` from the
+  environment file; the image's baked value fills it when unset.
+
+`TTS_NODE_VERSION` remains supported as an explicit per-node override but is
+no longer required — leave it unset and the build version applies.
+
 The RK worker image contains Python 3.12, ONNX Runtime 1.22.1, RKNN Toolkit Lite2 2.5.0 and the pinned Rockchip runtime. Its overlay unsets Docker's system-path masking for the explicit compatibility-file mapping and leaves the device directory mounts scoped to the accelerator and memory heaps. On first startup, it downloads the existing verified Supertonic 3 model bundles and Ukrainian stress dictionary. The node stays visible while model files are prepared. A short synthesis validation determines which installed models it advertises. The native NPU sample from this project uses the CPU FP32 vector estimator and RK3588 NPU duration predictor, text encoder and vocoder.
 
 Model files are persistent under `TTS_NODE_HOME/models`. Copy the existing `supertonic3` bundle there to avoid downloading it again, and set `TTS_PREPARE_SUPERTONIC=0`. Additional compatible Piper, GrainSpeech and Holos bundles can be installed using the repository's existing preparation scripts. Missing models are omitted from the worker's capabilities. An alternate host-compatible `librknnrt.so` can be placed in `TTS_NODE_HOME/lib`; its directory takes precedence over the included SDK runtime. For different Rockchip kernels, adjust the device paths in a Compose override to match the real NPU device nodes.

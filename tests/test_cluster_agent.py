@@ -158,6 +158,18 @@ class NodeVersionTest(unittest.TestCase):
             self.assertEqual(node_version(environ={"TTS_NODE_VERSION": "abc1234"},
                                           version_file=path), "abc1234")
 
+    def test_build_version_precedes_the_version_file(self):
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work, "VERSION")
+            path.write_text("v0.2.0\n")
+            self.assertEqual(node_version(environ={"TTS_BUILD_VERSION": "2026.01.01.42"},
+                                          version_file=path), "2026.01.01.42")
+
+    def test_build_version_alone_is_used_verbatim(self):
+        self.assertEqual(node_version(environ={"TTS_BUILD_VERSION": "2026.01.01.42"},
+                                      version_file=Path("missing-VERSION")),
+                         "2026.01.01.42")
+
     def test_version_file_fallback(self):
         with tempfile.TemporaryDirectory() as work:
             path = Path(work, "VERSION")
@@ -165,7 +177,10 @@ class NodeVersionTest(unittest.TestCase):
             self.assertEqual(node_version(environ={}, version_file=path), "v0.2.0")
 
     def test_missing_everywhere_is_empty(self):
-        self.assertEqual(node_version(environ={}, version_file=Path("missing-VERSION")), "")
+        # Empty compose passthroughs (${VAR:-}) fall through like unset vars.
+        self.assertEqual(node_version(environ={"TTS_NODE_VERSION": "",
+                                               "TTS_BUILD_VERSION": ""},
+                                      version_file=Path("missing-VERSION")), "")
 
 
 if __name__ == "__main__":

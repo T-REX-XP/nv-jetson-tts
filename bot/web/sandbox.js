@@ -63,21 +63,63 @@ function options(select, values, desired) {
   if ([...select.options].some((option) => option.value === previous))
     select.value = previous;
 }
-function configure(card, initial = false) {
+function ttsNodes() {
+  return (state.nodes || []).filter(
+    (node) => node.roles?.includes("tts") && node.engines?.length,
+  );
+}
+function defaultEngineId(card, engines) {
+  const preferred =
+    card.name === "A"
+      ? "liltts-gpu"
+      : ["supertonic-rknn-v3", "piper-rknn-medium", "liltts-cpu"];
+  const wanted = Array.isArray(preferred) ? preferred : [preferred];
+  for (const id of wanted) {
+    const engine = engines.find((engine) => engine.id === id);
+    if (engine) return engine.id;
+  }
+  return engines[0]?.id;
+}
+function enginesForDevice(card) {
+  const device = card.field("device").value;
+  if (!device) return state.engines;
+  const node = (state.nodes || []).find((node) => node.id === device);
+  const ids = node?.engines || [];
+  return state.engines.filter((engine) => ids.includes(engine.id));
+}
+function fillEngines(card, initial = false) {
+  const engines = enginesForDevice(card);
   options(
     card.field("engine"),
-    state.engines.map((e) => ({ id: e.id, label: e.name + " · " + e.backend })),
-    initial
-      ? card.name === "A"
-        ? "liltts-gpu"
-        : state.engines.some((e) => e.id === "supertonic-rknn-v3")
-          ? "supertonic-rknn-v3"
-          : state.engines.some((e) => e.id === "piper-rknn-medium")
-            ? "piper-rknn-medium"
-            : "liltts-cpu"
-      : undefined,
+    engines.map((engine) => ({
+      id: engine.id,
+      label: engine.name + " · " + engine.backend,
+    })),
+    initial ? defaultEngineId(card, engines) : undefined,
   );
+  if (!engines.some((engine) => engine.id === card.field("engine").value))
+    card.field("engine").value = engines[0]?.id || "";
   selectEngine(card);
+}
+function configure(card, initial = false) {
+  options(
+    card.field("device"),
+    [
+      { id: "", label: "Any device" },
+      ...ttsNodes().map((node) => ({ id: node.id, label: node.name })),
+    ],
+    card.field("device").value || undefined,
+  );
+  if (initial) {
+    // Out of the box: pin each side to a device that hosts its default model
+    // so A vs B compares two devices with two different models.
+    const wanted = defaultEngineId(card, state.engines);
+    const host = ttsNodes().filter((node) =>
+      node.engines.includes(wanted || ""),
+    );
+    if (wanted && host.length === 1) card.field("device").value = host[0].id;
+  }
+  fillEngines(card, initial);
 }
 function selectEngine(card) {
   const engine = state.engines.find((e) => e.id === card.field("engine").value);
@@ -127,9 +169,10 @@ function controls() {
     !state?.engines.length || cards.some((card) => card.busy);
   $("format").disabled = cards.some((card) => card.busy);
   for (const card of cards) {
-    card.field("render").disabled = !state?.engines.length || card.busy;
+    card.field("render").disabled =
+      !state?.engines.length || card.busy || !card.field("engine").value;
     card.field("cancel").disabled = !card.busy || !card.job;
-    for (const field of ["engine", "voice", "style", "speed"])
+    for (const field of ["device", "engine", "voice", "style", "speed"])
       card.field(field).disabled = card.busy;
   }
 }
@@ -352,6 +395,7 @@ async function run(card, playLive = false) {
   }
 }
 for (const card of cards) {
+  card.field("device").onchange = () => fillEngines(card);
   card.field("engine").onchange = () => selectEngine(card);
   card.field("render").onclick = () => run(card, true);
   card.field("audio").onplay = stopPlayback;

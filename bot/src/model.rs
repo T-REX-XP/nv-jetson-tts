@@ -10,10 +10,14 @@ use std::{
 pub const FORMATS: &[&str] = &["mp3", "opus", "wav", "m4b"];
 pub const SPEEDS: &[f64] = &[0.8, 1.0, 1.2, 1.5];
 
-/// Coordinator build identity reported in the cluster status (package
-/// version at compile time). Node agents report their own TTS_NODE_VERSION /
-/// VERSION file instead (cluster_agent.py node_version).
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// Coordinator build identity reported in the cluster status: the build
+/// version when one was baked in (TTS_BUILD_VERSION, exported by CI and the
+/// Jetson runbook), else the crate version. Node agents report their own
+/// TTS_NODE_VERSION / VERSION file instead (cluster_agent.py node_version).
+pub const VERSION: &str = match option_env!("TTS_BUILD_VERSION") {
+    Some(version) => version,
+    None => env!("CARGO_PKG_VERSION"),
+};
 pub const STYLES: &[&str] = &[
     "neutral",
     "excited",
@@ -457,6 +461,11 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn version_is_never_empty() {
+        assert!(!VERSION.is_empty());
+    }
 
     #[test]
     fn review_threshold_parsing_falls_back_to_default() {

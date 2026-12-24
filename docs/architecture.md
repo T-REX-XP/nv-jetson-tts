@@ -77,20 +77,27 @@ legacy exact-match validation during the transition. Jobs retain their engine,
 so an offline worker leaves its compatible queued jobs pending while other
 nodes continue. See [deploy/README.md](../deploy/README.md).
 
-### Why engines differ between nodes
+### Engine catalog and availability
 
-The engine list is per node and probe-based, never configured by hand: at
-startup (and on every health report) each agent advertises only the engines it
-can actually run — a TTS engine appears when its model bundle exists under the
-node's models directory, transcode formats come from probing the installed
-FFmpeg encoders, and storage is reported when the shared directory is mounted.
-The coordinator merges what every node advertises with its own configured
-engines into one union for the Studio, so a model that exists only on one node
-is offered there and nowhere else. Routing still only dispatches to engines
-whose definition is registered in `bot/src/model.rs`; a node advertising an
-unknown engine id is listed in the UI but never selected for new jobs. Engines
-hidden through the Studio ignore list disappear from the dropdowns and the
-casting catalog on every node, while existing jobs keep theirs.
+The Engines & limits page lists the full implemented catalog: every engine
+registered in `bot/src/model.rs`, even implemented models that no node
+currently advertises, plus any id a node advertises beyond the registry. Each
+row shows where the engine is available — the nodes whose live health payload
+or stored engines list it, plus the coordinator when it is configured-and-valid
+locally. Studio dropdowns and routing keep the dispatchable subset: routing
+still only dispatches to engines whose definition is registered in
+`bot/src/model.rs`, and a node advertising an unknown engine id is listed in
+the UI but never selected for new jobs. Engines hidden through the Studio
+ignore list disappear from the dropdowns and the casting catalog on every
+node, while existing jobs keep theirs.
+
+Node versions follow one build-derived scheme (`YYYY.MM.DD.<build>`: the
+commit's UTC date plus its position in the history), baked in at build time
+through `TTS_BUILD_VERSION` — CI passes it to the worker image and the Jetson
+runbook exports it before `cargo build` — so the same commit reports the
+identical version on the coordinator and every node. `TTS_NODE_VERSION`
+remains an explicit per-node override. See
+[deploy/README.md](../deploy/README.md).
 
 ## Book production (src/books/)
 

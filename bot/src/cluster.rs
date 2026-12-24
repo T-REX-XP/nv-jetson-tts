@@ -190,6 +190,8 @@ const VOICES_CATALOG: &str = include_str!("../../src/books/voices.catalog.json")
 /// UI-facing engine description: the static registry entry for registered
 /// engines, id-derived metadata for node-advertised engines the registry
 /// does not know yet. Owned so unregistered engines can join the union.
+/// `available_on` (openspec voice-lab-ui-consistency 1.1) lists the nodes
+/// advertising the id — display metadata only; routing stays dispatchable.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct EngineView {
     pub id: String,
@@ -199,6 +201,7 @@ pub struct EngineView {
     pub styles: Vec<String>,
     pub backend: String,
     pub speeds: Vec<f64>,
+    pub available_on: Vec<String>,
 }
 
 impl From<&Engine> for EngineView {
@@ -219,6 +222,7 @@ impl From<&Engine> for EngineView {
                 .collect(),
             backend: engine.backend.into(),
             speeds: engine.speeds.to_vec(),
+            available_on: Vec::new(),
         }
     }
 }
@@ -345,14 +349,17 @@ fn target_engines(app: &App, node: &Target) -> Vec<String> {
     }
 }
 
-/// Studio-facing engine union: the coordinator's configured engines plus
-/// every tts node's advertised engines, refreshed from health without a
-/// restart. Registered ids keep their registry metadata; ids missing from
-/// the registry are synthesized (name = id, voices from the voice catalog
-/// when it carries the engine, else none — the engine is then listed but
-/// not voice-selectable).
+/// Studio-facing engine catalog (openspec voice-lab-ui-consistency 1.1): the
+/// full implemented catalog — every registered engine, dropping the
+/// remote_engine/validation display filter that used to hide implemented
+/// models no node currently advertises — plus every tts node's advertised
+/// engines, refreshed from health without a restart. Registered ids keep
+/// their registry metadata; ids missing from the registry are synthesized
+/// (name = id, voices from the voice catalog when it carries the engine,
+/// else none — the engine is then listed but not voice-selectable). Studio
+/// dropdowns and routing keep the registered subset (`registered_engines`).
 pub fn engines(app: &App) -> Vec<EngineView> {
-    let mut ids: Vec<String> = app.cfg.engines().iter().map(|e| e.id.into()).collect();
+    let mut ids: Vec<String> = model::ENGINES.iter().map(|e| e.id.into()).collect();
     for node in targets(app).unwrap_or_default() {
         if node.roles.iter().any(|r| r == "tts") {
             let status = app.cluster.health(&node.id);
@@ -370,8 +377,35 @@ pub fn engines(app: &App) -> Vec<EngineView> {
     }
     let catalog: Value = serde_json::from_str(VOICES_CATALOG).unwrap_or(Value::Null);
     ids.into_iter()
-        .map(|id| engine_view(&id, &catalog))
+        .map(|id| {
+            let mut view = engine_view(&id, &catalog);
+            view.available_on = available_on(app, &id);
+            view
+        })
         .collect()
+}
+
+/// Nodes (registry display names) advertising an engine id through their live
+/// health engines or stored engines, plus the coordinator's display name when
+/// the engine is configured-and-valid locally — the display filter the union
+/// dropped (openspec voice-lab-ui-consistency 1.1).
+fn available_on(app: &App, id: &str) -> Vec<String> {
+    let mut nodes: Vec<String> = Vec::new();
+    for node in targets(app).unwrap_or_default() {
+        let status = app.cluster.health(&node.id);
+        let engines = if status.seen > 0 {
+            advertised_raw(&status.value)
+        } else {
+            node.engines.clone()
+        };
+        if engines.iter().any(|engine| engine == id) {
+            nodes.push(node.name.clone());
+        }
+    }
+    if !model::remote_engine(id) && app.cfg.validate_engine(id).is_ok() {
+        nodes.push(app.cfg.master_name.clone());
+    }
+    nodes
 }
 
 /// One union entry: registry metadata when registered, otherwise id-derived
@@ -388,6 +422,7 @@ fn engine_view(id: &str, catalog: &Value) -> EngineView {
             styles: Vec::new(),
             backend: String::new(),
             speeds: Vec::new(),
+            available_on: Vec::new(),
         },
     }
 }
@@ -1269,6 +1304,8 @@ mod tests {
             .expect("advertised id missing from the registry joins the union");
         assert_eq!(view.name, "future-engine");
         assert!(view.voices.is_empty());
+        // Node-advertised ids widen availability exactly as they widen the union.
+        assert_eq!(view.available_on, ["Future node".to_string()]);
         // Registered advertised engines keep their registry metadata.
         app.cluster.record(
             "future".into(),
@@ -1281,6 +1318,73 @@ mod tests {
             .expect("registered advertised engine present");
         assert_eq!(view.name, "Supertonic 3");
         assert!(view.voices.contains(&"M1".to_string()));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn full_catalog_lists_every_registered_engine_with_zero_nodes() {
+        let dir = temp_dir("catalog");
+        // local_worker off and no cm5: nothing advertises anything, yet every
+        // registered engine stays listed (no remote_engine/validation filter).
+        let app = test_app(&dir, false);
+        let union = engines(&app);
+        for engine in model::ENGINES {
+            assert!(
+                union.iter().any(|view| view.id == engine.id),
+                "{} missing from the catalog",
+                engine.id
+            );
+        }
+        assert_eq!(union.len(), model::ENGINES.len());
+        // Nothing is configured-and-valid anywhere, so no node claims any engine.
+        assert!(union.iter().all(|view| view.available_on.is_empty()));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn engine_availability_lists_the_advertising_nodes() {
+        let dir = temp_dir("availability");
+        let app = test_app(&dir, true);
+        // A node seen live advertises through its health payload.
+        enroll_node(&app, "live");
+        app.cluster.record(
+            "live".into(),
+            Ok(json!({"ready": true, "engines": ["mova-tts"]})),
+        );
+        // A node the coordinator never saw live falls back to stored engines.
+        app.db
+            .lock()
+            .unwrap()
+            .execute(
+                "INSERT INTO cluster_nodes(id,name,url,token,roles,engines,updated)
+             VALUES('stored','Stored node','http://stored:8099','t','[\"tts\"]',
+                    '[\"piper-rknn-lada\"]',1)",
+                [],
+            )
+            .unwrap();
+        let union = engines(&app);
+        let view = union
+            .iter()
+            .find(|engine| engine.id == "mova-tts")
+            .expect("advertised engine present");
+        assert_eq!(view.available_on, ["Future node".to_string()]);
+        let view = union
+            .iter()
+            .find(|engine| engine.id == "piper-rknn-lada")
+            .expect("stored engine present");
+        assert_eq!(view.available_on, ["Stored node".to_string()]);
+        // A configured-and-valid local engine counts the coordinator.
+        let view = union
+            .iter()
+            .find(|engine| engine.id == "liltts-gpu")
+            .expect("registered engine present");
+        assert_eq!(view.available_on, ["Test coordinator".to_string()]);
+        // A remote engine the local worker cannot run stays node-only.
+        let view = union
+            .iter()
+            .find(|engine| engine.id == "supertonic-cm5-v3")
+            .expect("registered engine present");
+        assert!(view.available_on.is_empty());
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -1315,10 +1419,12 @@ mod tests {
             "future".into(),
             Ok(json!({"ready": true, "engines": ["future-engine"]})),
         );
-        // The union holds only the unregistered engine, yet default prefs
-        // fall back to a registry engine (routing semantics unchanged).
+        // Unregistered union entries never enter routing: default prefs stay
+        // on a registered engine (the registry subset holds liltts-gpu) even
+        // when only an unregistered one advertises.
         let prefs = default_prefs(&app);
-        assert_eq!(prefs.engine, "supertonic-rknn-v3");
+        assert_eq!(prefs.engine, "liltts-gpu");
+        assert!(model::engine(&prefs.engine).is_some());
         std::fs::remove_dir_all(&dir).ok();
     }
 }

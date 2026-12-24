@@ -500,7 +500,6 @@ const percent = (n) => (Number.isFinite(n) ? Math.round(n) + "%" : "—");
 const temperature = (n) => (Number.isFinite(n) ? n.toFixed(1) + "°C" : "—");
 const gib = (n) =>
   Number.isFinite(n) ? (n / 1073741824).toFixed(1) + " GiB" : "—";
-const gb = (n) => (Number.isFinite(n) ? (n / 1e9).toFixed(1) + " GB" : "—");
 const uptimeLabel = (seconds) => {
   if (!Number.isFinite(seconds) || seconds < 0) return null;
   const n = Math.floor(seconds);
@@ -613,24 +612,9 @@ function nodeCard(n) {
       typeof n.version === "string" && n.version.trim() ? n.version : "—",
     ],
   ];
-  if (platform.arch || platform.soc)
-    reportRows.push([
-      "Platform",
-      [platform.arch, platform.soc].filter(Boolean).join(" · "),
-    ]);
-  if (n.storage?.free_bytes != null || n.storage?.total_bytes != null)
-    reportRows.push([
-      "Disk",
-      gb(n.storage.free_bytes) + " / " + gb(n.storage.total_bytes),
-    ]);
-  if (Number.isFinite(n.hardware.ram_total_mib))
-    reportRows.push([
-      "Memory",
-      number(n.hardware.ram_used_mib || 0) +
-        " / " +
-        number(n.hardware.ram_total_mib) +
-        " MiB",
-    ]);
+  // The header chip already shows arch · accelerator; the live tiles above
+  // cover memory and disk, so the report only adds what they cannot show.
+  if (platform.soc) reportRows.push(["Platform", platform.soc]);
   const uptime = uptimeLabel(n.uptime_seconds ?? n.hardware?.uptime_seconds);
   if (uptime) reportRows.push(["Uptime", uptime]);
   for (const [label, value] of reportRows)
@@ -874,7 +858,7 @@ function renderEngines() {
   lastEngineKey = key;
   const body = $("engine-list");
   body.replaceChildren();
-  if (!engines.length) empty(body, 4, "No matching speech engines.");
+  if (!engines.length) empty(body, 5, "No matching speech engines.");
   for (const engine of engines) {
     const row = element("tr"),
       name = element("div");
@@ -882,6 +866,7 @@ function renderEngines() {
       element("strong", engine.name, "job-name"),
       element("span", engine.language + " · " + engine.id, "job-metadata"),
     );
+    const available = engine.available_on || [];
     row.append(
       cell(name),
       cell(element("span", engine.backend, "backend-tag"), "Backend"),
@@ -892,6 +877,9 @@ function renderEngines() {
           : engine.styles.length + " styles",
         "Expression",
       ),
+      available.length
+        ? cell(available.join(", "), "Available on")
+        : cell(element("span", "not deployed", "job-metadata"), "Available on"),
     );
     body.append(row);
   }

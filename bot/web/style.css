@@ -933,6 +933,14 @@ tbody tr:hover {
   align-items: center;
   gap: 5px;
   flex-wrap: wrap;
+  /* Buttons, links and selects sharing an action row render at one height so
+     mixes like the node-card footer Pause (outline) + Remove (mini) align. */
+  --control-height: 38px;
+}
+.row-actions > button,
+.row-actions > a,
+.row-actions > select {
+  min-height: var(--control-height);
 }
 .error-text {
   font-size: 12px;

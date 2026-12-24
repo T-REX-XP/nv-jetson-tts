@@ -740,6 +740,9 @@
   flex-wrap: wrap;
   gap: 10px;
   align-items: end;
+  /* Shared control height so the bare button bottom-aligns with the selects
+     wrapped in labels (the global label margin would otherwise push it down). */
+  --control-height: 38px;
 }
 .direction-controls label {
   display: grid;
@@ -747,13 +750,14 @@
   font-size: 12px;
   font-weight: 570;
   color: var(--muted);
+  margin-bottom: 0;
 }
 .direction-controls select {
   min-width: 180px;
-  min-height: 35px;
+  min-height: var(--control-height);
 }
 .direction-controls button {
-  min-height: 35px;
+  min-height: var(--control-height);
 }
 #direction-purpose {
   margin: 0;

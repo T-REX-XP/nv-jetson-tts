@@ -13,6 +13,9 @@
 FROM python:3.12-slim-trixie AS agent
 ARG FFMPEG_URL=https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-linuxarm64-lgpl-8.1.tar.xz
 ARG FFMPEG_SHA256=1fba4239dbba663169f453d6abb5de3af648b8bc962e56391c60cae885e0e9da
+# Build version baked into the agent's health payload (docker-publish.yml
+# computes it; the agent falls back to the VERSION file when empty).
+ARG TTS_BUILD_VERSION
 RUN --mount=type=cache,target=/var/cache/apt --mount=type=cache,target=/var/lib/apt \
     --mount=type=cache,target=/root/.cache/pip \
     apt-get update && apt-get install -y --no-install-recommends ca-certificates curl bash xz-utils \
@@ -25,12 +28,14 @@ RUN --mount=type=cache,target=/var/cache/apt --mount=type=cache,target=/var/lib/
     && rm -rf /tmp/ffmpeg.tar.xz /tmp/ffmpeg-n8.1-latest-linuxarm64-lgpl-8.1
 WORKDIR /app
 COPY src/cluster/ /app/src/cluster/
-ENV PYTHONUNBUFFERED=1 PYTHONPATH=/app
+ENV PYTHONUNBUFFERED=1 PYTHONPATH=/app TTS_BUILD_VERSION=${TTS_BUILD_VERSION}
 WORKDIR /var/lib/tts-node
 ENTRYPOINT ["python", "/app/src/cluster/cluster_agent.py"]
 
 FROM agent AS rk3588
 ARG RKNN_SDK_REVISION=2c723177a94fac65cbc036d722907ddbc91980cf
+# Stage ARGs do not inherit: redeclare the build version for this runtime.
+ARG TTS_BUILD_VERSION
 COPY requirements/worker.txt /tmp/requirements-worker.txt
 RUN --mount=type=cache,target=/var/cache/apt --mount=type=cache,target=/var/lib/apt \
     --mount=type=cache,target=/root/.cache/pip \
@@ -46,5 +51,5 @@ COPY src/engines/ /app/src/engines/
 COPY src/books/ /app/src/books/
 COPY src/prepare/prepare_supertonic_stress.py /app/src/prepare/
 COPY deploy/prepare-supertonic.sh deploy/rk-entrypoint.sh /app/deploy/
-ENV LD_LIBRARY_PATH=/var/lib/tts-node/lib:/usr/local/lib
+ENV LD_LIBRARY_PATH=/var/lib/tts-node/lib:/usr/local/lib TTS_BUILD_VERSION=${TTS_BUILD_VERSION}
 ENTRYPOINT ["bash", "/app/deploy/rk-entrypoint.sh"]
