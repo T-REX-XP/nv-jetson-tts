@@ -52,6 +52,9 @@ pub struct Health {
     /// Platform object from the health payload (the agent's
     /// detect_platform); Null while an agent predates the field.
     pub platform: Value,
+    /// Engine ids the node's control helper can load/unload (the agent's
+    /// managed_engines); empty while an agent predates the field.
+    pub managed_engines: Vec<String>,
     pub seen: i64,
 }
 
@@ -82,6 +85,13 @@ impl Cluster {
             if let Ok(value) = &result {
                 current.value = value.clone();
                 current.platform = value.get("platform").cloned().unwrap_or(Value::Null);
+                current.managed_engines = value["managed_engines"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .collect();
                 current.seen = now();
             }
         }
@@ -192,6 +202,8 @@ const VOICES_CATALOG: &str = include_str!("../../src/books/voices.catalog.json")
 /// does not know yet. Owned so unregistered engines can join the union.
 /// `available_on` (openspec voice-lab-ui-consistency 1.1) lists the nodes
 /// advertising the id — display metadata only; routing stays dispatchable.
+/// `managed_on` (openspec model-load-unload 2.1) lists the nodes whose
+/// control helper can load/unload the id, so the UI can offer the buttons.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct EngineView {
     pub id: String,
@@ -202,6 +214,7 @@ pub struct EngineView {
     pub backend: String,
     pub speeds: Vec<f64>,
     pub available_on: Vec<String>,
+    pub managed_on: Vec<String>,
 }
 
 impl From<&Engine> for EngineView {
@@ -223,6 +236,7 @@ impl From<&Engine> for EngineView {
             backend: engine.backend.into(),
             speeds: engine.speeds.to_vec(),
             available_on: Vec::new(),
+            managed_on: Vec::new(),
         }
     }
 }
@@ -380,6 +394,7 @@ pub fn engines(app: &App) -> Vec<EngineView> {
         .map(|id| {
             let mut view = engine_view(&id, &catalog);
             view.available_on = available_on(app, &id);
+            view.managed_on = managed_on(app, &id);
             view
         })
         .collect()
@@ -408,6 +423,26 @@ fn available_on(app: &App, id: &str) -> Vec<String> {
     nodes
 }
 
+/// Nodes (registry display names) whose live health lists an engine id in
+/// managed_engines — the control helper can load/unload it there. Only live
+/// health counts: a node the coordinator never saw live offers no managed
+/// list (there is no stored fallback for managed lists, unlike engines).
+fn managed_on(app: &App, id: &str) -> Vec<String> {
+    let mut nodes: Vec<String> = Vec::new();
+    for node in targets(app).unwrap_or_default() {
+        if app
+            .cluster
+            .health(&node.id)
+            .managed_engines
+            .iter()
+            .any(|engine| engine == id)
+        {
+            nodes.push(node.name.clone());
+        }
+    }
+    nodes
+}
+
 /// One union entry: registry metadata when registered, otherwise id-derived
 /// metadata with the catalog's voices for that id (else none — the engine
 /// is then listed but not voice-selectable).
@@ -423,6 +458,7 @@ fn engine_view(id: &str, catalog: &Value) -> EngineView {
             backend: String::new(),
             speeds: Vec::new(),
             available_on: Vec::new(),
+            managed_on: Vec::new(),
         },
     }
 }
@@ -895,11 +931,69 @@ async fn revoke(State(app): State<Arc<App>>, Path(id): Path<String>) -> ApiResul
     Ok(Json(json!({"ok":true})))
 }
 
+/// Engine ids accepted for the forwarded control URL. The node agent owns
+/// what it manages; this only keeps the forwarded path sane.
+fn valid_engine_id(id: &str) -> bool {
+    !id.is_empty()
+        && id
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+}
+
+/// POST /api/studio/nodes/{node}/engines/{engine}/load|unload (openspec
+/// model-load-unload 2.2): forward the request to the node agent's control
+/// helper with the node's stored credential. The node resolves by id — the
+/// UI's usual input — or by display name, since managed_on and available_on
+/// carry names. Admin-gated by the web auth middleware like every /api/studio
+/// POST; unknown or revoked nodes answer 404, an unreachable node 502, and
+/// the node's own status and JSON reply are proxied through otherwise.
+async fn engine_control(app: &App, node: &str, engine: &str, action: &str) -> ApiResult<Response> {
+    if !valid_engine_id(engine) {
+        return Err(ApiError(
+            StatusCode::BAD_REQUEST,
+            "Engine ids use lowercase letters, digits and dashes".into(),
+        ));
+    }
+    let target = targets(app)?
+        .into_iter()
+        .find(|candidate| candidate.id == node || candidate.name == node)
+        .ok_or_else(|| ApiError(StatusCode::NOT_FOUND, "Unknown enrolled node".into()))?;
+    match remote::model_control(&target, engine, action).await {
+        Ok((status, value)) => Ok((status, Json(value)).into_response()),
+        Err(error) => Err(ApiError(
+            StatusCode::BAD_GATEWAY,
+            format!("Model control on {} failed: {error}", target.name),
+        )),
+    }
+}
+
+async fn node_engine_load(
+    State(app): State<Arc<App>>,
+    Path((node, engine)): Path<(String, String)>,
+) -> ApiResult<Response> {
+    engine_control(&app, &node, &engine, "load").await
+}
+
+async fn node_engine_unload(
+    State(app): State<Arc<App>>,
+    Path((node, engine)): Path<(String, String)>,
+) -> ApiResult<Response> {
+    engine_control(&app, &node, &engine, "unload").await
+}
+
 pub fn admin_routes() -> Router<Arc<App>> {
     Router::new()
         .route("/api/cluster/tickets", post(ticket))
         .route("/api/cluster/ticket-status", post(ticket_status))
         .route("/api/cluster/nodes/{id}/revoke", post(revoke))
+        .route(
+            "/api/studio/nodes/{node_id}/engines/{engine_id}/load",
+            post(node_engine_load),
+        )
+        .route(
+            "/api/studio/nodes/{node_id}/engines/{engine_id}/unload",
+            post(node_engine_unload),
+        )
 }
 
 pub fn agent_routes() -> Router<Arc<App>> {
@@ -1425,6 +1519,333 @@ mod tests {
         let prefs = default_prefs(&app);
         assert_eq!(prefs.engine, "liltts-gpu");
         assert!(model::engine(&prefs.engine).is_some());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn health_records_managed_engines() {
+        let cluster = Cluster::default();
+        cluster.record(
+            "node-x".into(),
+            Ok(json!({
+                "ready": true, "engines": ["mova-tts"],
+                "managed_engines": ["mova-tts"],
+            })),
+        );
+        assert_eq!(
+            cluster.health("node-x").managed_engines,
+            ["mova-tts".to_string()]
+        );
+        // Absent field: an agent without a control helper manages nothing.
+        cluster.record("node-y".into(), Ok(json!({"ready": true})));
+        assert!(cluster.health("node-y").managed_engines.is_empty());
+        // Non-string entries are skipped instead of failing the poll.
+        cluster.record(
+            "node-z".into(),
+            Ok(json!({"managed_engines": [7, "mova-tts"]})),
+        );
+        assert_eq!(
+            cluster.health("node-z").managed_engines,
+            ["mova-tts".to_string()]
+        );
+    }
+
+    #[test]
+    fn managed_on_lists_live_reporters_only() {
+        let dir = temp_dir("managed");
+        let app = test_app(&dir, false);
+        enroll_node(&app, "live");
+        app.cluster.record(
+            "live".into(),
+            Ok(json!({
+                "ready": true, "engines": ["mova-tts"],
+                "managed_engines": ["mova-tts"],
+            })),
+        );
+        // A node the coordinator never saw live falls back to stored engines
+        // for availability — but there is no stored managed list.
+        app.db
+            .lock()
+            .unwrap()
+            .execute(
+                "INSERT INTO cluster_nodes(id,name,url,token,roles,engines,updated)
+             VALUES('stored','Stored node','http://stored:8099','t','[\"tts\"]',
+                    '[\"mova-tts\"]',1)",
+                [],
+            )
+            .unwrap();
+        let union = engines(&app);
+        let view = union
+            .iter()
+            .find(|engine| engine.id == "mova-tts")
+            .expect("registered engine present");
+        // Availability uses the stored fallback for never-seen nodes; the
+        // managed list does not — only the live reporter offers the buttons.
+        assert_eq!(
+            view.available_on,
+            ["Future node".to_string(), "Stored node".to_string()]
+        );
+        assert_eq!(view.managed_on, ["Future node".to_string()]);
+        // Engines nobody manages carry an empty list.
+        let view = union
+            .iter()
+            .find(|engine| engine.id == "liltts-gpu")
+            .expect("registered engine present");
+        assert!(view.managed_on.is_empty());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn managed_but_unloaded_engine_stays_listed_for_loading() {
+        let dir = temp_dir("unloaded");
+        let app = test_app(&dir, false);
+        enroll_node(&app, "live");
+        // The helper is configured but the model is unloaded: the node
+        // advertises nothing, yet mova-tts stays in the union (registered)
+        // with managed_on set so the UI can offer Load.
+        app.cluster.record(
+            "live".into(),
+            Ok(json!({
+                "ready": true, "engines": [],
+                "managed_engines": ["mova-tts"],
+            })),
+        );
+        let union = engines(&app);
+        let view = union
+            .iter()
+            .find(|engine| engine.id == "mova-tts")
+            .expect("registered engine stays listed when unloaded");
+        assert!(view.available_on.is_empty());
+        assert_eq!(view.managed_on, ["Future node".to_string()]);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    // ---- model load/unload proxy (openspec model-load-unload 2.2) ----
+
+    fn enroll_node_at(app: &App, id: &str, name: &str, url: &str, token: &str) {
+        app.db
+            .lock()
+            .unwrap()
+            .execute(
+                "INSERT INTO cluster_nodes(id,name,url,token,roles,engines,updated)
+                 VALUES(?1,?2,?3,?4,'[\"tts\"]','[]',1)",
+                params![id, name, url, token],
+            )
+            .unwrap();
+    }
+
+    async fn stub_model(
+        Path((engine, action)): Path<(String, String)>,
+        headers: HeaderMap,
+    ) -> Response {
+        let auth = headers
+            .get(header::AUTHORIZATION)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or_default()
+            .to_owned();
+        if engine == "unknown-engine" {
+            return (
+                StatusCode::NOT_FOUND,
+                Json(json!({"error": "Engine not managed"})),
+            )
+                .into_response();
+        }
+        (
+            StatusCode::OK,
+            Json(json!({"ok": true, "engine": engine, "action": action, "auth": auth})),
+        )
+            .into_response()
+    }
+
+    fn stub_node() -> Router {
+        Router::new().route("/model/{engine}/{action}", post(stub_model))
+    }
+
+    async fn spawn_server(router: Router) -> String {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            axum::serve(listener, router).await.expect("test server");
+        });
+        format!("http://{address}")
+    }
+
+    async fn spawn_coordinator(app: Arc<App>) -> String {
+        spawn_server(crate::web::router(app)).await
+    }
+
+    async fn post_raw(
+        base: &str,
+        path: &str,
+        basic: bool,
+        admin_header: bool,
+    ) -> reqwest::Response {
+        let mut request = reqwest::Client::new().post(format!("{base}{path}"));
+        if basic {
+            request = request.basic_auth("admin", Some("unit-test-admin-password"));
+        }
+        if admin_header {
+            request = request.header("x-tts-admin", "1");
+        }
+        request.json(&json!({})).send().await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn engine_control_forwards_to_the_node_with_its_credential() {
+        let dir = temp_dir("proxy-happy");
+        let app = test_app(&dir, false);
+        let node_url = spawn_server(stub_node()).await;
+        enroll_node_at(&app, "live", "Future node", &node_url, "node-token");
+        let base = spawn_coordinator(app).await;
+        let response = post_raw(
+            &base,
+            "/api/studio/nodes/live/engines/mova-tts/load",
+            true,
+            true,
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let body: Value = response.json().await.unwrap();
+        assert_eq!(body["ok"], json!(true));
+        assert_eq!(body["engine"], json!("mova-tts"));
+        assert_eq!(body["action"], json!("load"));
+        // The node's stored credential authenticated the forwarded call.
+        assert_eq!(body["auth"], json!("Bearer node-token"));
+        // The display name resolves too: managed_on carries names.
+        let response = post_raw(
+            &base,
+            "/api/studio/nodes/Future%20node/engines/mova-tts/unload",
+            true,
+            true,
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let body: Value = response.json().await.unwrap();
+        assert_eq!(body["action"], json!("unload"));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn engine_control_proxies_the_node_error_status() {
+        let dir = temp_dir("proxy-error");
+        let app = test_app(&dir, false);
+        let node_url = spawn_server(stub_node()).await;
+        enroll_node_at(&app, "live", "Future node", &node_url, "node-token");
+        let base = spawn_coordinator(app).await;
+        let response = post_raw(
+            &base,
+            "/api/studio/nodes/live/engines/unknown-engine/load",
+            true,
+            true,
+        )
+        .await;
+        // The node's status and error body pass through untouched instead of
+        // being masked as a gateway failure.
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        let body: Value = response.json().await.unwrap();
+        assert_eq!(body["error"], json!("Engine not managed"));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn engine_control_answers_502_for_an_offline_node() {
+        let dir = temp_dir("proxy-offline");
+        let app = test_app(&dir, false);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let dead = listener.local_addr().unwrap();
+        drop(listener);
+        enroll_node_at(
+            &app,
+            "gone",
+            "Future node",
+            &format!("http://{dead}"),
+            "node-token",
+        );
+        let base = spawn_coordinator(app).await;
+        let response = post_raw(
+            &base,
+            "/api/studio/nodes/gone/engines/mova-tts/unload",
+            true,
+            true,
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
+        let body: Value = response.json().await.unwrap();
+        assert!(
+            body["error"]
+                .as_str()
+                .unwrap()
+                .contains("Model control on Future node failed"),
+            "unexpected error: {:?}",
+            body["error"]
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn engine_control_rejects_unknown_revoked_and_bad_engine_ids() {
+        let dir = temp_dir("proxy-guard");
+        let app = test_app(&dir, false);
+        let node_url = spawn_server(stub_node()).await;
+        enroll_node_at(&app, "live", "Future node", &node_url, "node-token");
+        app.db
+            .lock()
+            .unwrap()
+            .execute("UPDATE cluster_nodes SET revoked=1 WHERE id='live'", [])
+            .unwrap();
+        let base = spawn_coordinator(app).await;
+        for node in ["nope", "live"] {
+            let response = post_raw(
+                &base,
+                &format!("/api/studio/nodes/{node}/engines/mova-tts/load"),
+                true,
+                true,
+            )
+            .await;
+            assert_eq!(
+                response.status(),
+                StatusCode::NOT_FOUND,
+                "node {node} must answer 404"
+            );
+        }
+        // Path-sanitizing engine id validation answers 400 before the lookup.
+        let response = post_raw(
+            &base,
+            "/api/studio/nodes/nope/engines/Bad_Engine/load",
+            true,
+            true,
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn engine_control_requires_the_admin_header() {
+        let dir = temp_dir("proxy-gate");
+        let app = test_app(&dir, false);
+        let node_url = spawn_server(stub_node()).await;
+        enroll_node_at(&app, "live", "Future node", &node_url, "node-token");
+        let base = spawn_coordinator(app).await;
+        // Basic auth alone is not enough for a POST: the X-TTS-Admin gate
+        // applies like on every other /api/studio POST.
+        let response = post_raw(
+            &base,
+            "/api/studio/nodes/live/engines/mova-tts/load",
+            true,
+            false,
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        // No credentials at all: unauthorized before the header check.
+        let response = post_raw(
+            &base,
+            "/api/studio/nodes/live/engines/mova-tts/load",
+            false,
+            true,
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
         std::fs::remove_dir_all(&dir).ok();
     }
 }

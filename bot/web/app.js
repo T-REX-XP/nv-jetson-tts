@@ -872,6 +872,10 @@ function renderEngines() {
     );
     const available = engine.available_on || [];
     const actions = element("div", undefined, "row-actions");
+    for (const node of engine.managed_on || [])
+      actions.append(
+        modelControlButton(engine.id, node, available.includes(node)),
+      );
     const ignore = element("button", "Ignore", "outline mini");
     ignore.type = "button";
     ignore.disabled = engineConfigBusy;
@@ -933,6 +937,62 @@ function drawIgnoredEngines(ignored) {
     body.append(row);
   }
 }
+// Model load/unload controls (openspec model-load-unload 2.3): one button
+// per node whose health lists the engine in managed_engines. A node counts
+// as loaded while it advertises the engine, so the label flips once the
+// poll reflects the load/unload. Busy tracking is per button so one slow
+// node never locks the other controls.
+const modelBusy = new Set();
+function modelControlButton(engineId, node, loaded) {
+  const key = JSON.stringify([engineId, node]);
+  const verb = loaded ? "unload" : "load";
+  const button = element(
+    "button",
+    (loaded ? "Unload on " : "Load on ") + node,
+    "outline mini",
+  );
+  button.type = "button";
+  button.disabled = modelBusy.has(key);
+  button.onclick = () =>
+    modelControl(
+      button,
+      key,
+      engineId,
+      state.nodes.find((n) => n.name === node)?.id || node,
+      verb,
+    );
+  return button;
+}
+async function modelControl(button, key, engineId, node, verb) {
+  if (modelBusy.has(key)) return;
+  modelBusy.add(key);
+  button.disabled = true;
+  try {
+    await ui.request(
+      "/api/studio/nodes/" +
+        encodeURIComponent(node) +
+        "/engines/" +
+        encodeURIComponent(engineId) +
+        "/" +
+        verb,
+      {},
+    );
+    ui.notify(
+      (state.engines.find((e) => e.id === engineId)?.name || engineId) +
+        " " +
+        verb +
+        " requested on " +
+        node +
+        ".",
+    );
+    await refresh();
+  } catch (error) {
+    ui.notify(error.message, true);
+  } finally {
+    modelBusy.delete(key);
+    button.disabled = false;
+  }
+}
 async function putIgnorelist(ids) {
   const response = await fetch("/api/studio/engines/config", {
     method: "PUT",
@@ -954,14 +1014,19 @@ async function ignoreEngine(id) {
   lastEngineKey = null;
   try {
     await putIgnorelist([...(engineConfig?.ignorelist || []), id]);
-    renderEngines();
-    ui.notify((state.engines.find((e) => e.id === id)?.name || id) + " hidden from studio dropdowns.");
+    ui.notify(
+      (state.engines.find((e) => e.id === id)?.name || id) +
+        " hidden from studio dropdowns.",
+    );
   } catch (error) {
     ui.notify(error.message, true);
-    renderEngines();
   } finally {
     engineConfigBusy = false;
   }
+  // After the busy reset, outside try/catch/finally: redrawing inside try
+  // drew the buttons while the lock was held, leaving them disabled until
+  // the next poll.
+  renderEngines();
 }
 async function restoreEngine(id) {
   if (engineConfigBusy) return;
@@ -971,14 +1036,15 @@ async function restoreEngine(id) {
     await putIgnorelist(
       (engineConfig?.ignorelist || []).filter((item) => item !== id),
     );
-    renderEngines();
-    ui.notify((state.engines.find((e) => e.id === id)?.name || id) + " restored.");
+    ui.notify(
+      (state.engines.find((e) => e.id === id)?.name || id) + " restored.",
+    );
   } catch (error) {
     ui.notify(error.message, true);
-    renderEngines();
   } finally {
     engineConfigBusy = false;
   }
+  renderEngines();
 }
 async function updateEngines() {
   try {

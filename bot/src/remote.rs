@@ -6,7 +6,7 @@ use crate::{
 };
 use anyhow::{bail, Context, Result};
 use base64::{engine::general_purpose::STANDARD, Engine};
-use reqwest::{Client, Response};
+use reqwest::{Client, Response, StatusCode};
 use serde_json::{json, Value};
 use std::time::Duration;
 use tokio::{
@@ -126,6 +126,33 @@ pub async fn health(node: &Target) -> Result<Value> {
         bail!("Worker is warming up");
     }
     Ok(status)
+}
+
+/// Forward a model load/unload request to the node agent's control helper
+/// (openspec model-load-unload 2.2), authenticated with the node's own
+/// credential like every other node call. The node owns the engine allowlist;
+/// its status and JSON body come back untouched so the caller can proxy them.
+/// Transport failures and non-JSON replies surface as Err (the caller
+/// answers 502).
+pub async fn model_control(
+    node: &Target,
+    engine: &str,
+    action: &str,
+) -> Result<(StatusCode, Value)> {
+    let response = timeout(
+        Duration::from_secs(10),
+        client()?
+            .post(format!("{}/model/{engine}/{action}", node.url))
+            .bearer_auth(&node.token)
+            .send(),
+    )
+    .await??;
+    let status = response.status();
+    let body = response
+        .json::<Value>()
+        .await
+        .context("Node returned a non-JSON reply")?;
+    Ok((status, body))
 }
 
 pub async fn execute(app: &App, node: &Target, job: &Job) {

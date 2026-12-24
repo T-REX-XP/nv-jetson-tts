@@ -269,6 +269,53 @@ def ffmpeg_capabilities():
     return formats, hardware
 
 
+# ---- Model load/unload (openspec model-load-unload 1.2) ----
+
+# Engines the node-host control helper manages; mova_control.py drives the
+# mova-sidecar systemd unit. Extend the tuple when another engine gains a
+# loadable host-side unit.
+MANAGED_ENGINES = ("mova-tts",)
+MODEL_ROUTE = re.compile(r"/model/([a-z0-9._-]+)/(load|unload)")
+
+
+def mova_control(environ=None):
+    """(url, token) of the node-host control helper, or None unless both env
+    vars are non-empty (compose passes empty strings for unset passthroughs);
+    without it the node API keeps no /model/... routes and health is unchanged."""
+    environ = os.environ if environ is None else environ
+    url = (environ.get("TTS_MOVA_CONTROL_URL") or "").strip()
+    token = (environ.get("TTS_MOVA_CONTROL_TOKEN") or "").strip()
+    return (url.rstrip("/"), token) if url and token else None
+
+
+def http_post(url, token, timeout=10):
+    """POST an empty JSON body with the bearer token; returns (status, body).
+    Error statuses still surface their body; transport failures raise OSError."""
+    request = urllib.request.Request(url, data=b"{}", method="POST",
+                                     headers={"Authorization": "Bearer " + token,
+                                              "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return response.status, response.read()
+    except urllib.error.HTTPError as error:
+        return error.code, error.read()
+
+
+def forward_control(url, token, action, timeout=10, fetch=None):
+    """Proxy a load/unload action to the control helper; returns (status,
+    payload). The helper's status and JSON pass through verbatim; a helper
+    that is down or speaks non-JSON degrades to 502 {"error": ...}. fetch
+    (url, token, timeout) -> (status, body) overrides http_post for tests."""
+    try:
+        status, body = (fetch or http_post)(url.rstrip("/") + "/" + action, token, timeout)
+        payload = json.loads(body)
+        if not isinstance(payload, dict):
+            raise ValueError("helper returned a non-object JSON body")
+    except (OSError, ValueError) as error:
+        return 502, {"error": f"Control helper request failed: {error}"}
+    return status, payload
+
+
 def prepare_runtime(server, args):
     # The agent stays registered and observable while downloading or loading models.
     try:
@@ -310,14 +357,19 @@ class AgentHandler:
                      tts_state=server.tts_state, tts_error=server.tts_error, book_direction=runtime is not None,
                      uptime_seconds=int(time.monotonic()-server.started),
                      platform=detect_platform(), version=node_version())
+        if server.control:
+            value.update(managed_engines=list(MANAGED_ENGINES))
         return value
 
-    def send_payload(self, payload, content_type):
-        self.send_response(200)
+    def send_payload(self, payload, content_type, status=200):
+        self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(payload)))
         self.end_headers()
         self.wfile.write(payload)
+
+    def send_json(self, status, payload):
+        self.send_payload(json.dumps(payload).encode(), "application/json", status)
 
     def do_GET(self):
         if not self.authorized():
@@ -341,6 +393,8 @@ class AgentHandler:
             return
         if self.path.startswith("/transcode/"):
             self.transcode(self.path.rsplit("/", 1)[-1])
+        elif self.path.startswith("/model/"):
+            self.model_action(self.path)
         elif self.server.runtime is not None and self.path in ("/render", "/mix-demo", "/direct-book", "/mix-book"):
             super().do_POST()
         elif self.path in ("/render", "/mix-demo", "/direct-book", "/mix-book"):
@@ -398,6 +452,31 @@ class AgentHandler:
             self.send_error(500, "Transcoding failed")
         finally:
             self.server.transcode_lock.release()
+
+    def model_action(self, path):
+        """POST /model/{engine}/load|unload: proxy the action to the node-host
+        control helper (mova_control.py on 127.0.0.1:8301) under the helper's
+        own bearer token. Without the helper configured, or for engines outside
+        MANAGED_ENGINES, the route does not exist here (404, fail-soft)."""
+        try:
+            length = int(self.headers.get("Content-Length", "0") or 0)
+        except ValueError:
+            length = 0
+        if 0 < length <= 1_000_000:
+            self.rfile.read(length)  # drain: an unread body resets the reply connection
+        match = MODEL_ROUTE.fullmatch(path)
+        if match is None:
+            self.send_json(404, {"error": "Unknown model action"})
+            return
+        if not self.server.control:
+            self.send_json(404, {"error": "No model control helper on this node"})
+            return
+        if match.group(1) not in MANAGED_ENGINES:
+            self.send_json(404, {"error": "Engine is not managed on this node"})
+            return
+        url, token = self.server.control
+        status, payload = forward_control(url, token, match.group(2))
+        self.send_json(status, payload)
 
 
 def env_int(name, default):
@@ -509,6 +588,7 @@ def main():
     server.tts_state = "preparing" if "tts" in args.roles else "disabled"
     server.tts_error = None
     server.transcode_lock = threading.Lock()
+    server.control = mova_control()  # node-host helper for model load/unload, or None
     server.formats, server.hardware_encoders = (formats, hardware) if "transcode" in args.roles else ([], [])
     threading.Thread(target=enroll, args=(server, args, identity, path), daemon=True).start()
     if "tts" in args.roles:
