@@ -13,4 +13,6 @@
 
 ## 3. Wrap-up
 
-- [ ] 3.1 Battery (cargo fmt --check / clippy -D warnings / cargo test --locked, node --check, doc links) + Jetson bot rebuild/deploy + live verify (poster visible in studio for a linked book) + archive.
+- [x] 3.1 Battery (cargo fmt --check / clippy -D warnings / cargo test --locked, node --check, doc links) + Jetson bot rebuild/deploy + live verify (poster visible in studio for a linked book) + archive.
+
+Deploy note 2026-12-24: Jetson rebuilt at 3b1af3a (ver 2026.12.24.85); GET /api/studio/projects verified live — Хороша сестра book_id 546 has_cover true, Ігри Немезиди 534/true, Сад кісток 550/true.

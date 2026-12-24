@@ -20,4 +20,6 @@
 
 ## 5. Wrap-up
 
-- [ ] 5.1 Battery: cargo fmt --check / clippy -D warnings / cargo test --locked (bot/), node --check on changed JS, both-way id audit, zero inline styles, doc links. Commit + push (main session), Jetson rebuild + live verify (remove a test book, compact layout, catalog posters, nodes page), archive.
+- [x] 5.1 Battery: cargo fmt --check / clippy -D warnings / cargo test --locked (bot/), node --check on changed JS, both-way id audit, zero inline styles, doc links. Commit + push (main session), Jetson rebuild + live verify (remove a test book, compact layout, catalog posters, nodes page), archive.
+
+Deploy note 2026-12-24: Jetson rebuilt at 3b1af3a; live checks — DELETE 999999 -> 404, DELETE 546 (Studio-linked) -> 409 with book intact, catalog poster proxy /api/books/catalog/poster/551 -> 200 image/jpeg JFIF. Compact layouts live for user review.

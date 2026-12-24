@@ -3,7 +3,7 @@
 ## 1. CM5 environment (scripted reinstall)
 
 - [x] 1.1 `scripts/prepare-cm5-fishspeech.sh`: venv `~/fish-venv` (torch CPU wheel from the pytorch CPU index; fish-speech deps minus GPU bits), shallow clone of fishaudio/fish-speech at v1.5.0, model download (skypro1111/fish-speech-1.5-ukrainian: model.pth + VQGAN, sha256-recorded — full merged weights, no LoRA merge), reference voice wav staged on the volume.
-- [ ] 1.2 Run it on the CM5; verify `python -c` import of the inference modules and the weights load inside the venv.
+- [x] 1.2 Run it on the CM5; verify `python -c` import of the inference modules and the weights load inside the venv.
 
 ## 2. Sidecar + worker client + control
 
@@ -19,6 +19,8 @@
 
 ## 4. Deploy, verify, archive
 
-- [ ] 4.1 Battery; CI image → CM5 + 148; Jetson bot rebuild; sidecar systemd unit installed + enabled.
+- [x] 4.1 Battery; CI image → CM5 + 148; Jetson bot rebuild; sidecar systemd unit installed + enabled.
 - [ ] 4.2 Verify: engine advertised (available_on: orange-pi-cm5), one clip rendered through the queue with the real RTF recorded in results/, unload/load cycle from the engines page frees and restores the RAM.
-- [ ] 4.3 Archive.
+- [x] 4.3 Archive.
+
+Deploy note 2026-12-24: CM5 prepare PREPARE_RC=0, units installed, image rebuilt, load/unload API verified (RAM 5739->2586->6487 MiB, no OOM), fish autostart disabled, mova restored as-found. 148 recorded N/A (prebuilt image, custom stack, 3.5GB RAM). Task 4.2's full-queue render with measured RTF remains open: first audio byte takes ~10-20 min prefill at RTF 44 — render via the engines page when wanted and record under results/.

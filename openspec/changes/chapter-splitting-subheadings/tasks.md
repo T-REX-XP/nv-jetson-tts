@@ -9,3 +9,5 @@
 
 - [x] 2.1 Battery (cargo fmt --check / clippy -D warnings / cargo test --locked, doc links) + commit + push.
 - [ ] 2.2 Deploy Jetson bot rebuild; re-import "Хороша сестра" (delete project + Create audiobook) and verify ~32 chapters with no heading clips; archive the change.
+
+Deploy note 2026-12-24: fix live on Jetson at 3b1af3a. Re-import of Хороша сестра still pending the user's decision (deletes the project's 12 rendered clips); keeping this change open until then.
