@@ -227,13 +227,16 @@ class Runtime:
         self.cpu_engine = engine
         self.engine = engine
 
-    def chunks(self, text):
+    def chunks(self, text, annotated=False):
         if self.engine.startswith("liltts-"):
             # Stress chain first (verbalizer + neural + dictionary; author marks survive
             # phonemize), then the reference utterance layer: cap = max_tokens - 12 (500)
             # symbols, abbreviation/initial-aware sentence splitting, comma-aware cutting
-            # of over-long pieces, final mark on unpunctuated tails.
-            text = self.liltts_frontend(text)
+            # of over-long pieces, final mark on unpunctuated tails. `annotated=True`
+            # means the caller already ran the front-end (the [speed=] tag path inserts
+            # prosody MARKs after it, so the front-end must not see them).
+            if not annotated:
+                text = self.liltts_frontend(text)
 
             def measure(value):
                 try:
@@ -243,11 +246,13 @@ class Runtime:
             return self.utterance.plan_utterances(text, measure, self.liltts_cap)
         return list(split_text(text, len, 250))
 
-    def synthesize(self, text, voice, style, speed):
+    def synthesize(self, text, voice, style, speed, speed_plan=None):
         if self.engine.startswith("liltts-"):
             # `text` arrives stress-annotated: chunks() runs the front-end over the whole
             # text before cutting; direct callers must call self.liltts_frontend first.
             phones = self.phonemize(text)
+            if speed_plan is not None:
+                speed = self._consume_speed_plan(text, phones, speed, speed_plan)
             if len(phones.ids) > self.liltts_symbol_limit:
                 # network.py:557 symbol limit; re-cuttable per speak.py:263-272
                 raise self.utterance.TooManyFrames(
@@ -255,6 +260,9 @@ class Runtime:
             voice_id = self.liltts["voices"].index(voice)
             style_id = self.liltts["styles"].index(style) + 1 if style != "neutral" else 0
             if self.engine == "liltts-gpu":
+                if speed_plan is not None:
+                    raise ValueError("liltts-gpu does not support [speed=] tags: the native "
+                                     "probe carries a single scalar speed; use liltts-cpu")
                 audio = self.model.synthesize(phones, voice_id, style_id, speed)
                 # The native probe protocol carries no durations output; measured on this
                 # model samples = (frames - 1) * frame_shift, so this is the frame_limit guard.
@@ -266,7 +274,9 @@ class Runtime:
                 "tokens": np.asarray([phones.ids], dtype=np.int64),
                 "stress": np.asarray([phones.stress], dtype=np.int64),
                 "voice": np.asarray([voice_id], dtype=np.int64),
-                "speed": np.asarray([speed], dtype=np.float32),
+                # speed is a scalar or a per-symbol 1-D list (prosody tags); the ONNX
+                # input accepts length 1 or N (export.py:306-308, config.speed_per_symbol).
+                "speed": np.asarray(speed if isinstance(speed, list) else [speed], dtype=np.float32),
                 "pitch_shift": np.asarray([0.0], dtype=np.float32),
                 "pitch_range": np.asarray([1.0], dtype=np.float32),
                 "style": np.asarray([style_id], dtype=np.int64),
@@ -295,9 +305,57 @@ class Runtime:
         chunks = [chunk.audio_float_array for chunk in self.model.synthesize(normalized, config)]
         return np.concatenate(chunks) if chunks else np.empty(0, dtype=np.float32)
 
-    def stream(self, text, voice, style, speed):
+    def _consume_speed_plan(self, text, phones, speed, plan):
+        """Consume this part's factors from the prosody queue; build the speed feed value.
+
+        Marks are counted in the part text (exact — the bridge inserted them) and must
+        match what the pinned phonemize recorded in phones.marks; a mismatch means the
+        mark stream and the symbol stream diverged and must never pass silently. The
+        queue is consumed in part order, so a part's start factor is the factor in force
+        after the previous part's last mark (speak.py:marked start/later semantics).
+        """
+        marks_in_text = text.count(self.utterance.MARK)
+        take = plan["factors"][plan["index"]:plan["index"] + marks_in_text]
+        plan["index"] += marks_in_text
+        if len(phones.marks) != marks_in_text:
+            raise ValueError(f"phonemize recorded {len(phones.marks)} prosody marks but the "
+                             f"part carries {marks_in_text}; alignment diverged")
+        start = plan["current"]
+        if take:
+            plan["current"] = take[-1]
+        return self.utterance.symbol_speed(speed, start, take, phones.marks, len(phones.ids))
+
+    def _prosody_request(self, request):
+        """Strip [speed=] tags and prepare the per-symbol speed plan (reference speak.py).
+
+        Untagged requests pass through unchanged. Tagged requests: tags are parsed out
+        BEFORE the stress front-end (its verbalizer would eat the tag digits), the
+        front-end runs on the plain text, and prosody MARKs are re-inserted anchored by
+        word index (src/engines/liltts_utterance.word_anchors) so the pinned phonemize
+        aligns them to symbols via Phonemes.marks. The factor queue rides in
+        request["_speed_plan"] and is consumed part by part, in order.
+        """
+        plain, changes = self.utterance.read_speed_tags(request["text"])
+        if not changes:
+            return request
+        if not self.engine.startswith("liltts-"):
+            raise ValueError("[speed=] tags are supported by liltts engines only")
+        if self.engine == "liltts-gpu":
+            raise ValueError("liltts-gpu does not support [speed=] tags: the native probe "
+                             "carries a single scalar speed (native_probe.cpp); use liltts-cpu")
+        anchors = self.utterance.word_anchors(plain, changes)
+        tagged = dict(request)
+        tagged["text"] = self.utterance.insert_word_marks(self.liltts_frontend(plain), anchors)
+        tagged["_speed_plan"] = {
+            "current": self.utterance.initial_factor(changes),
+            "factors": [factor for _index, factor in anchors],
+            "index": 0,
+        }
+        return tagged
+
+    def stream(self, text, voice, style, speed, speed_plan=None):
         if self.engine != "holos-cuda":
-            yield self.synthesize(text, voice, style, speed)
+            yield self.synthesize(text, voice, style, speed, speed_plan=speed_plan)
             return
         from src.engines.holos_accelerated import windows
         phonemes = self.holos_ipa(self.dictionary_stress(self.normalize(text).replace("ˈ", "´")))
@@ -311,7 +369,8 @@ class Runtime:
         A single word that still overflows raises ValueError from cut_piece, as in the reference.
         """
         try:
-            return list(self.stream(part, request["voice"], request["style"], float(request["speed"])))
+            return list(self.stream(part, request["voice"], request["style"], float(request["speed"]),
+                                    speed_plan=request.get("_speed_plan")))
         except self.utterance.TooManyFrames:
             waves = []
             for smaller in self.utterance.cut_piece(part):
@@ -321,7 +380,8 @@ class Runtime:
     def render(self, request):
         started = time.monotonic()
         self.select(request["engine"])
-        parts = self.chunks(request["text"])
+        request = self._prosody_request(request)
+        parts = self.chunks(request["text"], annotated=bool(request.get("_speed_plan")))
         if not parts:
             raise ValueError("Text contains no speakable words")
         path = Path(request["output"])
@@ -366,6 +426,11 @@ class Runtime:
                         work_completed += len(part)
                         emit("progress", completed=index + 1, total=len(parts), work_completed=work_completed,
                              work_total=work_total, rendered_seconds=buffered / self.rate)
+                    plan = request.get("_speed_plan")
+                    if plan is not None and plan["index"] != len(plan["factors"]):
+                        raise ValueError("prosody factor queue not fully consumed: "
+                                         f"{plan['index']} of {len(plan['factors'])} factors used; "
+                                         "a prosody mark was lost in cutting")
                     clip = self.utterance.assemble_clip(waves, self.rate, pause_ms)
                     pcm = (clip * 32767).astype("<i2")
                     handle.writeframesraw(pcm.tobytes())

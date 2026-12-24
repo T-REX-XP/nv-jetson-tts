@@ -189,3 +189,139 @@ def part_pause_ms(engine, configured=None):
     if configured is not None and str(configured).strip():
         return float(str(configured).strip())
     return 0.0 if str(engine).startswith("liltts-") else 120.0
+
+
+# --- Inline prosody tags: [speed=X]…[/speed] -------------------------------------------------
+# Reference semantics extracted from the sandbox bundle (sandbox-ref/gaps.md "Prosody
+# controls"): the only tag type is speed; syntax/nesting/range per speak.py:24 (:194-211
+# read_speed_tags) and worker.js:268-288; per-symbol speed tensor per speak.py:256-261 /
+# worker.js:352-355; MARK = text.py:30. read_speed_tags is a verbatim port; the word-anchor
+# helpers are bridge additions (see word_anchors docstring).
+
+MARK = "\ue000"  # liltts/text.py:30 — private-use, not spoken; phonemize turns it into Phonemes.marks
+SPEED_RANGE = (0.25, 4.0)  # speak.py:213-214 / network.py:27 — the model validates every value
+_SPEED_TAG = re.compile(r"\[(?:speed=([0-9]*\.?[0-9]+)|(/speed))\]", re.IGNORECASE)
+_WORD = re.compile(r"\S*[\w]\S*")  # tokens with at least one word char (punctuation-only spans are not words)
+
+
+def read_speed_tags(text):
+    """Verbatim port of liltts.speak.read_speed_tags (speak.py:194-211).
+
+    Text with ``[speed=0.8]`` ... ``[/speed]`` tags -> (the text without them, the changes
+    of speed). A change is (number of non-space characters before it, factor in force from
+    there on). Tags may be nested: a closing tag returns to the factor that was in force
+    before its opening tag. A stray closing tag or a factor outside SPEED_RANGE is an error.
+    """
+    plain, changes, stack, seen, last = [], [], [1.0], 0, 0
+    for tag in _SPEED_TAG.finditer(text):
+        between = text[last:tag.start()]
+        plain.append(between)
+        seen += len("".join(between.split()))
+        last = tag.end()
+        if tag.group(2):
+            if len(stack) == 1:
+                raise ValueError("a closing [/speed] without an opening [speed=...]")
+            stack.pop()
+        else:
+            factor = float(tag.group(1))
+            if not SPEED_RANGE[0] <= factor <= SPEED_RANGE[1]:
+                raise ValueError(f"speed {factor} is outside {SPEED_RANGE}")
+            stack.append(factor)
+        changes.append((seen, stack[-1]))
+    plain.append(text[last:])
+    return "".join(plain), changes
+
+
+def word_anchors(plain, changes):
+    """Map speed changes to word anchors: [(word index the factor takes effect from, factor)].
+
+    The reference inserts MARK at the exact non-space char position and phonemize remembers
+    it as the first symbol of the FOLLOWING word (text.py:30: inside a word a mark counts as
+    standing after that word). Anchoring by word index lets the bridge insert the marks
+    AFTER the stress front-end ran — the front-end rewrites text (verbalizer rewrites,
+    stress-mark insertions), which would invalidate raw char offsets — with the same
+    effective semantics: a tag before a word affects that word, a tag inside a word affects
+    the next one. Changes that would land past the last word affect nothing and are
+    dropped; changes at position 0 are returned separately by the caller (they fold into
+    the initial factor, as speak.py:marked does for a piece's first change).
+    """
+    words = list(_WORD.finditer(plain))
+    # Non-space start index of each word, counting ALL non-space chars (punctuation
+    # tokens included) so positions align with read_speed_tags' `seen` counting.
+    starts, seen, pos = [], 0, 0
+    for word in words:
+        seen += len("".join(plain[pos:word.start()].split()))
+        starts.append(seen)
+        seen += len(word.group())
+        pos = word.end()
+    anchors = []
+    for at, factor in changes:
+        if at <= 0:
+            continue  # folds into the initial factor (speak.py:marked start factor)
+        index = None
+        for i, start in enumerate(starts):
+            if at <= start:
+                index = i  # at or before this word's first char -> this word
+                break
+            if start < at < start + len(words[i].group()):
+                index = i + 1  # inside the word -> stands after it (text.py:30)
+                break
+        if index is not None and index < len(words):
+            anchors.append((index, factor))
+    return anchors
+
+
+def initial_factor(changes):
+    """Factor in force at text start: the last position-0 change's factor, else 1.0."""
+    factor = 1.0
+    for at, value in changes:
+        if at <= 0:
+            factor = value
+    return factor
+
+
+def insert_word_marks(text, anchors):
+    """Insert MARK before the word at each anchor index (whitespace-preserving).
+
+    `anchors` are word indices into THIS text (the caller guarantees the word framing is
+    unchanged since anchoring — true for the stress front-end's ˈ insertions; a verbalizer
+    that splits number-words would shift indices, see module notes). Several anchors may
+    share one word (nested tags at one position): one MARK per anchor, in order.
+    """
+    if not anchors:
+        return text
+    per_word = {}
+    for index, _factor in anchors:
+        per_word[index] = per_word.get(index, 0) + 1
+    out, last = [], 0
+    for i, word in enumerate(_WORD.finditer(text)):
+        if i in per_word:
+            out.append(text[last:word.start()])
+            out.append(MARK * per_word[i])
+            last = word.start()
+    out.append(text[last:])
+    return "".join(out)
+
+
+def symbol_speed(speed, start_factor, later, marks, count):
+    """Per-symbol speed values — speak.py:256-261 / worker.js:352-355.
+
+    steps = [0] + marks + [count]; each segment gets clamp(speed * factor, 0.25, 4).
+    Returns a list of `count` floats, or one float when every segment shares a single
+    value (the ONNX speed input accepts length 1 or N — export.py:306-308).
+    `later` must hold exactly one factor per mark (the caller's queue guarantees it).
+    """
+    marks = sorted(marks)
+    if len(later) != len(marks):
+        raise ValueError(f"speed plan has {len(later)} factors for {len(marks)} marks")
+    steps = [0] + marks + [count]
+    factors = [start_factor] + list(later)
+    values = []
+    for factor, start, stop in zip(factors, steps, steps[1:]):
+        clamped = min(max(speed * factor, SPEED_RANGE[0]), SPEED_RANGE[1])
+        values.extend([clamped] * max(0, stop - start))
+    if not values:
+        return float(speed)
+    if len(set(values)) == 1:
+        return values[0]
+    return values
