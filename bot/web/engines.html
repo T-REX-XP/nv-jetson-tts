@@ -40,11 +40,39 @@
           <th>Voice profiles</th>
           <th>Expression</th>
           <th>Available on</th>
+          <th>Actions</th>
         </tr>
       </thead>
       <tbody id="engine-list">
         <tr>
-          <td colspan="5" class="empty">Loading engines…</td>
+          <td colspan="6" class="empty">Loading engines…</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+<section class="panel" id="ignored-section" hidden>
+  <div class="panel-heading">
+    <div>
+      <h2>Ignored engines</h2>
+      <p>
+        Hidden from studio dropdowns and the casting catalog. Restore one to
+        offer it again.
+      </p>
+    </div>
+  </div>
+  <div class="table-scroll">
+    <table class="engine-table responsive-table">
+      <thead>
+        <tr>
+          <th>Engine</th>
+          <th>Available on</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="ignored-engine-list">
+        <tr>
+          <td colspan="3" class="empty">Loading engines…</td>
         </tr>
       </tbody>
     </table>

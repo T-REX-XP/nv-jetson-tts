@@ -16,7 +16,9 @@ let state = null,
   refreshing = false,
   lastJobsKey = "",
   lastUsersKey = "",
-  lastEngineKey = "";
+  lastEngineKey = "",
+  engineConfig = null,
+  engineConfigBusy = false;
 const expandedJobs = new Set();
 function text(id, value) {
   const node = $(id);
@@ -842,8 +844,10 @@ async function createInvitation(event) {
 function renderEngines() {
   const query = $("engine-search").value.trim().toLowerCase(),
     filter = $("engine-node-filter").value;
+  const ignored = new Set(engineConfig?.ignorelist || []);
   const engines = state.engines.filter(
     (e) =>
+      !ignored.has(e.id) &&
       (filter === "all" ||
         state.nodes
           .find((node) => node.id === filter)
@@ -853,12 +857,12 @@ function renderEngines() {
         .toLowerCase()
         .includes(query),
   );
-  const key = JSON.stringify([engines, query, filter]);
+  const key = JSON.stringify([engines, query, filter, [...ignored].sort()]);
   if (key === lastEngineKey) return;
   lastEngineKey = key;
   const body = $("engine-list");
   body.replaceChildren();
-  if (!engines.length) empty(body, 5, "No matching speech engines.");
+  if (!engines.length) empty(body, 6, "No matching speech engines.");
   for (const engine of engines) {
     const row = element("tr"),
       name = element("div");
@@ -867,6 +871,12 @@ function renderEngines() {
       element("span", engine.language + " · " + engine.id, "job-metadata"),
     );
     const available = engine.available_on || [];
+    const actions = element("div", undefined, "row-actions");
+    const ignore = element("button", "Ignore", "outline mini");
+    ignore.type = "button";
+    ignore.disabled = engineConfigBusy;
+    ignore.onclick = () => ignoreEngine(engine.id);
+    actions.append(ignore);
     row.append(
       cell(name),
       cell(element("span", engine.backend, "backend-tag"), "Backend"),
@@ -880,6 +890,7 @@ function renderEngines() {
       available.length
         ? cell(available.join(", "), "Available on")
         : cell(element("span", "not deployed", "job-metadata"), "Available on"),
+      cell(actions, "Actions"),
     );
     body.append(row);
   }
@@ -890,8 +901,92 @@ function renderEngines() {
       number(state.engines.length) +
       " engines available",
   );
+  drawIgnoredEngines(ignored);
 }
-function updateEngines() {
+function drawIgnoredEngines(ignored) {
+  $("ignored-section").hidden = !ignored.size;
+  const body = $("ignored-engine-list");
+  body.replaceChildren();
+  const list = state.engines.filter((engine) => ignored.has(engine.id));
+  if (!list.length) return;
+  for (const engine of list) {
+    const row = element("tr"),
+      name = element("div"),
+      available = engine.available_on || [];
+    name.append(
+      element("strong", engine.name, "job-name"),
+      element("span", engine.language + " · " + engine.id, "job-metadata"),
+    );
+    const actions = element("div", undefined, "row-actions");
+    const restore = element("button", "Restore", "outline mini");
+    restore.type = "button";
+    restore.disabled = engineConfigBusy;
+    restore.onclick = () => restoreEngine(engine.id);
+    actions.append(restore);
+    row.append(
+      cell(name),
+      available.length
+        ? cell(available.join(", "), "Available on")
+        : cell(element("span", "not deployed", "job-metadata"), "Available on"),
+      cell(actions, "Actions"),
+    );
+    body.append(row);
+  }
+}
+async function putIgnorelist(ids) {
+  const response = await fetch("/api/studio/engines/config", {
+    method: "PUT",
+    headers: { "X-TTS-Admin": "1", "Content-Type": "application/json" },
+    body: JSON.stringify({ ignorelist: [...ids] }),
+  });
+  if (!response.ok) {
+    let message = "Request failed (" + response.status + ")";
+    try {
+      message = (await response.json()).error || message;
+    } catch {}
+    throw new Error(message);
+  }
+  engineConfig = await response.json();
+}
+async function ignoreEngine(id) {
+  if (engineConfigBusy) return;
+  engineConfigBusy = true;
+  lastEngineKey = null;
+  try {
+    await putIgnorelist([...(engineConfig?.ignorelist || []), id]);
+    renderEngines();
+    ui.notify((state.engines.find((e) => e.id === id)?.name || id) + " hidden from studio dropdowns.");
+  } catch (error) {
+    ui.notify(error.message, true);
+    renderEngines();
+  } finally {
+    engineConfigBusy = false;
+  }
+}
+async function restoreEngine(id) {
+  if (engineConfigBusy) return;
+  engineConfigBusy = true;
+  lastEngineKey = null;
+  try {
+    await putIgnorelist(
+      (engineConfig?.ignorelist || []).filter((item) => item !== id),
+    );
+    renderEngines();
+    ui.notify((state.engines.find((e) => e.id === id)?.name || id) + " restored.");
+  } catch (error) {
+    ui.notify(error.message, true);
+    renderEngines();
+  } finally {
+    engineConfigBusy = false;
+  }
+}
+async function updateEngines() {
+  try {
+    engineConfig = await ui.json("/api/studio/engines/config");
+  } catch (error) {
+    engineConfig = null;
+    ui.notify(error.message, true);
+  }
   const filter = $("engine-node-filter"),
     selected = filter.value;
   const options = [
