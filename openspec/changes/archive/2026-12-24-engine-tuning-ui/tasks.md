@@ -19,4 +19,6 @@
 
 ## 4. Wrap-up
 
-- [ ] 4.1 Full battery + deploy (Jetson bot + bridge restart, CM5, 148) + live verify (toggle neural stress off/on for liltts-gpu, render the same clip, confirm the audible difference and the request payload) + archive.
+- [x] 4.1 Full battery + deploy (Jetson bot + bridge restart, CM5, 148) + live verify (toggle neural stress off/on for liltts-gpu, render the same clip, confirm the audible difference and the request payload) + archive.
+
+Deploy note 2026-12-24: committed 97ab912, ffmpeg pin fix aeec277 (BtbN org moved, latest 404s — pinned to immutable autobuild-2026-12-24-14-01 asset, sha verified by download). Jetson rebuilt (ver 2026.12.24.90): tuning round-trip verified live (PUT neural_stress false -> 200 + round-trip, bogus key -> 400 'Unknown tuning key', tuned render completes, empty-object restore -> env defaults, journal clean). CM5 synced from git objects + image rebuilt (ver 2026.12.24.91); mova-sidecar had been stopped at 15:52 CET (not by deploy scripts — likely a UI Unload click), restored: sidecar healthy, worker recreated after health OK, /api/state confirms mova-tts available_on+managed_on ['orange-pi-cm5'], fish managed-but-unloaded. Tuning capabilities visible in /api/state (liltts-cpu 4 keys, others part_pause_ms). 148 left as-is per earlier N/A decision (prebuilt image — tuning applies there only after its image is updated).
