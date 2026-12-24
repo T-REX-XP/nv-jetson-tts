@@ -27,12 +27,16 @@ class MovaSidecar:
 
     @staticmethod
     def available(url, token):
+        # Empty compose passthroughs ({VAR:-}) reach here as ""; urllib raises
+        # ValueError ("unknown url type") for those, not OSError.
+        if not url or not token:
+            return False
         try:
             request = urllib.request.Request(url.rstrip("/") + "/health",
                                              headers={"Authorization": "Bearer " + token})
             with urllib.request.urlopen(request, timeout=3) as response:
                 return response.status == 200
-        except OSError:
+        except (OSError, ValueError):
             return False
 
     def close(self):
