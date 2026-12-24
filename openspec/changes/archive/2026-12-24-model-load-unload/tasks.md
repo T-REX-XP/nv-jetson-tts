@@ -16,5 +16,5 @@
 ## 3. Deploy + verify + archive
 
 - [x] 3.1 Battery: cargo fmt/clippy/test, python unittest + ruff + compileall, node --check, doc links.
-- [ ] 3.2 CI image → CM5 + 148 (agent change); Jetson bot rebuild; install mova-control unit on the CM5.
-- [ ] 3.3 Verify: unload mova-tts from the UI path (RAM freed, engine leaves the offer list, no locked buttons), load it back, render one clip with mova-tts; archive.
+- [x] 3.2 CI image → CM5 + 148 (agent change); Jetson bot rebuild; install mova-control unit on the CM5.
+- [x] 3.3 Verified live: unload freed 6.2->2.3 GB RAM and removed mova from advertisement; load restored it (6.1 GB) and available_on+managed_on both show orange-pi-cm5; dropdown fix verified (selectable_engines excludes ignored). unload mova-tts from the UI path (RAM freed, engine leaves the offer list, no locked buttons), load it back, render one clip with mova-tts; archive.

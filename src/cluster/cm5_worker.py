@@ -24,6 +24,7 @@ from src.books.book_production import direct_book, mix_book, MAX_ARCHIVE
 from src.cluster.mova_client import MOVA_VOICES, MovaSidecar
 from src.engines.grainspeech_backend import GrainSpeech, VOICES as GRAIN_VOICES
 from src.engines.holos_accelerated import HolosRknn, VOICES as HOLOS_VOICES
+from src.engines.liltts_utterance import part_pause_ms
 from src.engines.rk_piper import StreamingPiper
 from src.engines.supertonic_backend import Supertonic, VOICES as SUPERTONIC_VOICES
 
@@ -200,6 +201,10 @@ class Handler(BaseHTTPRequestHandler):
             sections = list(parts(text, getattr(engine, "max_chars", 240)))
             if not sections:
                 raise ValueError("Empty text")
+            # Inter-part pause: default 0 for liltts engines (the reference inserts none,
+            # pinned liltts speak.py:284), 120 ms for the engines this worker hosts today
+            # (it has no liltts engine); TTS_PART_PAUSE_MS overrides either default.
+            pause_ms = part_pause_ms(req["engine"], os.environ.get("TTS_PART_PAUSE_MS"))
         except (ValueError, KeyError, TypeError):
             self.send_error(400)
             return
@@ -219,8 +224,8 @@ class Handler(BaseHTTPRequestHandler):
             self.event({"type": "progress", "completed": 0, "total": len(sections),
                         "work_completed": 0, "work_total": total, "rendered_seconds": 0})
             for index, part in enumerate(sections):
-                if index:
-                    silence = bytes(int(engine.rate * 0.12) * 2)
+                if index and pause_ms > 0:
+                    silence = bytes(int(engine.rate * pause_ms / 1000.0) * 2)
                     self.event({"type": "audio", "pcm": base64.b64encode(silence).decode()})
                     samples += len(silence) // 2
                 for audio in engine.stream(part, speaker=voice, speed=speed):

@@ -21,7 +21,11 @@ def emit(kind, **values):
 
 
 def split_text(text, measure, limit):
-    """Split long inputs at sentences and words without discarding text."""
+    """Split long inputs at sentences and words without discarding text.
+
+    Non-liltts engines only (piper/holos, 250 chars); liltts text is cut by the reference
+    utterance layer in src/engines/liltts_utterance.py (pinned liltts speak.py port).
+    """
     for sentence in re.split(r"(?<=[.!?…])\s+|\n+", text.strip()):
         if not sentence.strip():
             continue
@@ -42,6 +46,15 @@ def split_text(text, measure, limit):
                 current = word
         if current:
             yield current
+
+
+def _is_frame_overflow(error):
+    """The measured ONNX signature of an over-long utterance (predicted frames > frame_limit):
+    the fused graph fails in a Concat node with mismatched dimensions (observed on the pinned
+    model: "mismatched dimensions of 3296 and 3004" at ~518 symbols against frame_limit 3000).
+    """
+    message = str(error).lower()
+    return "mismatched dimensions" in message or "non concat axis dimensions must match" in message
 
 
 class NativeGpu:
@@ -105,6 +118,20 @@ class Runtime:
         self.dictionary_stress = stress_lite.DictionaryStress(lexicon, stress_symbol="´")
         self.holos_voices = None
         self.liltts = json.loads((self.models / "liltts/config.json").read_text(encoding="utf-8"))
+        # liltts text->utterance layer: the stress chain (verbalizer + neural + dictionary,
+        # author marks kept) runs before the reference phonemize(), and the reference
+        # utterance layer cuts the text into utterances. The layer is ported in
+        # src/engines/liltts_utterance.py because the pinned liltts/speak.py itself imports
+        # torch (speak.py:5-9), which the ONNX-Runtime bridge env does not have.
+        from src.engines import liltts_utterance as utterance
+        from src.engines.ukrainian_stress import ACUTE, build_liltts_frontend
+        self.utterance = utterance
+        self.liltts_frontend = build_liltts_frontend(
+            dictionary=stress_lite.DictionaryStress(lexicon, stress_symbol=ACUTE))
+        self.liltts_symbol_limit = int(self.liltts.get("max_tokens", 512))
+        self.liltts_cap = self.liltts_symbol_limit - utterance.BROWSER_MARGIN
+        self.liltts_frame_limit = int(self.liltts.get("frame_limit", 3000))
+        self.liltts_frame_shift = int(self.liltts.get("frame_shift_samples", 256))
         self.engine = None
         self.model = None
         self.rate = None
@@ -202,21 +229,39 @@ class Runtime:
 
     def chunks(self, text):
         if self.engine.startswith("liltts-"):
+            # Stress chain first (verbalizer + neural + dictionary; author marks survive
+            # phonemize), then the reference utterance layer: cap = max_tokens - 12 (500)
+            # symbols, abbreviation/initial-aware sentence splitting, comma-aware cutting
+            # of over-long pieces, final mark on unpunctuated tails.
+            text = self.liltts_frontend(text)
+
             def measure(value):
                 try:
                     return len(self.phonemize(value).ids)
                 except self.unreadable:
                     return 0
-            return [part for part in split_text(text,measure,150) if measure(part)>0]
+            return self.utterance.plan_utterances(text, measure, self.liltts_cap)
         return list(split_text(text, len, 250))
 
     def synthesize(self, text, voice, style, speed):
         if self.engine.startswith("liltts-"):
+            # `text` arrives stress-annotated: chunks() runs the front-end over the whole
+            # text before cutting; direct callers must call self.liltts_frontend first.
             phones = self.phonemize(text)
+            if len(phones.ids) > self.liltts_symbol_limit:
+                # network.py:557 symbol limit; re-cuttable per speak.py:263-272
+                raise self.utterance.TooManyFrames(
+                    f"{len(phones.ids)} symbols in one utterance, the limit is {self.liltts_symbol_limit}")
             voice_id = self.liltts["voices"].index(voice)
             style_id = self.liltts["styles"].index(style) + 1 if style != "neutral" else 0
             if self.engine == "liltts-gpu":
-                return self.model.synthesize(phones, voice_id, style_id, speed)
+                audio = self.model.synthesize(phones, voice_id, style_id, speed)
+                # The native probe protocol carries no durations output; measured on this
+                # model samples = (frames - 1) * frame_shift, so this is the frame_limit guard.
+                if len(audio) >= self.liltts_frame_limit * self.liltts_frame_shift:
+                    raise self.utterance.TooManyFrames(
+                        f"{len(audio)} samples exceed the frame limit {self.liltts_frame_limit}")
+                return audio
             feed = {
                 "tokens": np.asarray([phones.ids], dtype=np.int64),
                 "stress": np.asarray([phones.stress], dtype=np.int64),
@@ -228,7 +273,18 @@ class Runtime:
                 "style_strength": np.asarray([1.0], dtype=np.float32),
                 "style_weights": np.zeros((1, len(self.liltts["styles"]) + 1), dtype=np.float32),
             }
-            return self.model.run(["audio"], feed)[0].reshape(-1)
+            try:
+                audio, durations = self.model.run(["audio", "durations"], feed)
+            except Exception as error:
+                if _is_frame_overflow(error):
+                    # Measured over-long-input signature (frames > frame_limit): re-cut smaller.
+                    raise self.utterance.TooManyFrames(str(error)[:200]) from error
+                raise
+            if int(durations.sum()) > self.liltts_frame_limit:
+                # network.py:629: totals.max() > config.frame_limit
+                raise self.utterance.TooManyFrames(
+                    f"{int(durations.sum())} frames in an utterance, the limit is {self.liltts_frame_limit}")
+            return audio.reshape(-1)
         if self.engine == "holos-int8":
             phonemes = self.holos_ipa(self.dictionary_stress(self.normalize(text).replace("ˈ", "´")))
             return self.model.generate(phonemes, voice=self.holos_voices[voice], speed=speed)
@@ -249,6 +305,19 @@ class Runtime:
         for _, aligned, crop in windows(self.model, encoded):
             yield self.holos_gpu.decode(aligned)[crop]
 
+    def _liltts_part_waves(self, part, request):
+        """Audio chunks of one planned part; an over-long part is re-cut smaller and retried
+        (pinned liltts speak.py:263-272: say() catches TooManyFrames and falls into cut_piece).
+        A single word that still overflows raises ValueError from cut_piece, as in the reference.
+        """
+        try:
+            return list(self.stream(part, request["voice"], request["style"], float(request["speed"])))
+        except self.utterance.TooManyFrames:
+            waves = []
+            for smaller in self.utterance.cut_piece(part):
+                waves.extend(self._liltts_part_waves(smaller, request))
+            return waves
+
     def render(self, request):
         started = time.monotonic()
         self.select(request["engine"])
@@ -257,6 +326,8 @@ class Runtime:
             raise ValueError("Text contains no speakable words")
         path = Path(request["output"])
         temporary = path.with_suffix(".wav.partial")
+        liltts = self.engine.startswith("liltts-")
+        pause_ms = self.utterance.part_pause_ms(self.engine, os.environ.get("TTS_PART_PAUSE_MS"))
         samples_written = 0
         first_audio = None
         work_total = sum(len(part) for part in parts)
@@ -269,32 +340,63 @@ class Runtime:
                 handle.setnchannels(1)
                 handle.setsampwidth(2)
                 handle.setframerate(self.rate)
-                for index, part in enumerate(parts):
-                    if index:
-                        silence = np.zeros(int(self.rate * 0.12), dtype="<i2")
-                        handle.writeframesraw(silence.tobytes())
-                        samples_written += len(silence)
-                    audible = False
-                    for chunk in self.stream(part, request["voice"], request["style"], float(request["speed"])):
-                        audio = np.asarray(chunk, dtype=np.float32).reshape(-1)
-                        if not len(audio) or not np.isfinite(audio).all():
-                            raise RuntimeError("Engine returned invalid audio")
-                        audible |= float(np.max(np.abs(audio))) >= 1e-5
-                        if first_audio is None:
-                            first_audio = time.monotonic() - started
-                        if self.engine == "holos-cuda":
-                            # Consistent gain across windows, including silent context.
-                            pcm = (np.clip(audio, -0.99, 0.99) * 32767).astype("<i2")
-                        else:
-                            peak = max(1.0, float(np.max(np.abs(audio))) / 0.99)
-                            pcm = (audio / peak * 32767).astype("<i2")
-                        handle.writeframesraw(pcm.tobytes())
-                        samples_written += len(pcm)
-                    if not audible:
-                        raise RuntimeError("Engine returned silent audio")
-                    work_completed += len(part)
-                    emit("progress", completed=index + 1, total=len(parts), work_completed=work_completed,
-                         work_total=work_total, rendered_seconds=samples_written / self.rate)
+                if liltts:
+                    # Reference semantics (pinned liltts speak.py:245-284): synthesize every
+                    # utterance, concatenate the waves and limit the peak ONCE over the whole
+                    # clip; no silence is inserted between parts by default. The PCM is written
+                    # when the clip is complete (progress events still flow per part).
+                    waves = []
+                    buffered = 0
+                    for index, part in enumerate(parts):
+                        chunks = []
+                        audible = False
+                        for chunk in self._liltts_part_waves(part, request):
+                            audio = np.asarray(chunk, dtype=np.float32).reshape(-1)
+                            if not len(audio) or not np.isfinite(audio).all():
+                                raise RuntimeError("Engine returned invalid audio")
+                            audible |= float(np.max(np.abs(audio))) >= 1e-5
+                            if first_audio is None:
+                                first_audio = time.monotonic() - started
+                            chunks.append(audio)
+                        if not audible:
+                            raise RuntimeError("Engine returned silent audio")
+                        wave_part = np.concatenate(chunks)
+                        waves.append(wave_part)
+                        buffered += len(wave_part)
+                        work_completed += len(part)
+                        emit("progress", completed=index + 1, total=len(parts), work_completed=work_completed,
+                             work_total=work_total, rendered_seconds=buffered / self.rate)
+                    clip = self.utterance.assemble_clip(waves, self.rate, pause_ms)
+                    pcm = (clip * 32767).astype("<i2")
+                    handle.writeframesraw(pcm.tobytes())
+                    samples_written += len(pcm)
+                else:
+                    for index, part in enumerate(parts):
+                        if index and pause_ms > 0:
+                            silence = np.zeros(int(self.rate * pause_ms / 1000.0), dtype="<i2")
+                            handle.writeframesraw(silence.tobytes())
+                            samples_written += len(silence)
+                        audible = False
+                        for chunk in self.stream(part, request["voice"], request["style"], float(request["speed"])):
+                            audio = np.asarray(chunk, dtype=np.float32).reshape(-1)
+                            if not len(audio) or not np.isfinite(audio).all():
+                                raise RuntimeError("Engine returned invalid audio")
+                            audible |= float(np.max(np.abs(audio))) >= 1e-5
+                            if first_audio is None:
+                                first_audio = time.monotonic() - started
+                            if self.engine == "holos-cuda":
+                                # Consistent gain across windows, including silent context.
+                                pcm = (np.clip(audio, -0.99, 0.99) * 32767).astype("<i2")
+                            else:
+                                peak = max(1.0, float(np.max(np.abs(audio))) / 0.99)
+                                pcm = (audio / peak * 32767).astype("<i2")
+                            handle.writeframesraw(pcm.tobytes())
+                            samples_written += len(pcm)
+                        if not audible:
+                            raise RuntimeError("Engine returned silent audio")
+                        work_completed += len(part)
+                        emit("progress", completed=index + 1, total=len(parts), work_completed=work_completed,
+                             work_total=work_total, rendered_seconds=samples_written / self.rate)
             temporary.replace(path)
         finally:
             temporary.unlink(missing_ok=True)
@@ -311,7 +413,8 @@ def main():
     if args.prewarm:
         try:
             runtime.select("liltts-gpu")
-            runtime.synthesize("Привіт!", "Siren", "neutral", 1.0)
+            # synthesize() expects stress-annotated text (chunks() normally runs the front-end)
+            runtime.synthesize(runtime.liltts_frontend("Привіт!"), "Siren", "neutral", 1.0)
         except Exception as error:
             print(f"GPU prewarm failed: {error}", file=sys.stderr, flush=True)
             runtime.close()

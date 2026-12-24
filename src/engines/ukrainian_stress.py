@@ -593,3 +593,24 @@ class UkrainianFrontEnd:
         self.stats = {"words": sum(counts.values()), "counts": counts, "verbalizer_ms": round(verbalizer_ms, 2),
                       "neural_ms": round(neural_ms, 2), "total_ms": round(total_ms, 2), "unmarked_sample": unmarked}
         return result
+
+
+def build_liltts_frontend(dictionary, threads=1):
+    """UkrainianFrontEnd wired for the lilTTS bridge (bot/tts_worker.py liltts-* engines).
+
+    Mark convention: MODIFIER_PRIME (U+02C8, ``ˈ``) after the stressed vowel — the pinned
+    reference's own convention (liltts/ukrainian.py:23 ``STRESS = "ˈ"``). The reference
+    phonemize() accepts it directly: normalize() maps author marks U+0301/U+00B4/U+02C8 to
+    ``ˈ`` after the vowel (ukrainian.py:196-216) and stress_text() keeps given marks while
+    filling unmarked words from the dictionary (ukrainian.py:276-287), so marks placed here
+    survive into the model's stress ids and override the dictionary first-reading.
+
+    `dictionary` is called per word and must return the word with an ACUTE mark or
+    unchanged (e.g. ``stress_lite.DictionaryStress(lexicon, stress_symbol=ACUTE)``); it
+    stays the fallback while the neural tagger (TTS_STRESS_NEURAL=1) fills heteronyms and
+    out-of-dictionary words, and author marks keep top priority. Environment is read by
+    UkrainianFrontEnd.from_env (TTS_STRESS_NEURAL, TTS_VERBALIZER, TTS_STRESS_OVERRIDES,
+    TTS_STRESS_NAHOLOS, …); every stage is fail-open, so a missing model never breaks
+    synthesis — the dictionary remains the floor.
+    """
+    return UkrainianFrontEnd.from_env(mark=MODIFIER_PRIME, dictionary=dictionary, threads=threads)
