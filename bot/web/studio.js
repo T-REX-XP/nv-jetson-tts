@@ -82,6 +82,21 @@ const options = (select, values, desired) => {
   )
     select.value = desired;
 };
+function fillPoster(box, item) {
+  const linked = Boolean(item && item.has_cover && item.book_id != null);
+  box.className = linked ? "book-poster" : "book-poster placeholder";
+  box.setAttribute("aria-hidden", "true");
+  box.replaceChildren();
+  if (linked) {
+    const img = element("img");
+    img.src = "/api/books/" + item.book_id + "/cover";
+    img.alt = "";
+    img.loading = "lazy";
+    box.append(img);
+  } else {
+    box.append(AppUI.icon("book"));
+  }
+}
 function drawLibrary() {
   if (projectId || editingProject) return;
   const search = $("project-search").value.toLowerCase().trim(),
@@ -102,10 +117,16 @@ function drawLibrary() {
       details = element("td"),
       title = element("a", item.title, "job-name project-link");
     title.href = "/studio?project=" + item.id;
-    details.append(
+    const text = element("div", undefined, "project-cell-text");
+    text.append(
       title,
       element("span", item.author || "Audiobook project", "job-metadata"),
     );
+    const cell = element("div", undefined, "project-cell"),
+      poster = element("div");
+    fillPoster(poster, item);
+    cell.append(poster, text);
+    details.append(cell);
     const production = element("td");
     production.dataset.label = "Production progress";
     const status = item.archived
@@ -412,6 +433,7 @@ function drawBook() {
   ]
     .filter(Boolean)
     .join(" · ");
+  fillPoster($("book-poster"), book);
   const clips = book.segments,
     completed = ready(clips);
   const totalChars = clips.reduce((n, clip) => n + clip.text.length, 0);

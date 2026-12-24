@@ -770,15 +770,21 @@ async fn import(
     Ok(Json(json!({"id":add_book(&app,book)?})))
 }
 
+fn library_projects(conn: &Connection) -> Result<Vec<Value>> {
+    let mut query = conn.prepare("SELECT p.id,p.title,p.author,p.export_state,COUNT(s.id),SUM(s.state='completed'),CASE WHEN p.export_state='ready' AND p.export_duration IS NOT NULL THEN p.export_duration ELSE COALESCE(SUM(s.duration),0) END,SUM(s.state IN ('queued','rendering')),p.archived,lb.id,lb.cover IS NOT NULL
+        FROM studio_projects p JOIN studio_chapters c ON c.project_id=p.id JOIN studio_segments s ON s.chapter_id=c.id LEFT JOIN library_books lb ON lb.project_id=p.id GROUP BY p.id ORDER BY p.updated DESC").context("Library query")?;
+    let projects = query.query_map([], |r| Ok(json!({"id":r.get::<_,String>(0)?,"title":r.get::<_,String>(1)?,
+        "author":r.get::<_,String>(2)?,"export_state":r.get::<_,String>(3)?,"total":r.get::<_,i64>(4)?,"completed":r.get::<_,i64>(5)?,"duration":r.get::<_,f64>(6)?,"queued":r.get::<_,i64>(7)?,"archived":r.get::<_,bool>(8)?,
+        "book_id":r.get::<_,Option<i64>>(9)?,"has_cover":r.get::<_,bool>(10)?})))
+        .context("Reading library")?.collect::<rusqlite::Result<Vec<_>>>().context("Reading projects")?;
+    Ok(projects)
+}
+
 async fn library(State(app): State<Arc<App>>) -> ApiResult<Json<Value>> {
     let engines = production::engines_for_ui(&app);
     let direction_online = crate::cluster::book_target(&app, "direction").is_some();
     let conn = app.db.lock()?;
-    let mut query = conn.prepare("SELECT p.id,p.title,p.author,p.export_state,COUNT(s.id),SUM(s.state='completed'),CASE WHEN p.export_state='ready' AND p.export_duration IS NOT NULL THEN p.export_duration ELSE COALESCE(SUM(s.duration),0) END,SUM(s.state IN ('queued','rendering')),p.archived
-        FROM studio_projects p JOIN studio_chapters c ON c.project_id=p.id JOIN studio_segments s ON s.chapter_id=c.id GROUP BY p.id ORDER BY p.updated DESC").context("Library query")?;
-    let projects = query.query_map([], |r| Ok(json!({"id":r.get::<_,String>(0)?,"title":r.get::<_,String>(1)?,
-        "author":r.get::<_,String>(2)?,"export_state":r.get::<_,String>(3)?,"total":r.get::<_,i64>(4)?,"completed":r.get::<_,i64>(5)?,"duration":r.get::<_,f64>(6)?,"queued":r.get::<_,i64>(7)?,"archived":r.get::<_,bool>(8)?})))
-        .context("Reading library")?.collect::<rusqlite::Result<Vec<_>>>().context("Reading projects")?;
+    let projects = library_projects(&conn)?;
     Ok(Json(
         json!({"projects":projects,"engines":engines,"speeds":SPEEDS,
             "cm5_online":direction_online}),
@@ -847,12 +853,17 @@ async fn archive(
     Ok(Json(json!({"ok":true})))
 }
 
+fn project_row(conn: &Connection, id: &str) -> Result<Option<Value>> {
+    conn.query_row("SELECT p.title,p.author,p.export_state,p.export_error,p.export_duration,p.archived,lb.id,lb.cover IS NOT NULL FROM studio_projects p LEFT JOIN library_books lb ON lb.project_id=p.id WHERE p.id=?1", [id], |r|
+        Ok(json!({"id":id,"title":r.get::<_,String>(0)?,"author":r.get::<_,String>(1)?,"export_state":r.get::<_,String>(2)?,"export_error":r.get::<_,Option<String>>(3)?,"export_duration":r.get::<_,Option<f64>>(4)?,"archived":r.get::<_,bool>(5)?,"book_id":r.get::<_,Option<i64>>(6)?,"has_cover":r.get::<_,bool>(7)?})))
+        .optional()
+        .context("Reading project")
+}
+
 async fn project(State(app): State<Arc<App>>, Path(id): Path<String>) -> ApiResult<Json<Value>> {
     let (mut value, segments) = {
         let conn = app.db.lock()?;
-        let p = conn.query_row("SELECT title,author,export_state,export_error,export_duration,archived FROM studio_projects WHERE id=?1", [&id], |r|
-            Ok(json!({"id":id,"title":r.get::<_,String>(0)?,"author":r.get::<_,String>(1)?,"export_state":r.get::<_,String>(2)?,"export_error":r.get::<_,Option<String>>(3)?,"export_duration":r.get::<_,Option<f64>>(4)?,"archived":r.get::<_,bool>(5)?})))
-            .optional().context("Reading project")?.ok_or_else(missing)?;
+        let p = project_row(&conn, &id)?.ok_or_else(missing)?;
         let mut chapters = conn
             .prepare(
                 "SELECT id,title,ordinal FROM studio_chapters WHERE project_id=?1 ORDER BY ordinal",
@@ -1619,5 +1630,85 @@ mod tests {
         assert!(result.forced);
         assert!(result.clips.iter().all(|clip| clip.chars().count() <= 600));
         assert_eq!(result.clips.concat(), word);
+    }
+
+    fn studio_db() -> Connection {
+        let conn = Connection::open_in_memory().expect("in-memory database");
+        crate::books::init(&conn).expect("books schema");
+        init(&conn).expect("studio schema");
+        conn
+    }
+
+    fn insert_project(conn: &Connection, id: &str) {
+        conn.execute(
+            "INSERT INTO studio_projects(id,title,author,created,updated) VALUES(?1,'Title','Author',1,1)",
+            [id],
+        )
+        .expect("project");
+        conn.execute(
+            "INSERT INTO studio_chapters(id,project_id,ordinal,title) VALUES(?1,?2,0,'Chapter')",
+            params![format!("{id}-chapter"), id],
+        )
+        .expect("chapter");
+        conn.execute(
+            "INSERT INTO studio_segments(id,chapter_id,ordinal,text,engine,voice,style,speed) VALUES(?1,?2,0,'Text','engine','voice','style',1.0)",
+            params![format!("{id}-segment"), format!("{id}-chapter")],
+        )
+        .expect("segment");
+    }
+
+    fn insert_book(conn: &Connection, id: i64, project_id: Option<&str>, cover: Option<&[u8]>) {
+        conn.execute(
+            "INSERT INTO library_books(id,source_url,cover,cover_type,project_id,created,updated) VALUES(?1,'https://example.invalid/book',?2,'image/jpeg',?3,1,1)",
+            params![id, cover, project_id],
+        )
+        .expect("book");
+    }
+
+    #[test]
+    fn projects_payload_shows_cover_for_linked_book() {
+        let conn = studio_db();
+        insert_project(&conn, "p1");
+        insert_book(&conn, 7, Some("p1"), Some(&[0xFF, 0xD8, 0xFF]));
+        let projects = library_projects(&conn).expect("library projects");
+        assert_eq!(projects.len(), 1);
+        assert_eq!(projects[0]["book_id"], json!(7));
+        assert_eq!(projects[0]["has_cover"], json!(true));
+        let row = project_row(&conn, "p1")
+            .expect("project row")
+            .expect("project");
+        assert_eq!(row["book_id"], json!(7));
+        assert_eq!(row["has_cover"], json!(true));
+    }
+
+    #[test]
+    fn projects_payload_marks_unlinked_project() {
+        let conn = studio_db();
+        insert_project(&conn, "p1");
+        let projects = library_projects(&conn).expect("library projects");
+        assert_eq!(projects.len(), 1);
+        assert_eq!(projects[0]["book_id"], Value::Null);
+        assert_eq!(projects[0]["has_cover"], json!(false));
+        let row = project_row(&conn, "p1")
+            .expect("project row")
+            .expect("project");
+        assert_eq!(row["book_id"], Value::Null);
+        assert_eq!(row["has_cover"], json!(false));
+    }
+
+    #[test]
+    fn projects_payload_marks_coverless_linked_book() {
+        let conn = studio_db();
+        insert_project(&conn, "p1");
+        insert_book(&conn, 7, Some("p1"), None);
+        let projects = library_projects(&conn).expect("library projects");
+        assert_eq!(projects.len(), 1);
+        assert_eq!(projects[0]["book_id"], json!(7));
+        assert_eq!(projects[0]["has_cover"], json!(false));
+        let row = project_row(&conn, "p1")
+            .expect("project row")
+            .expect("project");
+        assert_eq!(row["book_id"], json!(7));
+        assert_eq!(row["has_cover"], json!(false));
     }
 }
