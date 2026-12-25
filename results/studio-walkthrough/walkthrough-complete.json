@@ -1,0 +1,100 @@
+{
+  "started": 1798213810.8905077,
+  "phases": [
+    {
+      "num2words_check": "see log"
+    },
+    {
+      "retry_queue": 200,
+      "response": "{\"queued\":8}"
+    },
+    {
+      "export_queue": 200,
+      "response": "{\"ok\":true}"
+    }
+  ],
+  "retry_states": {
+    "completed": 3017
+  },
+  "export_state": "failed",
+  "export_seconds": 20,
+  "pipeline_final": {
+    "steps": [
+      {
+        "hint": "",
+        "id": "book",
+        "status": "done",
+        "title": "Book & chapters"
+      },
+      {
+        "hint": "",
+        "id": "cast",
+        "status": "done",
+        "title": "Extract cast"
+      },
+      {
+        "hint": "",
+        "id": "voices",
+        "status": "done",
+        "title": "Map voices"
+      },
+      {
+        "hint": "",
+        "id": "direction",
+        "status": "done",
+        "title": "Direct"
+      },
+      {
+        "hint": "",
+        "id": "review",
+        "status": "done",
+        "title": "Review"
+      },
+      {
+        "hint": "",
+        "id": "sound",
+        "status": "done",
+        "title": "Sound design"
+      },
+      {
+        "hint": "Export the finished audiobook.",
+        "id": "render",
+        "status": "current",
+        "title": "Render & export"
+      }
+    ]
+  },
+  "fish": {
+    "available_on": [
+      "orange-pi-cm5"
+    ],
+    "backend": "RK3588 CPU (fish-speech)",
+    "id": "fish-speech-uk",
+    "language": "Ukrainian",
+    "managed_on": [
+      "orange-pi-cm5"
+    ],
+    "name": "fish-speech-uk",
+    "speeds": [
+      1.0
+    ],
+    "styles": [
+      "neutral"
+    ],
+    "tuning": [
+      {
+        "default": 120,
+        "key": "part_pause_ms",
+        "kind": "number",
+        "label": "Inter-part pause (ms)"
+      }
+    ],
+    "voices": [
+      "tetiana"
+    ]
+  },
+  "final_states": {
+    "completed": 3017
+  },
+  "finished": 1798213998.9571629
+}

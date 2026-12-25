@@ -1,0 +1,73 @@
+{
+  "started": 1798204463.1876502,
+  "phases": [
+    {
+      "fish_unload": 200
+    },
+    {
+      "render_queue": 200,
+      "response": "{\"queued\":3017}"
+    },
+    {
+      "export_queue": 409,
+      "response": "{\"error\":\"Complete every clip before exporting\"}"
+    },
+    {
+      "fish_reload": 202
+    }
+  ],
+  "render_states": {
+    "completed": 3009,
+    "failed": 8
+  },
+  "render_seconds": 5665,
+  "export_state": "draft",
+  "export_seconds": 3618,
+  "pipeline_final": {
+    "steps": [
+      {
+        "hint": "",
+        "id": "book",
+        "status": "done",
+        "title": "Book & chapters"
+      },
+      {
+        "hint": "",
+        "id": "cast",
+        "status": "done",
+        "title": "Extract cast"
+      },
+      {
+        "hint": "",
+        "id": "voices",
+        "status": "done",
+        "title": "Map voices"
+      },
+      {
+        "hint": "",
+        "id": "direction",
+        "status": "done",
+        "title": "Direct"
+      },
+      {
+        "hint": "",
+        "id": "review",
+        "status": "done",
+        "title": "Review"
+      },
+      {
+        "hint": "",
+        "id": "sound",
+        "status": "done",
+        "title": "Sound design"
+      },
+      {
+        "hint": "Render the remaining clips (8 left), then export the audiobook.",
+        "id": "render",
+        "status": "current",
+        "title": "Render & export"
+      }
+    ]
+  },
+  "finished": 1798213754.5700114
+}

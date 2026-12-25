@@ -1,0 +1,59 @@
+{
+  "started": 1798214175.3393745,
+  "attempts": [
+    {
+      "queue_status": 200,
+      "response": "{\"ok\":true}"
+    }
+  ],
+  "export_state": "ready",
+  "export_error": null,
+  "export_seconds": 1750,
+  "pipeline_final": {
+    "steps": [
+      {
+        "hint": "",
+        "id": "book",
+        "status": "done",
+        "title": "Book & chapters"
+      },
+      {
+        "hint": "",
+        "id": "cast",
+        "status": "done",
+        "title": "Extract cast"
+      },
+      {
+        "hint": "",
+        "id": "voices",
+        "status": "done",
+        "title": "Map voices"
+      },
+      {
+        "hint": "",
+        "id": "direction",
+        "status": "done",
+        "title": "Direct"
+      },
+      {
+        "hint": "",
+        "id": "review",
+        "status": "done",
+        "title": "Review"
+      },
+      {
+        "hint": "",
+        "id": "sound",
+        "status": "done",
+        "title": "Sound design"
+      },
+      {
+        "hint": "",
+        "id": "render",
+        "status": "done",
+        "title": "Render & export"
+      }
+    ]
+  },
+  "finished": 1798215926.1632788
+}
