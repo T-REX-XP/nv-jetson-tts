@@ -4,6 +4,11 @@ onnxruntime==1.22.1
 rknn-toolkit-lite2==2.5.0
 soundfile==0.13.1
 psutil==7.0.0
+# Number-to-words expansion for ukrainian.normalize() (liltts): Holos clips
+# containing digits fail with "No module named 'num2words'" without it
+# (found during the studio-directing-pipeline walkthrough render, 8 clips).
+# Version matches the verified Jetson bridge env (openspec liltts-utterance-quality 1.3).
+num2words==0.5.14
 # piper-tts intentionally excluded for now (image size): Piper engines skip
 # with a clear log line until it is re-added here. Benchmarks keep it in
 # requirements/benchmark.txt.
