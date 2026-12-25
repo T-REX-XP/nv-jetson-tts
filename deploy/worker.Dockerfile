@@ -40,7 +40,7 @@ COPY requirements/worker.txt /tmp/requirements-worker.txt
 RUN --mount=type=cache,target=/var/cache/apt --mount=type=cache,target=/var/lib/apt \
     --mount=type=cache,target=/root/.cache/pip \
     test "$(uname -m)" = aarch64 \
-    && apt-get update && apt-get install -y --no-install-recommends libgomp1 libsndfile1 libutf8proc3 \
+    && apt-get update && apt-get install -y --no-install-recommends libgomp1 libsndfile1 libutf8proc3 libatomic1 \
     && rm -rf /var/lib/apt/lists/* \
     && pip install --no-compile -r /tmp/requirements-worker.txt \
     && curl --fail --location --retry 3 "https://raw.githubusercontent.com/airockchip/rknn-toolkit2/${RKNN_SDK_REVISION}/rknpu2/runtime/Linux/librknn_api/aarch64/librknnrt.so" -o /usr/local/lib/librknnrt.so \

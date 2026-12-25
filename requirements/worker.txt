@@ -9,6 +9,10 @@ psutil==7.0.0
 # (found during the studio-directing-pipeline walkthrough render, 8 clips).
 # Version matches the verified Jetson bridge env (openspec liltts-utterance-quality 1.3).
 num2words==0.5.14
+# Audiobooker soundtrack mixing (book_production capability): audio effects need
+# pedalboard, whose wheel requires the libatomic1 system library (Dockerfile).
+# Found during the studio-directing-pipeline walkthrough export.
+pedalboard==0.9.26
 # piper-tts intentionally excluded for now (image size): Piper engines skip
 # with a clear log line until it is re-added here. Benchmarks keep it in
 # requirements/benchmark.txt.
