@@ -1,0 +1,389 @@
+{
+ "merged": {
+  "Поки Роуз": 2,
+  "Міс Касел": 1,
+  "Забагато": 9,
+  "Одного": 3,
+  "Проте": 3,
+  "Тож": 3,
+  "Тому": 3,
+  "Dialogue — review": 2,
+  "Адама": 2,
+  "Ба": 2,
+  "Ви": 2,
+  "Вілсон-стрит": 2,
+  "Гм": 2,
+  "Гмм": 2,
+  "Дзень": 2,
+  "Доведи": 2,
+  "Дякую": 2,
+  "Закон": 2,
+  "Здається": 2,
+  "Однак": 2,
+  "Ось": 2,
+  "Пам’ятаю": 2,
+  "Принаймні": 2,
+  "Судячи": 2,
+  "Тепер": 2,
+  "Ти": 2,
+  "Щовівторка": 2,
+  "Яка": 2,
+  "explicit_speaker": 3,
+  "Люди": 6,
+  "Гейзелбері": 8,
+  "Іноді": 1,
+  "Все": 1,
+  "Від": 1,
+  "Відверто": 1,
+  "Відполіровані": 1,
+  "Давай": 1,
+  "Де": 1,
+  "Деякі": 1,
+  "Дивно": 1,
+  "Доки": 1,
+  "Допоможи": 1,
+  "Друк": 1,
+  "Затим": 1,
+  "Знаете": 1,
+  "Знову": 1,
+  "Зрозуміло": 1,
+  "Лежу": 1,
+  "Люблю": 1,
+  "Мене": 1,
+  "Ми": 1,
+  "Може": 1,
+  "Можеш": 1,
+  "Моє": 1,
+  "Нарешті": 1,
+  "Наступного": 1,
+  "Ну": 1,
+  "Отже": 1,
+  "Очі": 1,
+  "Покажи": 1,
+  "Принтер": 1,
+  "Пррропаща": 1,
+  "Під": 1,
+  "Розумію": 1,
+  "Сирії": 1,
+  "Стаю": 1,
+  "Убити": 1,
+  "Уже": 1,
+  "Хай": 1,
+  "Хоча": 1,
+  "Хутко": 1,
+  "Якби": 1,
+  "Роуз": 158,
+  "Коли Біллі": 31,
+  "Мама": 1,
+  "Деніелом": 1,
+  "Альбертом": 1,
+  "Зрештою Джанет": 14
+ },
+ "extras": {
+  "Сара Брукс": {
+   "status": 200,
+   "response": "{\"updated\":43}"
+  },
+  "Деніел": {
+   "status": 200,
+   "response": "{\"updated\":22}"
+  },
+  "Оуен": {
+   "status": 200,
+   "response": "{\"updated\":19}"
+  },
+  "Оннеб": {
+   "status": 200,
+   "response": "{\"updated\":11}"
+  },
+  "Наомі Девісон": {
+   "status": 200,
+   "response": "{\"updated\":8}"
+  },
+  "невідомий чоловік": {
+   "status": 200,
+   "response": "{\"updated\":7}"
+  },
+  "невідома жінка": {
+   "status": 200,
+   "response": "{\"updated\":6}"
+  },
+  "медсестра": {
+   "status": 200,
+   "response": "{\"updated\":6}"
+  },
+  "Тріш": {
+   "status": 200,
+   "response": "{\"updated\":2}"
+  },
+  "Джессіка": {
+   "status": 200,
+   "response": "{\"updated\":2}"
+  },
+  "Ґері": {
+   "status": 200,
+   "response": "{\"updated\":2}"
+  },
+  "Водій": {
+   "status": 200,
+   "response": "{\"updated\":2}"
+  },
+  "Альберт": {
+   "status": 200,
+   "response": "{\"updated\":1}"
+  },
+  "Віллоу": {
+   "status": 200,
+   "response": "{\"updated\":1}"
+  },
+  "Місис Делаганті": {
+   "status": 200,
+   "response": "{\"updated\":1}"
+  },
+  "Джанет": {
+   "status": 200,
+   "response": "{\"updated\":0}"
+  }
+ },
+ "speakers": [
+  {
+   "speaker": "Narrator",
+   "engine": "liltts-gpu",
+   "voice": "Siren",
+   "style": "neutral",
+   "clips": 1407,
+   "engine_available": true
+  },
+  {
+   "speaker": "Ферн Елізабет Касел",
+   "engine": "holos-rknn-acoustic",
+   "voice": "female-mezzo-young-light",
+   "style": "neutral",
+   "clips": 611,
+   "engine_available": true
+  },
+  {
+   "speaker": "Роуз Касел",
+   "engine": "liltts-gpu",
+   "voice": "Siren",
+   "style": "neutral",
+   "clips": 323,
+   "engine_available": true
+  },
+  {
+   "speaker": "Воллі",
+   "engine": "holos-rknn-acoustic",
+   "voice": "male-baritone-mature-warm",
+   "style": "neutral",
+   "clips": 316,
+   "engine_available": true
+  },
+  {
+   "speaker": "Ніна Касел",
+   "engine": "grainspeech-cm5-native",
+   "voice": "uk-tetiana",
+   "style": "neutral",
+   "clips": 66,
+   "engine_available": true
+  },
+  {
+   "speaker": "Кармел",
+   "engine": "supertonic-cm5-v3",
+   "voice": "F4",
+   "style": "neutral",
+   "clips": 52,
+   "engine_available": true
+  },
+  {
+   "speaker": "Сара Брукс",
+   "engine": "supertonic-cm5-v3",
+   "voice": "F4",
+   "style": "neutral",
+   "clips": 43,
+   "engine_available": true
+  },
+  {
+   "speaker": "Біллі",
+   "engine": "liltts-gpu",
+   "voice": "Boyd",
+   "style": "neutral",
+   "clips": 31,
+   "engine_available": true
+  },
+  {
+   "speaker": "Тереза",
+   "engine": "grainspeech-cm5-native",
+   "voice": "uk-tetiana",
+   "style": "neutral",
+   "clips": 26,
+   "engine_available": true
+  },
+  {
+   "speaker": "Ґейл",
+   "engine": "supertonic-cm5-v3",
+   "voice": "F2",
+   "style": "neutral",
+   "clips": 26,
+   "engine_available": true
+  },
+  {
+   "speaker": "Деніел",
+   "engine": "holos-rknn-acoustic",
+   "voice": "male-bass-adult-ringing",
+   "style": "neutral",
+   "clips": 23,
+   "engine_available": true
+  },
+  {
+   "speaker": "Оуен",
+   "engine": "grainspeech-cm5-native",
+   "voice": "uk-serhiy",
+   "style": "neutral",
+   "clips": 19,
+   "engine_available": true
+  },
+  {
+   "speaker": "Джанет",
+   "engine": "supertonic-cm5-v3",
+   "voice": "F4",
+   "style": "neutral",
+   "clips": 14,
+   "engine_available": true
+  },
+  {
+   "speaker": "Оннеб",
+   "engine": "supertonic-cm5-v3",
+   "voice": "F2",
+   "style": "neutral",
+   "clips": 11,
+   "engine_available": true
+  },
+  {
+   "speaker": "Наомі Девісон",
+   "engine": "grainspeech-cm5-native",
+   "voice": "uk-tetiana",
+   "style": "neutral",
+   "clips": 8,
+   "engine_available": true
+  },
+  {
+   "speaker": "невідомий чоловік",
+   "engine": "grainspeech-cm5-native",
+   "voice": "uk-mykyta",
+   "style": "neutral",
+   "clips": 7,
+   "engine_available": true
+  },
+  {
+   "speaker": "Лінда",
+   "engine": "supertonic-cm5-v3",
+   "voice": "F2",
+   "style": "neutral",
+   "clips": 6,
+   "engine_available": true
+  },
+  {
+   "speaker": "медсестра",
+   "engine": "grainspeech-cm5-native",
+   "voice": "uk-tetiana",
+   "style": "neutral",
+   "clips": 6,
+   "engine_available": true
+  },
+  {
+   "speaker": "невідома жінка",
+   "engine": "supertonic-cm5-v3",
+   "voice": "F2",
+   "style": "neutral",
+   "clips": 6,
+   "engine_available": true
+  },
+  {
+   "speaker": "Надін Райлі",
+   "engine": "mova-tts",
+   "voice": "tetiana",
+   "style": "neutral",
+   "clips": 3,
+   "engine_available": false
+  },
+  {
+   "speaker": "Алфі",
+   "engine": "grainspeech-cm5-native",
+   "voice": "uk-oleksa",
+   "style": "neutral",
+   "clips": 2,
+   "engine_available": true
+  },
+  {
+   "speaker": "Водій",
+   "engine": "grainspeech-cm5-native",
+   "voice": "uk-serhiy",
+   "style": "neutral",
+   "clips": 2,
+   "engine_available": true
+  },
+  {
+   "speaker": "Джессіка",
+   "engine": "supertonic-cm5-v3",
+   "voice": "F2",
+   "style": "neutral",
+   "clips": 2,
+   "engine_available": true
+  },
+  {
+   "speaker": "Тріш",
+   "engine": "supertonic-cm5-v3",
+   "voice": "F4",
+   "style": "neutral",
+   "clips": 2,
+   "engine_available": true
+  },
+  {
+   "speaker": "Ґері",
+   "engine": "grainspeech-cm5-native",
+   "voice": "uk-oleksa",
+   "style": "neutral",
+   "clips": 2,
+   "engine_available": true
+  },
+  {
+   "speaker": "Альберт",
+   "engine": "liltts-gpu",
+   "voice": "Boyd",
+   "style": "curious",
+   "clips": 1,
+   "engine_available": true
+  },
+  {
+   "speaker": "Віллоу",
+   "engine": "supertonic-cm5-v3",
+   "voice": "F2",
+   "style": "neutral",
+   "clips": 1,
+   "engine_available": true
+  },
+  {
+   "speaker": "Місис Делаганті",
+   "engine": "grainspeech-cm5-native",
+   "voice": "uk-tetiana",
+   "style": "neutral",
+   "clips": 1,
+   "engine_available": true
+  }
+ ],
+ "states": [
+  [
+   "draft",
+   3017
+  ]
+ ],
+ "review": [
+  [
+   "pending",
+   131
+  ]
+ ],
+ "unavailable_engines": [
+  "mova-tts"
+ ]
+}

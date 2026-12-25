@@ -1,0 +1,174 @@
+{
+  "project": "90f83899f83747edace45ef06409eb3f",
+  "mapping": {
+    "Narrator": {
+      "engine": "liltts-gpu",
+      "voice": "Siren"
+    },
+    "Алфі": {
+      "engine": "grainspeech-cm5-native",
+      "voice": "uk-oleksa"
+    },
+    "Біллі": {
+      "engine": "liltts-gpu",
+      "voice": "Boyd"
+    },
+    "Воллі": {
+      "engine": "holos-rknn-acoustic",
+      "voice": "male-baritone-mature-warm"
+    },
+    "Кармел": {
+      "engine": "supertonic-cm5-v3",
+      "voice": "F4"
+    },
+    "Лінда": {
+      "engine": "supertonic-cm5-v3",
+      "voice": "F2"
+    },
+    "Ніна Касел": {
+      "engine": "grainspeech-cm5-native",
+      "voice": "uk-tetiana"
+    },
+    "Роуз Касел": {
+      "engine": "liltts-gpu",
+      "voice": "Siren"
+    },
+    "Тереза": {
+      "engine": "grainspeech-cm5-native",
+      "voice": "uk-tetiana"
+    },
+    "Ферн Елізабет Касел": {
+      "engine": "holos-rknn-acoustic",
+      "voice": "female-mezzo-young-light"
+    },
+    "Ґейл": {
+      "engine": "supertonic-cm5-v3",
+      "voice": "F2"
+    }
+  },
+  "log": [
+    {
+      "speaker": "Narrator",
+      "engine": "liltts-gpu",
+      "voice": "Siren",
+      "status": 200,
+      "response": "{\"updated\":0}"
+    },
+    {
+      "speaker": "Алфі",
+      "engine": "grainspeech-cm5-native",
+      "voice": "uk-oleksa",
+      "status": 200,
+      "response": "{\"updated\":0}"
+    },
+    {
+      "speaker": "Біллі",
+      "engine": "liltts-gpu",
+      "voice": "Boyd",
+      "status": 200,
+      "response": "{\"updated\":0}"
+    },
+    {
+      "speaker": "Воллі",
+      "engine": "holos-rknn-acoustic",
+      "voice": "male-baritone-mature-warm",
+      "status": 200,
+      "response": "{\"updated\":0}"
+    },
+    {
+      "speaker": "Кармел",
+      "engine": "supertonic-cm5-v3",
+      "voice": "F4",
+      "status": 200,
+      "response": "{\"updated\":0}"
+    },
+    {
+      "speaker": "Лінда",
+      "engine": "supertonic-cm5-v3",
+      "voice": "F2",
+      "status": 200,
+      "response": "{\"updated\":0}"
+    },
+    {
+      "speaker": "Ніна Касел",
+      "engine": "grainspeech-cm5-native",
+      "voice": "uk-tetiana",
+      "status": 200,
+      "response": "{\"updated\":0}"
+    },
+    {
+      "speaker": "Роуз Касел",
+      "engine": "liltts-gpu",
+      "voice": "Siren",
+      "status": 200,
+      "response": "{\"updated\":0}"
+    },
+    {
+      "speaker": "Тереза",
+      "engine": "grainspeech-cm5-native",
+      "voice": "uk-tetiana",
+      "status": 200,
+      "response": "{\"updated\":0}"
+    },
+    {
+      "speaker": "Ферн Елізабет Касел",
+      "engine": "holos-rknn-acoustic",
+      "voice": "female-mezzo-young-light",
+      "status": 200,
+      "response": "{\"updated\":0}"
+    },
+    {
+      "speaker": "Ґейл",
+      "engine": "supertonic-cm5-v3",
+      "voice": "F2",
+      "status": 200,
+      "response": "{\"updated\":0}"
+    }
+  ],
+  "pipeline_after": {
+    "steps": [
+      {
+        "hint": "",
+        "id": "book",
+        "status": "done",
+        "title": "Book & chapters"
+      },
+      {
+        "hint": "",
+        "id": "cast",
+        "status": "done",
+        "title": "Extract cast"
+      },
+      {
+        "hint": "",
+        "id": "voices",
+        "status": "done",
+        "title": "Map voices"
+      },
+      {
+        "hint": "Run book direction to attribute lines and unlock review.",
+        "id": "direction",
+        "status": "current",
+        "title": "Direct"
+      },
+      {
+        "hint": "Run book direction to attribute lines and unlock review.",
+        "id": "review",
+        "status": "blocked",
+        "title": "Review"
+      },
+      {
+        "hint": "Run book direction to attribute lines and unlock review.",
+        "id": "sound",
+        "status": "blocked",
+        "title": "Sound design"
+      },
+      {
+        "hint": "Run book direction to attribute lines and unlock review.",
+        "id": "render",
+        "status": "blocked",
+        "title": "Render & export"
+      }
+    ]
+  }
+}

@@ -1,0 +1,173 @@
+{
+  "submit_status": 200,
+  "submit_response": "{\"analysis_state\":\"analyzing\",\"provider\":\"mistral\"}",
+  "polls": [
+    {
+      "t": 15,
+      "status": "current",
+      "hint": "Book direction is running — refresh in a moment."
+    },
+    {
+      "t": 30,
+      "status": "current",
+      "hint": "Book direction is running — refresh in a moment."
+    },
+    {
+      "t": 45,
+      "status": "current",
+      "hint": "Book direction is running — refresh in a moment."
+    },
+    {
+      "t": 60,
+      "status": "current",
+      "hint": "Book direction is running — refresh in a moment."
+    },
+    {
+      "t": 75,
+      "status": "current",
+      "hint": "Book direction is running — refresh in a moment."
+    },
+    {
+      "t": 90,
+      "status": "current",
+      "hint": "Book direction is running — refresh in a moment."
+    },
+    {
+      "t": 105,
+      "status": "current",
+      "hint": "Book direction is running — refresh in a moment."
+    },
+    {
+      "t": 120,
+      "status": "current",
+      "hint": "Book direction is running — refresh in a moment."
+    },
+    {
+      "t": 135,
+      "status": "current",
+      "hint": "Book direction is running — refresh in a moment."
+    },
+    {
+      "t": 150,
+      "status": "current",
+      "hint": "Book direction is running — refresh in a moment."
+    },
+    {
+      "t": 165,
+      "status": "current",
+      "hint": "Book direction is running — refresh in a moment."
+    },
+    {
+      "t": 180,
+      "status": "current",
+      "hint": "Book direction is running — refresh in a moment."
+    },
+    {
+      "t": 195,
+      "status": "current",
+      "hint": "Book direction is running — refresh in a moment."
+    },
+    {
+      "t": 210,
+      "status": "current",
+      "hint": "Book direction is running — refresh in a moment."
+    },
+    {
+      "t": 226,
+      "status": "current",
+      "hint": "Book direction is running — refresh in a moment."
+    },
+    {
+      "t": 241,
+      "status": "current",
+      "hint": "Book direction is running — refresh in a moment."
+    },
+    {
+      "t": 256,
+      "status": "current",
+      "hint": "Book direction is running — refresh in a moment."
+    },
+    {
+      "t": 271,
+      "status": "current",
+      "hint": "Book direction is running — refresh in a moment."
+    },
+    {
+      "t": 286,
+      "status": "current",
+      "hint": "Book direction is running — refresh in a moment."
+    },
+    {
+      "t": 301,
+      "status": "current",
+      "hint": "Book direction is running — refresh in a moment."
+    },
+    {
+      "t": 316,
+      "status": "current",
+      "hint": "Book direction is running — refresh in a moment."
+    },
+    {
+      "t": 331,
+      "status": "current",
+      "hint": "Book direction is running — refresh in a moment."
+    },
+    {
+      "t": 346,
+      "status": "current",
+      "hint": "Book direction is running — refresh in a moment."
+    },
+    {
+      "t": 361,
+      "status": "done",
+      "hint": ""
+    }
+  ],
+  "result": "ready",
+  "pipeline_final": {
+    "steps": [
+      {
+        "hint": "",
+        "id": "book",
+        "status": "done",
+        "title": "Book & chapters"
+      },
+      {
+        "hint": "",
+        "id": "cast",
+        "status": "done",
+        "title": "Extract cast"
+      },
+      {
+        "hint": "",
+        "id": "voices",
+        "status": "done",
+        "title": "Map voices"
+      },
+      {
+        "hint": "",
+        "id": "direction",
+        "status": "done",
+        "title": "Direct"
+      },
+      {
+        "hint": "Confirm or correct the flagged clips in the review queue (131 waiting).",
+        "id": "review",
+        "status": "current",
+        "title": "Review"
+      },
+      {
+        "hint": "Confirm or correct the flagged clips in the review queue (131 waiting).",
+        "id": "sound",
+        "status": "blocked",
+        "title": "Sound design"
+      },
+      {
+        "hint": "Confirm or correct the flagged clips in the review queue (131 waiting).",
+        "id": "render",
+        "status": "blocked",
+        "title": "Render & export"
+      }
+    ]
+  }
+}

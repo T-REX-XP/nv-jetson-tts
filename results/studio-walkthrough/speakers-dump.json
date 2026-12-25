@@ -1,0 +1,730 @@
+[
+{
+"speaker": "Narrator",
+"engine": "liltts-gpu",
+"voice": "Siren",
+"clips": 1283,
+"sample": "Для Елоїз та Клементини"
+},
+{
+"speaker": "Ферн Елізабет Касел",
+"engine": "holos-rknn-acoustic",
+"voice": "female-mezzo-young-light",
+"clips": 610,
+"sample": "— Сьогодні я спостерігатиму, як ти працюєш. Обіцяю мовчати й не заважати. Я просто стану т"
+},
+{
+"speaker": "Воллі",
+"engine": "holos-rknn-acoustic",
+"voice": "male-baritone-mature-warm",
+"clips": 316,
+"sample": "— Як почуваєшся? — запитує він, коли я, не поворухнувшись, і далі сиджу у фургоні."
+},
+{
+"speaker": "Роуз Касел",
+"engine": "liltts-gpu",
+"voice": "Siren",
+"clips": 165,
+"sample": "— Тра-ля-ЛЯЯЯЯЯ,"
+},
+{
+"speaker": "Роуз",
+"engine": "holos-cuda",
+"voice": "female-mezzo-young-light",
+"clips": 158,
+"sample": "— Її годували грудьми?"
+},
+{
+"speaker": "Ніна Касел",
+"engine": "grainspeech-cm5-native",
+"voice": "uk-tetiana",
+"clips": 65,
+"sample": "— От бачиш? Йому навіть ніколи з тобою побачитися. То хіба в нього буде час виховувати дит"
+},
+{
+"speaker": "Кармел",
+"engine": "supertonic-cm5-v3",
+"voice": "F4",
+"clips": 52,
+"sample": "— Ферн, не потрібно влаштовувати для мене показову виставу,"
+},
+{
+"speaker": "Сара Брукс",
+"engine": "liltts-gpu",
+"voice": "Boyd",
+"clips": 43,
+"sample": "— Тому що я не лікарка,"
+},
+{
+"speaker": "Коли Біллі",
+"engine": "holos-cuda",
+"voice": "male-baritone-mature-warm",
+"clips": 31,
+"sample": "— Ти можеш бодай раз дати мені шанс? — жартував Біллі."
+},
+{
+"speaker": "Тереза",
+"engine": "grainspeech-cm5-native",
+"voice": "uk-tetiana",
+"clips": 26,
+"sample": "— Відмінно! — хвалить її лікарка."
+},
+{
+"speaker": "Ґейл",
+"engine": "supertonic-cm5-v3",
+"voice": "F2",
+"clips": 26,
+"sample": "— Так. Річ у тім... Можна тебе дещо запитати?"
+},
+{
+"speaker": "Деніел",
+"engine": "holos-cuda",
+"voice": "male-bass-adult-ringing",
+"clips": 22,
+"sample": "— У мене така робота, що доводиться багато подорожувати. Думаю, Тріш обридло бути весь час"
+},
+{
+"speaker": "Оуен",
+"engine": "holos-rknn-acoustic",
+"voice": "male-bass-adult-ringing",
+"clips": 19,
+"sample": "— Оуене?"
+},
+{
+"speaker": "Зрештою Джанет",
+"engine": "supertonic-rknn-v3",
+"voice": "F1",
+"clips": 14,
+"sample": "— Може, я якось поспостерігаю за тобою, коли ти працюватимеш, і чомусь навчуся?"
+},
+{
+"speaker": "Оннеб",
+"engine": "supertonic-rknn-v3",
+"voice": "M2",
+"clips": 11,
+"sample": "— Ферн? — запитує жіночий голос. — Це Оннеб, медсестра. Я доглядала за твоєю матір’ю. Мені"
+},
+{
+"speaker": "Забагато",
+"engine": "supertonic-rknn-v3",
+"voice": "M3",
+"clips": 9,
+"sample": "— Геть. 3. Моїх. Очей!"
+},
+{
+"speaker": "Гейзелбері",
+"engine": "supertonic-rknn-v3",
+"voice": "F2",
+"clips": 8,
+"sample": "— Ферн!"
+},
+{
+"speaker": "Наомі Девісон",
+"engine": "supertonic-rknn-v3",
+"voice": "M4",
+"clips": 8,
+"sample": "— Її сестра сказала, що зараз буде зручно, — каже жінка. На вигляд їй приблизно років соро"
+},
+{
+"speaker": "невідомий чоловік",
+"engine": "supertonic-rknn-v3",
+"voice": "M5",
+"clips": 7,
+"sample": "— Привіт, — каже чоловік, затим бере стілець і тягне його до мого ліжка. — Ви, значить, Фе"
+},
+{
+"speaker": "Люди",
+"engine": "supertonic-rknn-v3",
+"voice": "F3",
+"clips": 6,
+"sample": "— То ти не любиш, коли до тебе торкаються? — запитую я. — Взагалі не любиш?"
+},
+{
+"speaker": "Лінда",
+"engine": "supertonic-cm5-v3",
+"voice": "F2",
+"clips": 6,
+"sample": "— Облиш її! Вона моя молодша сестричка, і я її люблю! До того ж, — змовницьки додала вона,"
+},
+{
+"speaker": "медсестра",
+"engine": "supertonic-rknn-v3",
+"voice": "F4",
+"clips": 6,
+"sample": "— Пробачте, — вибачилася медсестра (я зауважила, що це була не Беверлі). — У документах ні"
+},
+{
+"speaker": "невідома жінка",
+"engine": "supertonic-rknn-v3",
+"voice": "F5",
+"clips": 6,
+"sample": "— Ми говорили з вашою сестрою, — каже поліціянтка. — Ви повинні віддати нам дитину. Обіцяю"
+},
+{
+"speaker": "explicit_speaker",
+"engine": "mova-tts",
+"voice": "mykyta",
+"clips": 3,
+"sample": "— Що це ти робиш? Намагаєшся її захистити? — холодно поцікавилася вона, прошиваючи мене по"
+},
+{
+"speaker": "Надін Райлі",
+"engine": "mova-tts",
+"voice": "tetiana",
+"clips": 3,
+"sample": "— Стук-стук, — каже жінка в чорних штанях, блідо-блакитній блузці та чорних ортопедичних к"
+},
+{
+"speaker": "Одного",
+"engine": "liltts-cpu",
+"voice": "Boyd",
+"clips": 3,
+"sample": "— Знову ти на кухні, товстуля Роузі? — повсякчас запитувала вона, грайливо підморгуючи. — "
+},
+{
+"speaker": "Проте",
+"engine": "liltts-cpu",
+"voice": "Siren",
+"clips": 3,
+"sample": "— Так ви мене сьогодні обслужите?"
+},
+{
+"speaker": "Тож",
+"engine": "piper-medium",
+"voice": "mykyta",
+"clips": 3,
+"sample": "— У мене проблеми з принтером."
+},
+{
+"speaker": "Тому",
+"engine": "piper-rknn-medium",
+"voice": "mykyta",
+"clips": 3,
+"sample": "— Це комплімент,"
+},
+{
+"speaker": "Dialogue — review",
+"engine": "holos-int8",
+"voice": "male-baritone-mature-warm",
+"clips": 2,
+"sample": "— Внучка створила мені електронну скриньку, — лементує він. — Однак я не знаю, як перевіри"
+},
+{
+"speaker": "Адама",
+"engine": "piper-medium",
+"voice": "lada",
+"clips": 2,
+"sample": "— Гм... — його щоки стають червоними."
+},
+{
+"speaker": "Алфі",
+"engine": "grainspeech-cm5-native",
+"voice": "uk-oleksa",
+"clips": 2,
+"sample": "— Так,"
+},
+{
+"speaker": "Ба",
+"engine": "piper-medium",
+"voice": "tetiana",
+"clips": 2,
+"sample": "— Побачення?"
+},
+{
+"speaker": "Ви",
+"engine": "piper-rknn-medium",
+"voice": "lada",
+"clips": 2,
+"sample": "— Які ж вони чарівні! — додав інший."
+},
+{
+"speaker": "Водій",
+"engine": "holos-int8",
+"voice": "male-bass-adult-ringing",
+"clips": 2,
+"sample": "— Ця жінка не хоче поступатися місцем вагітній! — лунає чоловічий голос десь іззаду."
+},
+{
+"speaker": "Вілсон-стрит",
+"engine": "supertonic-cm5-v3",
+"voice": "M1",
+"clips": 2,
+"sample": "— Це ж треба... стільки мороки."
+},
+{
+"speaker": "Гм",
+"engine": "supertonic-cm5-v3",
+"voice": "M2",
+"clips": 2,
+"sample": "— Вона хоче сісти,"
+},
+{
+"speaker": "Гмм",
+"engine": "supertonic-cm5-v3",
+"voice": "M3",
+"clips": 2,
+"sample": "— Проте, як я й говорила тобі днями, із собаками вхід до бібліотеки заборонений."
+},
+{
+"speaker": "Джессіка",
+"engine": "piper-rknn-medium",
+"voice": "tetiana",
+"clips": 2,
+"sample": "— Добрий ранок, лікарня «Сан-Медовз». Чим можу допомогти? — запитує адміністраторка на ім’"
+},
+{
+"speaker": "Дзень",
+"engine": "supertonic-cm5-v3",
+"voice": "M4",
+"clips": 2,
+"sample": "— Вибачте."
+},
+{
+"speaker": "Доведи",
+"engine": "holos-int8",
+"voice": "female-mezzo-young-light",
+"clips": 2,
+"sample": "— Так, — киває Воллі."
+},
+{
+"speaker": "Дякую",
+"engine": "supertonic-cm5-v3",
+"voice": "M5",
+"clips": 2,
+"sample": "— Дякую, нічого?"
+},
+{
+"speaker": "Закон",
+"engine": "mova-tts",
+"voice": "oleksa",
+"clips": 2,
+"sample": "— Отже, ти хочеш сказати, що це собака-поводир? — Кармел супиться на мене з-під окулярів, "
+},
+{
+"speaker": "Здається",
+"engine": "supertonic-cm5-v3",
+"voice": "F1",
+"clips": 2,
+"sample": "— Ферн,"
+},
+{
+"speaker": "Однак",
+"engine": "grainspeech-cm5-native",
+"voice": "uk-serhiy",
+"clips": 2,
+"sample": "— Ви американець, — кажу я, сподіваючись, що а) цим не ображу його, б) бодай трохи відволі"
+},
+{
+"speaker": "Ось",
+"engine": "grainspeech-cm5-native",
+"voice": "uk-mykyta",
+"clips": 2,
+"sample": "— Матусю, не сваріться на них,"
+},
+{
+"speaker": "Пам’ятаю",
+"engine": "liltts-gpu",
+"voice": "Boyd",
+"clips": 2,
+"sample": "— Розслабся,"
+},
+{
+"speaker": "Поки Роуз",
+"engine": "supertonic-cm5-v3",
+"voice": "F3",
+"clips": 2,
+"sample": "— Розмір ноги?"
+},
+{
+"speaker": "Принаймні",
+"engine": "supertonic-cm5-v3",
+"voice": "F5",
+"clips": 2,
+"sample": "— Що ж, у такому разі мені краще піти."
+},
+{
+"speaker": "Судячи",
+"engine": "fish-speech-uk",
+"voice": "tetiana",
+"clips": 2,
+"sample": "— А що не так з моєю шапкою? — запитує Воллі, коли двері знову прочиняються, і до задушлив"
+},
+{
+"speaker": "Тепер",
+"engine": "piper-lada",
+"voice": "lada",
+"clips": 2,
+"sample": "— Я зараз лопну!"
+},
+{
+"speaker": "Ти",
+"engine": "piper-rknn-lada",
+"voice": "lada",
+"clips": 2,
+"sample": "— Сказав що?"
+},
+{
+"speaker": "Тріш",
+"engine": "liltts-gpu",
+"voice": "Siren",
+"clips": 2,
+"sample": "— Добридень! — привіталася Тріш, коли Біллі відчинив дверцята, щоб сісти в салон. Жінка по"
+},
+{
+"speaker": "Щовівторка",
+"engine": "liltts-gpu",
+"voice": "Siren",
+"clips": 2,
+"sample": "— А ще ви можете записатися на індивідуальне заняття у зручний для вас час."
+},
+{
+"speaker": "Яка",
+"engine": "liltts-gpu",
+"voice": "Siren",
+"clips": 2,
+"sample": "— Не знаю!"
+},
+{
+"speaker": "Ґері",
+"engine": "liltts-gpu",
+"voice": "Boyd",
+"clips": 2,
+"sample": "— Тобі треба перестати думати,"
+},
+{
+"speaker": "Іноді",
+"engine": "liltts-gpu",
+"voice": "Siren",
+"clips": 1,
+"sample": "— Дівчатка, а вам сподобалося «Щедре дерево?». Якщо так, думаю, сподобається і книжка «Там"
+},
+{
+"speaker": "Альберт",
+"engine": "liltts-gpu",
+"voice": "Boyd",
+"clips": 1,
+"sample": "— Тобто... як це в тебе є хлопець?"
+},
+{
+"speaker": "Альбертом",
+"engine": "liltts-gpu",
+"voice": "Boyd",
+"clips": 1,
+"sample": "— А в мене є хлопець, — оголосила я, хоча ми з ним ніколи не використовували терміни «хлоп"
+},
+{
+"speaker": "Все",
+"engine": "liltts-gpu",
+"voice": "Siren",
+"clips": 1,
+"sample": "— А де ви його паркуєте? — недовірливо запитую я."
+},
+{
+"speaker": "Від",
+"engine": "liltts-gpu",
+"voice": "Boyd",
+"clips": 1,
+"sample": "— У вас є дозвіл на паркування фургона? Доводжу до вашого відома, що це — приватна власніс"
+},
+{
+"speaker": "Відверто",
+"engine": "liltts-gpu",
+"voice": "Boyd",
+"clips": 1,
+"sample": "— Ясно. Знаете, в нас щовівторка увечері проходять комп’ютерні курси для початківців..."
+},
+{
+"speaker": "Відполіровані",
+"engine": "liltts-gpu",
+"voice": "Siren",
+"clips": 1,
+"sample": "— Вибачте, я думала, що ви безпритульний, — кажу я цілком серйозно, без тіні усмішки, щоб "
+},
+{
+"speaker": "Віллоу",
+"engine": "liltts-gpu",
+"voice": "Boyd",
+"clips": 1,
+"sample": "— Ферн? Це ти?"
+},
+{
+"speaker": "Давай",
+"engine": "liltts-gpu",
+"voice": "Boyd",
+"clips": 1,
+"sample": "— О, чудова ідея."
+},
+{
+"speaker": "Де",
+"engine": "liltts-gpu",
+"voice": "Siren",
+"clips": 1,
+"sample": "— Коли я з ним познайомлюся?"
+},
+{
+"speaker": "Деніелом",
+"engine": "liltts-gpu",
+"voice": "Boyd",
+"clips": 1,
+"sample": "— Не засиджуйтеся,"
+},
+{
+"speaker": "Деякі",
+"engine": "liltts-gpu",
+"voice": "Siren",
+"clips": 1,
+"sample": "— Що привело вас у країну Оз?"
+},
+{
+"speaker": "Дивно",
+"engine": "liltts-gpu",
+"voice": "Boyd",
+"clips": 1,
+"sample": "— Гм..,а який у вас фургон?"
+},
+{
+"speaker": "Доки",
+"engine": "liltts-gpu",
+"voice": "Siren",
+"clips": 1,
+"sample": "— Трясця!"
+},
+{
+"speaker": "Допоможи",
+"engine": "liltts-gpu",
+"voice": "Siren",
+"clips": 1,
+"sample": "— З чим допомогти?"
+},
+{
+"speaker": "Друк",
+"engine": "liltts-gpu",
+"voice": "Boyd",
+"clips": 1,
+"sample": "— Перевіряли, чи комп’ютер під’єднаний до правильного принтера? Кожний з принтерів має вла"
+},
+{
+"speaker": "Затим",
+"engine": "liltts-gpu",
+"voice": "Boyd",
+"clips": 1,
+"sample": "— Перепрошую."
+},
+{
+"speaker": "Знаете",
+"engine": "liltts-gpu",
+"voice": "Siren",
+"clips": 1,
+"sample": "— Щовівторка я граю у бридж."
+},
+{
+"speaker": "Знову",
+"engine": "liltts-gpu",
+"voice": "Boyd",
+"clips": 1,
+"sample": "— Час годувати дитину."
+},
+{
+"speaker": "Зрозуміло",
+"engine": "liltts-gpu",
+"voice": "Boyd",
+"clips": 1,
+"sample": "— Ви?— перепитує Воллі й повільно водить під окулярами своїми зеленими очима то праворуч, "
+},
+{
+"speaker": "Лежу",
+"engine": "liltts-gpu",
+"voice": "Boyd",
+"clips": 1,
+"sample": "— Я прийшов провідати Ферн."
+},
+{
+"speaker": "Люблю",
+"engine": "liltts-gpu",
+"voice": "Siren",
+"clips": 1,
+"sample": "— Ферн? Що ти робиш?"
+},
+{
+"speaker": "Мама",
+"engine": "liltts-gpu",
+"voice": "Siren",
+"clips": 1,
+"sample": "— Це Роуз тобі сказала?"
+},
+{
+"speaker": "Мене",
+"engine": "liltts-gpu",
+"voice": "Siren",
+"clips": 1,
+"sample": "— Вибач, Роуз, але я змушена скасувати нашу зустріч."
+},
+{
+"speaker": "Ми",
+"engine": "liltts-gpu",
+"voice": "Siren",
+"clips": 1,
+"sample": "— Угода про усиновлення, згідно з якою всі батьківські права переходять від тебе до мене."
+},
+{
+"speaker": "Може",
+"engine": "liltts-gpu",
+"voice": "Siren",
+"clips": 1,
+"sample": "— А як щодо... — починаю я, але сестра вже підвелася й пішла повідомити адміністраторці, щ"
+},
+{
+"speaker": "Можеш",
+"engine": "liltts-gpu",
+"voice": "Boyd",
+"clips": 1,
+"sample": "— Запам'ятай, що я сказав про твою сестру."
+},
+{
+"speaker": "Моє",
+"engine": "liltts-gpu",
+"voice": "Boyd",
+"clips": 1,
+"sample": "— То ви допоможете мені чи ні? — гарчить старий. — Я не збираюся тут стовбичити цілий день"
+},
+{
+"speaker": "Міс Касел",
+"engine": "liltts-gpu",
+"voice": "Boyd",
+"clips": 1,
+"sample": "— То вас майже цілий день немає вдома?"
+},
+{
+"speaker": "Місис Делаганті",
+"engine": "liltts-gpu",
+"voice": "Siren",
+"clips": 1,
+"sample": "— Так? А на чиєму дивані?"
+},
+{
+"speaker": "Нарешті",
+"engine": "liltts-gpu",
+"voice": "Siren",
+"clips": 1,
+"sample": "— Дівчатка, я хочу вас з деким познайомити. — Вона обернулася й показала на усміхненого чо"
+},
+{
+"speaker": "Наступного",
+"engine": "liltts-gpu",
+"voice": "Siren",
+"clips": 1,
+"sample": "— Ти саме вчасно, — каже мені Тереза."
+},
+{
+"speaker": "Ну",
+"engine": "liltts-gpu",
+"voice": "Boyd",
+"clips": 1,
+"sample": "— Звісно, знаю,"
+},
+{
+"speaker": "Отже",
+"engine": "liltts-gpu",
+"voice": "Siren",
+"clips": 1,
+"sample": "— Але ж ви живете не в будинку? Хіба це не означає, що ви безхатько?"
+},
+{
+"speaker": "Очі",
+"engine": "liltts-gpu",
+"voice": "Siren",
+"clips": 1,
+"sample": "— Ферн. Ферн! Прокинься. Чуєш? Тобі сниться якесь жахіття."
+},
+{
+"speaker": "Покажи",
+"engine": "liltts-gpu",
+"voice": "Siren",
+"clips": 1,
+"sample": "— Не забирай у Ферн дитину."
+},
+{
+"speaker": "Принтер",
+"engine": "liltts-gpu",
+"voice": "Boyd",
+"clips": 1,
+"sample": "— Ви натискали на кнопку «Друк»? — запитую я, не в силах приховати нудьгу."
+},
+{
+"speaker": "Пррропаща",
+"engine": "liltts-gpu",
+"voice": "Siren",
+"clips": 1,
+"sample": "— Перепрошую, міс, — звертається літній чоловік, що сидить навпроти. — У мене проблеми з к"
+},
+{
+"speaker": "Під",
+"engine": "liltts-gpu",
+"voice": "Boyd",
+"clips": 1,
+"sample": "— Так. Учора ввечері й сьогодні рано вранці. У чому..."
+},
+{
+"speaker": "Розумію",
+"engine": "liltts-gpu",
+"voice": "Siren",
+"clips": 1,
+"sample": "— А тепер ти ще й сестру вплутала!"
+},
+{
+"speaker": "Сирії",
+"engine": "liltts-gpu",
+"voice": "Boyd",
+"clips": 1,
+"sample": "— Так. Безпечно."
+},
+{
+"speaker": "Стаю",
+"engine": "liltts-gpu",
+"voice": "Siren",
+"clips": 1,
+"sample": "— Привіт, Алфі, — вітаюся я, і він заскакує до мене на коліна."
+},
+{
+"speaker": "Убити",
+"engine": "liltts-gpu",
+"voice": "Siren",
+"clips": 1,
+"sample": "— У мене є ідеальна книжка! — перебиваю я його, йду у секцію художньої літератури й хапаю "
+},
+{
+"speaker": "Уже",
+"engine": "liltts-gpu",
+"voice": "Siren",
+"clips": 1,
+"sample": "— Можеш дещо для мене зробити?"
+},
+{
+"speaker": "Хай",
+"engine": "liltts-gpu",
+"voice": "Boyd",
+"clips": 1,
+"sample": "— Я роблю все це для вас, щоб вам було де жити. Ви ж розумієте, так? Якби я була сама, мен"
+},
+{
+"speaker": "Хоча",
+"engine": "liltts-gpu",
+"voice": "Siren",
+"clips": 1,
+"sample": "— Перепрошую? — беззвучно, самими губами шепоче Воллі, поправляючи окуляри."
+},
+{
+"speaker": "Хутко",
+"engine": "liltts-gpu",
+"voice": "Boyd",
+"clips": 1,
+"sample": "— Підводься! — репетує хтось інший. — Та що з тобою?"
+},
+{
+"speaker": "Якби",
+"engine": "liltts-gpu",
+"voice": "Siren",
+"clips": 1,
+"sample": "— Бачу, ви й досі в цій шапці."
+}
+]
