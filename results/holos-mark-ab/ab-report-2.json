@@ -1,0 +1,35 @@
+{
+  "sentence_variants": {
+    "U+00B4": "Замo´к стоїть на горі. Я за´мок ключем.",
+    "U+0301": "Замóк стоїть на горі. Я за́мок ключем.",
+    "none": "Замок стоїть на горі. Я замок ключем."
+  },
+  "jobs": {
+    "U+00B4": {
+      "job_id": "7c65076d80df4be5becb77f4b8618c2b",
+      "state": "completed",
+      "duration": 4.045,
+      "file": "holos2-Up00B4.wav",
+      "bytes": 194204,
+      "sha256": "89f3f799cc3cd33a66d86c33f11f6a631303a5618cf0b8d086e16d3e4fa9b837"
+    },
+    "U+0301": {
+      "job_id": "3dc5838a45c84a1c86e041e4efd2c6dd",
+      "state": "completed",
+      "duration": 4.045,
+      "file": "holos2-Up0301.wav",
+      "bytes": 194204,
+      "sha256": "89f3f799cc3cd33a66d86c33f11f6a631303a5618cf0b8d086e16d3e4fa9b837"
+    },
+    "none": {
+      "job_id": "3a98f674cd2b4362a7e612ad5ec78fdf",
+      "state": "completed",
+      "duration": 4.07,
+      "file": "holos2-none.wav",
+      "bytes": 195404,
+      "sha256": "8ebea20c328775d7cd31c4f986790dc635de3e470a8233f269f6809d54b2d609"
+    }
+  },
+  "conclusion": "MARKS WORK end-to-end: U+00B4 and U+0301 variants identical to each other, both differ from the unmarked render",
+  "fish_reload_status": 202
+}
